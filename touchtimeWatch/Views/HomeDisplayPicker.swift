@@ -47,6 +47,7 @@ struct HomeDisplayPicker: View {
     @Environment(\.dismiss) private var dismiss
     /// The pills in their places, rather than still to rise into them.
     @State private var showsPills = false
+    @State private var showsSettings = false
 
     var body: some View {
         NavigationStack {
@@ -80,6 +81,14 @@ struct HomeDisplayPicker: View {
                         dismiss()
                     }
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Settings", systemImage: "gear") {
+                        showsSettings = true
+                    }
+                }
+            }
+            .sheet(isPresented: $showsSettings) {
+                SettingsView()
             }
         }
         .onAppear {

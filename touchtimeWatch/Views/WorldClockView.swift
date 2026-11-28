@@ -37,7 +37,6 @@ struct WorldClockView: View {
     /// When the app last stopped being active, or nil since it launched.
     @State private var leftDate: Date?
     @State private var showsHomeDisplayPicker = false
-    @State private var showsSettings = false
     /// Taps on Current Time, each felt. Not the adjusted date, which a city's
     /// details and the analog clock also clear, with haptics of their own.
     @State private var currentTimeTaps = 0
@@ -94,18 +93,10 @@ struct WorldClockView: View {
                         .accessibilityValue(Text(homeDisplay.title))
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Settings", systemImage: "gear") {
-                        showsSettings = true
-                    }
-                }
             }
             // Here rather than on the collections' pages, which this one would override
             .toolbarForegroundStyle(homeDisplay == .list && selectedCollection != nil ? .yellow : Color.primary, for: .navigationBar)
             .sensoryFeedback(.impact(flexibility: .soft), trigger: currentTimeTaps)
-            .sheet(isPresented: $showsSettings) {
-                SettingsView()
-            }
         } detail: {
             switch homeDisplay {
             case .list:
