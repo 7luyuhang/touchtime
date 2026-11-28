@@ -8,7 +8,8 @@
 import SwiftUI
 import UIKit
 
-/// Finished stopwatch sessions, newest first, opened from the Tools menu.
+/// Finished stopwatch sessions, the Apple Watch's among them, newest first,
+/// opened from the Tools menu.
 /// Each row shows when the stopwatch was reset and the time it had reached;
 /// a session with laps also lists their count, and tapping it swaps the list
 /// for its laps in place. (Not a push: a pushed page gets an opaque backing
@@ -45,6 +46,13 @@ struct StopwatchRecordsSheet: View {
                 }
             }
             .animation(.smooth(duration: 0.30), value: openedRecord)
+            // A session reset on the Apple Watch, filed while the sheet is
+            // open: shown, and not saved over by a removal here
+            .onReceive(NotificationCenter.default.publisher(for: .stopwatchRecordsDidChange)) { _ in
+                withAnimation(.smooth) {
+                    records = StopwatchRecordStore.load()
+                }
+            }
             .navigationTitle(isShowingLaps ? String(localized: "Laps") : String(localized: "Stopwatch"))
             .navigationBarTitleDisplayMode(.inline)
             .scrollEdgeEffectStyle(.soft, for: .top)

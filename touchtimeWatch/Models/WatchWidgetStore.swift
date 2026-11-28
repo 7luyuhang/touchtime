@@ -31,6 +31,9 @@ enum WatchWidgetStore {
     private struct StoredWeatherCondition: Codable {
         let rawValue: String
         let fetchDate: Date
+        /// What the condition's report measured, for the sky's color. Nil in
+        /// what a version from before these were kept has stored.
+        var skyMeasurements: SkyColorGradient.Measurements? = nil
     }
 
     // MARK: - Widget side
@@ -66,6 +69,18 @@ enum WatchWidgetStore {
             return nil
         }
         return WeatherCondition(rawValue: stored.rawValue)
+    }
+
+    /// What the report that gave `timeZoneIdentifier`'s weather as `condition`
+    /// measured, for `SkyColorGradient.measurementsLookup`. Nil once the
+    /// stored weather has moved on to another condition, or gone stale.
+    static func skyMeasurements(for timeZoneIdentifier: String, condition: WeatherCondition) -> SkyColorGradient.Measurements? {
+        guard let stored = savedWeatherConditions()[timeZoneIdentifier],
+              stored.rawValue == condition.rawValue,
+              Date.now.timeIntervalSince(stored.fetchDate) < weatherConditionMaxAge else {
+            return nil
+        }
+        return stored.skyMeasurements
     }
 
     // MARK: - App side
@@ -105,16 +120,25 @@ enum WatchWidgetStore {
         }
     }
 
-    /// Copies the weather just fetched for `timeZoneIdentifier`, and has the
-    /// widget's sky turn gray, or clear, as rain starts or stops there.
-    static func save(_ condition: WeatherCondition, for timeZoneIdentifier: String) {
-        let wasRaining = weatherCondition(for: timeZoneIdentifier)?.isRainy ?? false
+    /// Copies the weather just fetched for `timeZoneIdentifier`, with what it
+    /// measured of the sky, and has the widget's sky take on the weather as
+    /// it changes there.
+    static func save(
+        _ condition: WeatherCondition,
+        skyMeasurements: SkyColorGradient.Measurements,
+        for timeZoneIdentifier: String
+    ) {
+        let previousCondition = weatherCondition(for: timeZoneIdentifier)
         var conditions = savedWeatherConditions().filter {
             Date.now.timeIntervalSince($0.value.fetchDate) < weatherConditionMaxAge
         }
-        conditions[timeZoneIdentifier] = StoredWeatherCondition(rawValue: condition.rawValue, fetchDate: .now)
+        conditions[timeZoneIdentifier] = StoredWeatherCondition(
+            rawValue: condition.rawValue,
+            fetchDate: .now,
+            skyMeasurements: skyMeasurements
+        )
         defaults.set(try? JSONEncoder().encode(conditions), forKey: weatherConditionsKey)
-        if condition.isRainy != wasRaining {
+        if condition != previousCondition {
             WidgetCenter.shared.reloadAllTimelines()
         }
     }

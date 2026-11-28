@@ -73,6 +73,9 @@ struct CityWeather {
     /// From today, in order.
     let days: [Day]
     let fetchDate: Date
+    /// What the weather now measured of the sky, its cloud cover and
+    /// visibility, for the sky's color. Nil in weather made up for a preview.
+    var skyMeasurements: SkyColorGradient.Measurements? = nil
 }
 
 /// The weather where each city's time zone is, as the iPhone app looks it up,
@@ -108,6 +111,14 @@ final class WatchWeatherStore {
 
     init(weather: [String: CityWeather] = [:]) {
         self.weather = weather
+        // A sky drawn in a city's weather goes by what that weather's report
+        // measured: its cloud cover and visibility, not the condition alone
+        SkyColorGradient.measurementsLookup = { [weak self] timeZoneIdentifier, condition in
+            guard let weather = self?.weather[timeZoneIdentifier], weather.current.condition == condition else {
+                return nil
+            }
+            return weather.skyMeasurements
+        }
     }
 
     /// The start of the hour `date` is in. Forecast hours start on UTC's
@@ -177,6 +188,7 @@ final class WatchWeatherStore {
                         uvIndex: day.uvIndex.value
                     )
                 }
+                let skyMeasurements = SkyColorGradient.Measurements(current)
                 weather[identifier] = CityWeather(
                     current: CityWeather.Conditions(
                         temperature: current.temperature,
@@ -195,9 +207,10 @@ final class WatchWeatherStore {
                     hourlyPressures: hourlyPressures,
                     hourlyHumidities: hourlyHumidities,
                     days: days,
-                    fetchDate: .now
+                    fetchDate: .now,
+                    skyMeasurements: skyMeasurements
                 )
-                WatchWidgetStore.save(current.condition, for: identifier)
+                WatchWidgetStore.save(current.condition, skyMeasurements: skyMeasurements, for: identifier)
             } catch {
                 print("Failed to fetch weather for \(identifier): \(error)")
                 // Older weather still beats none.

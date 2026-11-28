@@ -56,13 +56,12 @@ extension SkyColorGradient {
     /// from high on the left by day and swings down to the horizon with the
     /// sun, to catch the clouds from below.
     ///
-    /// In the rain there's no glow of sunrise and sunset on the clouds, as
-    /// there's none in the rainy sky behind them. Under a deck of cloud, as
-    /// on an overcast day, the sun's colors don't get through either: the
-    /// glow is gone and the clouds gray toward the colors' lightness alone.
-    /// Only the rain grays the sky as well, so a deck without rain, seen
-    /// against a clear sky, keeps a little of its blue and, until dark,
-    /// stays pale.
+    /// Under a deck of cloud, as on an overcast day or in the rain, the sun's
+    /// colors don't get through: there's no glow of sunrise and sunset on
+    /// the clouds, as there's none in the sky behind them, which has gone
+    /// over to the deck's grays, and the clouds gray toward the colors'
+    /// lightness alone. The thinner the deck, the lighter those grays, so a
+    /// deck without rain stays pale.
     func cloudLighting(cover: Float) -> CloudLighting {
         let stops = oklabStops
         guard let zenith = stops.first, let horizon = stops.last else { return .zero }
@@ -72,12 +71,12 @@ extension SkyColorGradient {
         let overcast = Self.cloudRamp(from: 0.6, to: 0.95, at: Double(cover))
         // 0 with the sun on the horizon, 1 once it is well up
         let day = Self.cloudRamp(from: -2, to: 22, at: solarAltitude)
-        // 1 around sunrise and sunset, 0 well before and after, and none in
-        // the rain or under a deck
-        let isRaining = weatherCondition?.isRainy ?? false
-        let glow = isRaining ? 0 : Self.cloudRamp(from: -7, to: -1, at: solarAltitude)
+        // 1 around sunrise and sunset, 0 well before and after, and none
+        // under a deck, or where the sky behind has gone over to one's grays
+        let glow = Self.cloudRamp(from: -7, to: -1, at: solarAltitude)
             * (1 - Self.cloudRamp(from: 2, to: 12, at: solarAltitude))
             * (1 - overcast)
+            * (1 - cloudDeck)
         // 1 in the dark, 0 from civil twilight on
         let night = 1 - Self.cloudRamp(from: -18, to: -5, at: solarAltitude)
 
@@ -96,17 +95,14 @@ extension SkyColorGradient {
         // Toward mauve
         shade.y += 0.025 * glow
 
-        // A deck takes most of the color out of both, lit faces and shade.
-        // Against a clear sky's blue, a shade as dark and colorless as under
-        // the rain looks grimy
+        // A deck takes most of the color out of both, lit faces and shade,
+        // and the rain more of it still
+        let isRaining = weatherCondition?.isRainy ?? false
         let gray = 1 - (isRaining ? 0.7 : 0.45) * overcast
         lit.y *= gray
         lit.z *= gray
         shade.y *= gray
         shade.z *= gray
-        if !isRaining {
-            shade.x += 0.11 * overcast * (1 - night)
-        }
 
         // 0 with the sun on the horizon or under it, 1 once it is high
         let high = Self.cloudRamp(from: 1, to: 14, at: solarAltitude)

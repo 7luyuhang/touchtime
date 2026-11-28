@@ -8,7 +8,8 @@
 import Foundation
 
 /// A finished stopwatch session: the time on the stopwatch and its laps at
-/// the moment it was reset. Listed in the Stopwatch sheet.
+/// the moment it was reset, here or on the Apple Watch. Listed in the
+/// Stopwatch sheet.
 struct StopwatchRecord: Identifiable, Codable, Equatable {
     let id: UUID
     /// When the stopwatch was reset, ending the session.
@@ -42,17 +43,39 @@ enum StopwatchRecordStore {
     /// behind. Returns the updated list.
     @discardableResult
     static func remember(totalSeconds: TimeInterval, laps: [TimeInterval], at date: Date = Date()) -> [StopwatchRecord] {
-        guard totalSeconds > 0 || !laps.isEmpty else { return load() }
+        remember(StopwatchRecord(id: UUID(), recordedAt: date, totalSeconds: totalSeconds, laps: laps))
+    }
 
+    /// Files `record` among the others by when it was reset, which for one
+    /// from the Apple Watch can be a while before it gets here, capping the
+    /// history size with the oldest going first. A stopwatch that never ran
+    /// leaves nothing behind, and a session delivered twice is kept once.
+    /// Returns the updated list.
+    @discardableResult
+    static func remember(_ record: StopwatchRecord) -> [StopwatchRecord] {
         var records = load()
-        records.insert(
-            StopwatchRecord(id: UUID(), recordedAt: date, totalSeconds: totalSeconds, laps: laps),
-            at: 0
-        )
+        guard record.totalSeconds > 0 || !record.laps.isEmpty,
+              !records.contains(where: { $0.id == record.id }) else { return records }
+
+        records.append(record)
+        records.sort { $0.recordedAt > $1.recordedAt }
         if records.count > maxCount {
             records = Array(records.prefix(maxCount))
         }
         save(records)
         return records
     }
+}
+
+extension StopwatchRecord {
+    /// A session reset on the Apple Watch, as it sent it.
+    init(_ record: WatchStopwatchRecord) {
+        self.init(id: record.id, recordedAt: record.recordedAt, totalSeconds: record.totalSeconds, laps: record.laps)
+    }
+}
+
+extension Notification.Name {
+    /// Posted when a session reset on the Apple Watch joins the records, so
+    /// an open Stopwatch sheet shows it, and doesn't save over it.
+    static let stopwatchRecordsDidChange = Notification.Name("StopwatchRecordsDidChange")
 }

@@ -40,6 +40,9 @@ enum SharedWidgetStore {
     struct StoredWeatherCondition: Codable {
         let conditionRawValue: String
         let fetchedAt: Date
+        // What the condition's report measured, for the sky's color. Nil in
+        // what a version from before these were kept has stored.
+        var skyMeasurements: SkyColorGradient.Measurements? = nil
     }
 
     static var sharedDefaults: UserDefaults? {
@@ -143,6 +146,19 @@ enum SharedWidgetStore {
             return nil
         }
         return WeatherCondition(rawValue: stored.conditionRawValue)
+    }
+
+    // Widget side: what the report that gave a city's weather as `condition`
+    // measured, for `SkyColorGradient.measurementsLookup`. Nil once the
+    // stored weather has moved on to another condition, or gone stale.
+    static func skyMeasurements(for timeZoneIdentifier: String, condition: WeatherCondition) -> SkyColorGradient.Measurements? {
+        guard showWeather(),
+              let stored = loadStoredWeatherConditions()[timeZoneIdentifier],
+              stored.conditionRawValue == condition.rawValue,
+              Date().timeIntervalSince(stored.fetchedAt) < weatherConditionMaxAge else {
+            return nil
+        }
+        return stored.skyMeasurements
     }
 
     // App side: merge freshly fetched conditions into the shared container so

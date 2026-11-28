@@ -6,7 +6,8 @@
 //  the week, the temperature, wind speed and pressure units, the countdowns
 //  and the unit they count in, and the recent timers to the Apple Watch app,
 //  and puts the timers started there in Recents, and takes those removed
-//  there out.
+//  there out, and files the stopwatch sessions reset there with the
+//  Stopwatch records.
 //
 
 import Foundation
@@ -16,8 +17,9 @@ import WatchConnectivity
 /// Keeps the Apple Watch app's cities, countdowns and recent timers in step
 /// with the iPhone's. The latest of them travel as the WatchConnectivity
 /// application context, which the watch receives even when its app isn't
-/// running. The timers started on the watch come back as user info, each
-/// queued there until it's delivered.
+/// running. The timers started on the watch, and the stopwatch sessions
+/// reset there, come back as user info, each queued there until it's
+/// delivered.
 final class WatchSyncManager: NSObject, WCSessionDelegate {
     static let shared = WatchSyncManager()
 
@@ -200,12 +202,19 @@ final class WatchSyncManager: NSObject, WCSessionDelegate {
     }
 
     // A timer started on the watch from its pickers, or removed from Recents
-    // there. Remembering or removing it sends Recents back with the change.
+    // there, or a stopwatch reset there. Remembering or removing a timer
+    // sends Recents back with the change.
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
         let startedTimerData = userInfo[WatchSyncKeys.startedTimer] as? Data
         let removedTimerData = userInfo[WatchSyncKeys.removedTimer] as? Data
+        let finishedStopwatchData = userInfo[WatchSyncKeys.finishedStopwatch] as? Data
         Task { @MainActor in
             let decoder = JSONDecoder()
+            if let record = finishedStopwatchData.flatMap({ try? decoder.decode(WatchStopwatchRecord.self, from: $0) }) {
+                StopwatchRecordStore.remember(StopwatchRecord(record))
+                NotificationCenter.default.post(name: .stopwatchRecordsDidChange, object: nil)
+                return
+            }
             if let timer = startedTimerData.flatMap({ try? decoder.decode(WatchRecentTimer.self, from: $0) }) {
                 RecentTimerStore.remember(durationSeconds: timer.durationSeconds, name: timer.name)
             } else if let timer = removedTimerData.flatMap({ try? decoder.decode(WatchRecentTimer.self, from: $0) }) {

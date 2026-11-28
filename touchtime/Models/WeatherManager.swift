@@ -15,7 +15,16 @@ class WeatherManager: ObservableObject {
     // One instance app-wide: a second manager keeps its own cache and fetches
     // at its own times, so its screens could show different weather.
     static let shared = WeatherManager()
-    private init() {}
+    private init() {
+        // A sky drawn in a city's weather goes by what that weather's report
+        // measured: its cloud cover and visibility, not the condition alone
+        SkyColorGradient.measurementsLookup = { [unowned self] timeZoneIdentifier, condition in
+            guard let weather = self.weatherData[timeZoneIdentifier], weather.condition == condition else {
+                return nil
+            }
+            return SkyColorGradient.Measurements(weather)
+        }
+    }
 
     private let weatherService = WeatherService.shared
     
@@ -243,13 +252,15 @@ class WeatherManager: ObservableObject {
         await getWeatherForCities(expiredIdentifiers)
     }
     
-    // Persist the latest conditions to the App Group so the widget can render
-    // rainy skies for its configured city.
+    // Persist the latest conditions, and what the sky takes from their
+    // reports, to the App Group so the widget can render its configured
+    // city's weather in its sky.
     private func syncConditionsToWidget() {
         let conditions = weatherCache.mapValues { cached in
             SharedWidgetStore.StoredWeatherCondition(
                 conditionRawValue: cached.weather.condition.rawValue,
-                fetchedAt: cached.timestamp
+                fetchedAt: cached.timestamp,
+                skyMeasurements: SkyColorGradient.Measurements(cached.weather)
             )
         }
         SharedWidgetStore.saveWeatherConditions(conditions)

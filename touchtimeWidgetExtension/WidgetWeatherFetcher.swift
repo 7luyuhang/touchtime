@@ -39,7 +39,8 @@ enum WidgetWeatherFetcher {
                 conditions[identifier] = current.condition
                 fetched[identifier] = SharedWidgetStore.StoredWeatherCondition(
                     conditionRawValue: current.condition.rawValue,
-                    fetchedAt: Date()
+                    fetchedAt: Date(),
+                    skyMeasurements: SkyColorGradient.Measurements(current)
                 )
             } catch {
                 // Offline or throttled: fall back to the last stored condition

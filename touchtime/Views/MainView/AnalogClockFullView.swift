@@ -1594,10 +1594,17 @@ struct AnalogClockFullView: View {
                 let clockFaceInset: CGFloat = 12
                 let sectionHeight = (geometry.size.height - size) / 2
                 let displayDate = currentDate.addingTimeInterval(timeOffset)
+                // Where the clouds drawn over the sky give out, if any are
+                let drawnCloudsBottom = skyCloudsBottom(
+                    faceTop: splitAxis == .horizontal
+                        ? sideBySideFaceTop(in: geometry) + clockFaceInset
+                        : geometry.frame(in: .global).minY + sectionHeight + clockFaceInset
+                )
                 let skyGradient = SkyColorGradient(
                     date: displayDate,
                     timeZoneIdentifier: selectedTimeZone.identifier,
-                    weatherCondition: weatherConditionForSky(at: selectedTimeZone.identifier)
+                    weatherCondition: weatherConditionForSky(at: selectedTimeZone.identifier),
+                    cloudsDrawnOver: drawnCloudsBottom != nil
                 )
                 
                 ZStack {
@@ -1615,11 +1622,7 @@ struct AnalogClockFullView: View {
                         isBlurFilterEnabled: cameraPreviewFilter == .blur,
                         showSkyDot: showSkyDot,
                         skyGradient: skyGradient,
-                        cloudsBottom: skyCloudsBottom(
-                            faceTop: splitAxis == .horizontal
-                                ? sideBySideFaceTop(in: geometry) + clockFaceInset
-                                : geometry.frame(in: .global).minY + sectionHeight + clockFaceInset
-                        ),
+                        cloudsBottom: drawnCloudsBottom,
                         cloudVariation: selectedCityName,
                         selectedTimeZoneIdentifier: selectedTimeZone.identifier,
                         timeOffset: timeOffset

@@ -4,11 +4,13 @@
 //
 //  The stopwatch, run as the iPhone app's is: up to 99:59:59.99, counting
 //  on from a start kept in the watch's own defaults, so it runs on with the
-//  app closed, and keeping the time of each lap until it's reset.
+//  app closed, and keeping the time of each lap until it's reset, when the
+//  time and laps go to the iPhone app's Stopwatch records.
 //
 
 import Foundation
 import Observation
+import WatchConnectivity
 
 /// The time on the stopwatch and its laps: counting on from a start, or
 /// stopped with the time it had.
@@ -102,12 +104,27 @@ final class WatchStopwatchStore {
         save()
     }
 
-    /// Back to zero, its laps cleared.
+    /// Back to zero, its laps cleared, the time it had and its laps going to
+    /// the iPhone's Stopwatch records, as a reset there files its own.
     func reset() {
+        let now = Date.now
+        let record = WatchStopwatchRecord(id: UUID(), recordedAt: now, totalSeconds: elapsed(at: now), laps: laps)
         startDate = nil
         accumulated = 0
         laps = []
         save()
+        send(record)
+    }
+
+    /// Sends a session reset here to the iPhone. A stopwatch that never ran
+    /// sends nothing, as on the iPhone it leaves nothing behind.
+    private func send(_ record: WatchStopwatchRecord) {
+        guard record.totalSeconds > 0 || !record.laps.isEmpty else { return }
+
+        // Kept until the iPhone's in reach, and its app running
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated,
+              let recordData = try? JSONEncoder().encode(record) else { return }
+        WCSession.default.transferUserInfo([WatchSyncKeys.finishedStopwatch: recordData])
     }
 
     private func save() {
