@@ -46,7 +46,7 @@ struct SettingsView: View {
     @AppStorage("showSolarCurve") private var showSolarCurve = false
     @AppStorage("solarCurveShowSun") private var solarCurveShowSun = false
     @AppStorage("showArcIndicator") private var showArcIndicator = true // Default turn on
-    @AppStorage("showSunriseSunsetLines") private var showSunriseSunsetLines = false
+    @AppStorage("showSunriseSunsetLines") private var showSunriseSunsetLines = true
     @AppStorage("showGoldenHour") private var showGoldenHour = false
     @AppStorage("showMinuteHand") private var showMinuteHand = true
     @AppStorage("showUTCHand") private var showUTCHand = true

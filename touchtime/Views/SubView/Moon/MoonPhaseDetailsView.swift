@@ -191,8 +191,6 @@ struct MoonPhaseDetailsView: View {
             .frame(width: Self.moonSize, height: Self.moonSize)
             .clipShape(Circle())
             .grayscale(1)
-            .id(moonImageName)
-            .transition(.opacity)
     }
 
     private func infoRow(_ title: LocalizedStringKey, value: String) -> some View {
@@ -469,11 +467,13 @@ struct MoonPhaseDetailsView: View {
             VStack(spacing: 24) {
                 Spacer(minLength: 0)
 
-                // Quick cross-fade: frames are a quarter day apart, so fades
-                // chain densely during a fast scrub and a longer duration
-                // would stack many partially-faded moons on top of each other.
+                // Frames swap in place, never cross-fade: plusLighter adds
+                // overlapping moons together, so a moon still fading out from
+                // a chevron step's or reset's spring under the next drag frame
+                // flashed near white. Clearing the animation also keeps those
+                // springs from fading the swap.
                 moonImage
-                    .animation(.easeInOut(duration: 0.15), value: moonImageName)
+                    .transaction { $0.animation = nil }
                     .shadow(color: .white.opacity(0.10), radius: 50)
                     // Last so opacity/shadow don't flatten it into an isolated layer.
                     .blendMode(.plusLighter)

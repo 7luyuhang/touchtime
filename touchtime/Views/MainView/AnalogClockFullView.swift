@@ -2058,7 +2058,7 @@ struct AnalogClockFaceView: View {
     @AppStorage("availableEndTime") private var availableEndTime = "17:00"
     @AppStorage("availableWeekdays") private var availableWeekdays = AvailableTimeDefaults.weekdays
     @AppStorage("additionalTimeDisplay") private var additionalTimeDisplay = "None"
-    @AppStorage("showSunriseSunsetLines") private var showSunriseSunsetLines = false
+    @AppStorage("showSunriseSunsetLines") private var showSunriseSunsetLines = true
     @AppStorage("showGoldenHour") private var showGoldenHour = false
     @AppStorage("showMinuteHand") private var showMinuteHand = true
     @AppStorage("showUTCHand") private var showUTCHand = true
