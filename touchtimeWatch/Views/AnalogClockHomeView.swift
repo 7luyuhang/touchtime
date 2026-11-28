@@ -2,12 +2,49 @@
 //  AnalogClockHomeView.swift
 //  touchtimeWatch
 //
-//  The iPhone app's analog clock, one city at a time, in the list's place
-//  once chosen. Tapping a dot moves on to its city. Turning the Digital
-//  Crown moves the time an hour at a time, as on a city's details.
+//  The iPhone app's analog clock, one city at a time, of the cities on the
+//  list's page, in a sheet from the list's top-right corner. Tapping a dot
+//  moves on to its city. Turning the Digital Crown moves the time an hour
+//  at a time, as on a city's details.
 //
 
 import SwiftUI
+
+/// The analog clock in a sheet: Close in its corner, or Current Time while
+/// the Digital Crown has moved the time, as on the list. Yellow for a
+/// collection's cities, as the collection's page of the list is.
+struct AnalogClockSheet: View {
+    let cities: [ClockCity]
+    let isCollection: Bool
+    @Binding var adjustedDate: Date?
+    @Environment(\.dismiss) private var dismiss
+    /// Taps on Current Time, each felt, as on the list.
+    @State private var currentTimeTaps = 0
+
+    var body: some View {
+        NavigationStack {
+            AnalogClockHomeView(cities: cities, adjustedDate: $adjustedDate)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        if adjustedDate != nil {
+                            Button("Current Time", systemImage: "xmark") {
+                                currentTimeTaps += 1
+                                withAnimation(.smooth) {
+                                    adjustedDate = nil
+                                }
+                            }
+                        } else {
+                            Button("Close", systemImage: "xmark") {
+                                dismiss()
+                            }
+                        }
+                    }
+                }
+                .toolbarForegroundStyle(isCollection ? .yellow : Color.primary, for: .navigationBar)
+                .sensoryFeedback(.impact(flexibility: .soft), trigger: currentTimeTaps)
+        }
+    }
+}
 
 struct AnalogClockHomeView: View {
     let cities: [ClockCity]

@@ -5,7 +5,8 @@
 //  The app's root, laid out like the system World Clock: it opens on a
 //  city's details, with the list of cities a tap away. The iPhone's
 //  collections each get a page of the list, to the right of every city's.
-//  Chosen from the list's corner, the analog clock, the countdowns, the
+//  The list's top-right corner opens the analog clock of the page's
+//  cities in a sheet. Chosen from the top-left corner, the countdowns, the
 //  timer or the stopwatch take the list's place.
 //
 
@@ -31,9 +32,11 @@ struct WorldClockView: View {
     @State private var selectedCountdownID: WatchCountdown.ID?
     @AppStorage(CityDetailDisplay.storageKey) private var display: CityDetailDisplay = .worldClock
     @AppStorage(DefaultCityDetailDisplay.storageKey) private var defaultDisplay: DefaultCityDetailDisplay = .lastUsed
-    /// The list of cities, the analog clock, the countdowns, the timer or the
-    /// stopwatch, kept across launches.
+    /// The list of cities, the countdowns, the timer or the stopwatch, kept
+    /// across launches.
     @AppStorage(HomeDisplay.storageKey) private var homeDisplay: HomeDisplay = .list
+    /// The analog clock of the list's page's cities, in a sheet.
+    @State private var showsClock = false
     /// When the app last stopped being active, or nil since it launched.
     @State private var leftDate: Date?
     @State private var showsHomeDisplayPicker = false
@@ -56,8 +59,6 @@ struct WorldClockView: View {
                 switch homeDisplay {
                 case .list:
                     cityList(cities)
-                case .clock:
-                    AnalogClockHomeView(cities: cities, adjustedDate: $adjustedDate)
                 case .countdowns:
                     CountdownListView(selection: countdownSelection)
                 case .timer:
@@ -93,6 +94,15 @@ struct WorldClockView: View {
                         .accessibilityValue(Text(homeDisplay.title))
                     }
                 }
+                // The page's cities on the analog clock: every city's, or the
+                // collection's
+                if homeDisplay == .list {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Clock", systemImage: "clock") {
+                            showsClock = true
+                        }
+                    }
+                }
             }
             // Here rather than on the collections' pages, which this one would override
             .toolbarForegroundStyle(homeDisplay == .list && selectedCollection != nil ? .yellow : Color.primary, for: .navigationBar)
@@ -104,7 +114,7 @@ struct WorldClockView: View {
                     CityDetailView(city: city, mapCities: pageCities, adjustedDate: $adjustedDate)
                         .id(city.id)
                 }
-            case .clock, .timer, .stopwatch:
+            case .timer, .stopwatch:
                 EmptyView()
             case .countdowns:
                 if let countdown = cityStore.countdowns.first(where: { $0.id == selectedCountdownID }) {
@@ -117,6 +127,13 @@ struct WorldClockView: View {
         // close without its animation as a list takes the analog clock's place
         .sheet(isPresented: $showsHomeDisplayPicker) {
             HomeDisplayPicker(selection: $homeDisplay)
+        }
+        .sheet(isPresented: $showsClock) {
+            AnalogClockSheet(
+                cities: pageCities,
+                isCollection: selectedCollection != nil,
+                adjustedDate: $adjustedDate
+            )
         }
         .sheet(isPresented: $showsOnboarding) {
             OnboardingSheet()
@@ -158,26 +175,25 @@ struct WorldClockView: View {
     /// collections, titled with the collection's name.
     @ViewBuilder
     private func cityList(_ cities: [ClockCity]) -> some View {
-        let allCitiesList = CityListView(cities: cities, selection: selection(among: cities, in: nil), adjustedDate: adjustedDate)
         if cityStore.collections.isEmpty {
-            allCitiesList
+            cityPage(cities, in: nil)
         } else {
             TabView(selection: collectionSelection) {
-                allCitiesList
+                cityPage(cities, in: nil)
                     .tag(WatchCollection.ID?.none)
                 ForEach(cityStore.collections) { collection in
-                    let collectionCities = Self.cities(in: collection)
-                    CityListView(
-                        cities: collectionCities,
-                        selection: selection(among: collectionCities, in: collection.id),
-                        adjustedDate: adjustedDate
-                    )
-                    .tag(Optional(collection.id))
+                    cityPage(Self.cities(in: collection), in: collection.id)
+                        .tag(Optional(collection.id))
                 }
             }
             .tabViewStyle(.page)
             .navigationTitle(selectedCollection?.name ?? "")
         }
+    }
+
+    /// A page of the list: every city's, or a collection's.
+    private func cityPage(_ cities: [ClockCity], in collectionID: WatchCollection.ID?) -> some View {
+        CityListView(cities: cities, selection: selection(among: cities, in: collectionID), adjustedDate: adjustedDate)
     }
 
     /// The split view reads the selection back through this binding right

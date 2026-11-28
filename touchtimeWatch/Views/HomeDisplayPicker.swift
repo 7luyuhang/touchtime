@@ -6,11 +6,10 @@
 import SwiftUI
 import WatchKit
 
-/// What the app's home shows: the list of cities, the analog clock, the
-/// timer, the stopwatch, or the countdowns.
+/// What the app's home shows: the list of cities, the timer, the
+/// stopwatch, or the countdowns.
 enum HomeDisplay: String, CaseIterable, Identifiable {
     case list
-    case clock
     case timer
     case stopwatch
     case countdowns
@@ -22,8 +21,7 @@ enum HomeDisplay: String, CaseIterable, Identifiable {
 
     var title: LocalizedStringKey {
         switch self {
-        case .list: "List"
-        case .clock: "Clock"
+        case .list: "World Clock"
         case .timer: "Timer"
         case .stopwatch: "Stopwatch"
         case .countdowns: "Countdowns"
@@ -33,7 +31,6 @@ enum HomeDisplay: String, CaseIterable, Identifiable {
     var symbolName: String {
         switch self {
         case .list: "list.bullet"
-        case .clock: "clock"
         case .timer: "timer"
         case .stopwatch: "stopwatch"
         case .countdowns: "hourglass"
