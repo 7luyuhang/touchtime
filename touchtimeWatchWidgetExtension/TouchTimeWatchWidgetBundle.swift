@@ -19,5 +19,6 @@ struct TouchTimeWatchWidgetBundle: WidgetBundle {
     var body: some Widget {
         CityCardWidget()
         CountdownCardWidget()
+        TimerSmartStackWidget()
     }
 }

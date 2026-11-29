@@ -208,6 +208,7 @@
 				Models/AdditionalTime.swift,
 				Models/ClockCity.swift,
 				Models/WatchTimeFormat.swift,
+				Models/WatchTimerRun.swift,
 				Models/WatchWidgetStore.swift,
 				Views/CityCard.swift,
 				Views/ClockTimeText.swift,

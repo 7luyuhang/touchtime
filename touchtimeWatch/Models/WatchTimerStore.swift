@@ -3,9 +3,10 @@
 //  touchtimeWatch
 //
 //  The timer, run as the iPhone app's is: for up to 59:59, counting down to
-//  an end kept in the watch's own defaults, so it runs on with the app
-//  closed, and ending with a notification where the iPhone rings an alarm,
-//  as AlarmKit isn't on the watch.
+//  an end kept in the App Group, so it runs on with the app closed and the
+//  Smart Stack's button can pause and resume it, and ending with a
+//  notification where the iPhone rings an alarm, as AlarmKit isn't on the
+//  watch.
 //
 
 import Foundation
@@ -20,7 +21,7 @@ final class WatchTimerStore: NSObject, UNUserNotificationCenterDelegate {
     static let maxSeconds = 59 * 60 + 59
     /// How long the timer stays done once it's run down, unless dismissed
     /// sooner, before going back to the time it's set to by itself.
-    nonisolated static let doneDuration: TimeInterval = 60
+    nonisolated static let doneDuration = WatchTimerRun.doneDuration
 
     enum Phase: Equatable {
         /// Set, but not started, cancelled, or run down and dismissed.
@@ -34,11 +35,11 @@ final class WatchTimerStore: NSObject, UNUserNotificationCenterDelegate {
 
     private enum Key {
         static let duration = "timerDuration"
-        static let endDate = "timerEndDate"
-        static let pausedRemaining = "timerPausedRemaining"
+        /// Where a version from before the run was kept in the App Group
+        /// kept it.
+        static let legacyEndDate = "timerEndDate"
+        static let legacyPausedRemaining = "timerPausedRemaining"
     }
-
-    private nonisolated static let notificationID = "timer"
 
     /// The time the timer is set to, in seconds, which the pickers show
     /// between runs.
@@ -60,17 +61,19 @@ final class WatchTimerStore: NSObject, UNUserNotificationCenterDelegate {
         let defaults = UserDefaults.standard
         // Two minutes, as on iPhone until a timer is first set
         duration = min(max(defaults.object(forKey: Key.duration) as? Int ?? 2 * 60, 0), Self.maxSeconds)
-        let endDate = defaults.double(forKey: Key.endDate)
-        let pausedRemaining = defaults.double(forKey: Key.pausedRemaining)
-        if endDate > 0 {
-            phase = .running(endDate: Date(timeIntervalSince1970: endDate))
-        } else if pausedRemaining > 0 {
-            phase = .paused(remaining: pausedRemaining)
+        if let run = WatchTimerRun.saved {
+            phase = Self.phase(of: run)
+        } else if defaults.double(forKey: Key.legacyEndDate) > 0 {
+            phase = .running(endDate: Date(timeIntervalSince1970: defaults.double(forKey: Key.legacyEndDate)))
+        } else if defaults.double(forKey: Key.legacyPausedRemaining) > 0 {
+            phase = .paused(remaining: defaults.double(forKey: Key.legacyPausedRemaining))
         } else {
             phase = .idle
         }
         super.init()
 
+        // Moves a run a previous version kept over to the App Group
+        save()
         UNUserNotificationCenter.current().delegate = self
         refreshNotification(requestingAuthorization: false)
     }
@@ -144,14 +147,44 @@ final class WatchTimerStore: NSObject, UNUserNotificationCenterDelegate {
         refreshNotification(requestingAuthorization: false)
     }
 
-    private func save() {
-        let defaults = UserDefaults.standard
-        defaults.set(endDate?.timeIntervalSince1970 ?? 0, forKey: Key.endDate)
-        if case .paused(let remaining) = phase {
-            defaults.set(remaining, forKey: Key.pausedRemaining)
+    /// Takes up the run as the Smart Stack's button left it, paused, resumed
+    /// or dismissed while the app was away.
+    func reload() {
+        // A closure, unlike the bare method, stays on the main actor
+        let savedPhase = WatchTimerRun.saved.map { Self.phase(of: $0) } ?? .idle
+        guard savedPhase != phase else { return }
+        phase = savedPhase
+        refreshNotification(requestingAuthorization: false)
+    }
+
+    private static func phase(of run: WatchTimerRun) -> Phase {
+        if let endDate = run.endDate {
+            .running(endDate: endDate)
+        } else if run.pausedRemaining > 0 {
+            .paused(remaining: run.pausedRemaining)
         } else {
-            defaults.set(0, forKey: Key.pausedRemaining)
+            .idle
         }
+    }
+
+    /// `phase` as the App Group keeps it, nil while there's no run.
+    private func run(of phase: Phase) -> WatchTimerRun? {
+        switch phase {
+        case .running(let endDate):
+            WatchTimerRun(duration: duration, endDate: endDate, pausedRemaining: 0)
+        case .paused(let remaining):
+            WatchTimerRun(duration: duration, endDate: nil, pausedRemaining: remaining)
+        case .idle, .done:
+            nil
+        }
+    }
+
+    /// Keeps the run in the App Group, for the Smart Stack, and drops the
+    /// one a previous version kept in the app's own defaults.
+    private func save() {
+        WatchTimerRun.save(run(of: phase))
+        UserDefaults.standard.removeObject(forKey: Key.legacyEndDate)
+        UserDefaults.standard.removeObject(forKey: Key.legacyPausedRemaining)
     }
 
     /// Replaces the notification with one at the run's end, or none while
@@ -162,39 +195,13 @@ final class WatchTimerStore: NSObject, UNUserNotificationCenterDelegate {
         notificationRefresh = Task {
             await previousRefresh?.value
 
-            let center = UNUserNotificationCenter.current()
-            center.removePendingNotificationRequests(withIdentifiers: [Self.notificationID])
-            guard case .running(let endDate) = phase(at: .now),
-                  await isAuthorized(in: center, requesting: requestingAuthorization),
-                  // Still the same run, after the wait for permission
-                  phase(at: .now) == .running(endDate: endDate) else { return }
-
-            let content = UNMutableNotificationContent()
-            content.title = String(localized: "Timer")
-            content.body = Duration.seconds(duration).formatted(.units(allowed: [.minutes, .seconds], width: .abbreviated))
-            content.sound = .default
-
-            let request = UNNotificationRequest(
-                identifier: Self.notificationID,
-                content: content,
-                // The interval must be positive, and the end can be only just ahead.
-                trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(endDate.timeIntervalSinceNow, 1), repeats: false)
+            let currentPhase = phase(at: .now)
+            await WatchTimerNotification.replace(
+                with: run(of: currentPhase),
+                requestingAuthorization: requestingAuthorization,
+                // Still the same run, after the wait for permission
+                isCurrent: { phase(at: .now) == currentPhase }
             )
-            try? await center.add(request)
-        }
-    }
-
-    private func isAuthorized(in center: UNUserNotificationCenter, requesting: Bool) async -> Bool {
-        switch await center.notificationSettings().authorizationStatus {
-        case .notDetermined:
-            guard requesting else { return false }
-            return (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
-        case .authorized, .provisional:
-            return true
-        case .denied:
-            return false
-        @unknown default:
-            return false
         }
     }
 
@@ -206,6 +213,6 @@ final class WatchTimerStore: NSObject, UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        notification.request.identifier == Self.notificationID ? [.banner, .sound, .list] : []
+        notification.request.identifier == WatchTimerNotification.identifier ? [.banner, .sound, .list] : []
     }
 }
