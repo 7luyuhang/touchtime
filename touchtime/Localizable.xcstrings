@@ -1485,30 +1485,30 @@
         }
       }
     },
-    "400+ cities worldwide" : {
+    "700+ cities worldwide" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "世界400以上の都市"
+            "value" : "世界700以上の都市"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "전 세계 400개 이상의 도시"
+            "value" : "전 세계 700개 이상의 도시"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "覆盖全球 400+ 城市"
+            "value" : "覆盖全球 700+ 城市"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "覆蓋全球 400+ 城市"
+            "value" : "覆蓋全球 700+ 城市"
           }
         }
       }
