@@ -91,6 +91,7 @@ struct TimerSmartStackView: View {
     let entry: TimerSmartStackEntry
 
     @Environment(\.fontResolutionContext) private var fontResolutionContext
+    @Environment(\.redactionReasons) private var redactionReasons
 
     /// As big as a city's time in the City Time widget.
     private static let digitsSize: CGFloat = 36
@@ -164,14 +165,22 @@ struct TimerSmartStackView: View {
     /// The time left, laid out as wide as the widest it gets rather than as
     /// it is, as on the iPhone's Live Activity: the widget lays counting
     /// digits out wider than it draws them, which pushed the ring aside
-    /// while the timer ran and let it back once paused.
+    /// while the timer ran and let it back once paused. While the widget
+    /// loads, the widest alone, as each would draw a placeholder bar, the
+    /// hidden one too, one over the other.
+    @ViewBuilder
     private var remainingDigits: some View {
-        Text(verbatim: Self.widestDigits)
-            .hidden()
-            .overlay(alignment: .leading) {
-                remainingText
-            }
-            .lineLimit(1)
+        if redactionReasons.contains(.placeholder) {
+            Text(verbatim: Self.widestDigits)
+                .lineLimit(1)
+        } else {
+            Text(verbatim: Self.widestDigits)
+                .hidden()
+                .overlay(alignment: .leading) {
+                    remainingText
+                }
+                .lineLimit(1)
+        }
     }
 
     /// As big as a city's time in the City Time widget, or smaller when the
@@ -218,29 +227,12 @@ struct TimerSmartStackRing: View {
     /// big, 5 points thick, however much room it has. Scaled from there to
     /// the system Timer's, it keeps the same thickness for its size.
     private static let systemRingDiameter: CGFloat = 50
-    private static let systemRingWidth: CGFloat = 5
-    /// With the trace of the system ring's own track that the mask leaves,
-    /// as bright as that track.
-    private static let trackOpacity: Double = 0.25
 
     var body: some View {
         ZStack {
-            ZStack {
-                Circle()
-                    .strokeBorder(Color.orange.opacity(Self.trackOpacity), lineWidth: Self.systemRingWidth)
-
-                // Orange where the system ring is, rather than the ring
-                // itself, which casts a shadow from its end onto its track,
-                // or onto its start when nearly full. A mask goes by how
-                // solid the ring is, not how dark, so the shadow on the ring
-                // leaves no mark; and masking twice all but drops what's
-                // faint, its track and the shadow on that.
-                Color.orange
-                    .mask { systemRing }
-                    .mask { systemRing }
-            }
-            .frame(width: Self.systemRingDiameter, height: Self.systemRingDiameter)
-            .scaleEffect(diameter / Self.systemRingDiameter)
+            systemRing
+                .frame(width: Self.systemRingDiameter, height: Self.systemRingDiameter)
+                .scaleEffect(diameter / Self.systemRingDiameter)
 
             Group {
                 if run?.isPaused == true {
@@ -256,7 +248,11 @@ struct TimerSmartStackRing: View {
     }
 
     /// The system's ring of the time left, counting down by itself while
-    /// the timer runs, or as it was left while paused.
+    /// the timer runs, or as it was left while paused. Drawn as the lighter
+    /// of it and what's under it, which leaves its own colors as they are
+    /// but drops the shadow it casts from its end, onto its track or onto
+    /// its start when nearly full, as that's darker than both; masked
+    /// instead, it came out jagged on the watch.
     private var systemRing: some View {
         Group {
             if let run, let start = run.startDate, let end = run.endDate {
@@ -271,7 +267,8 @@ struct TimerSmartStackRing: View {
             }
         }
         .progressViewStyle(.circular)
-        .tint(.white)
+        .tint(.orange)
+        .blendMode(.lighten)
     }
 }
 
