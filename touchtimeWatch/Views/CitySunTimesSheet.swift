@@ -10,10 +10,17 @@ import SwiftUI
 struct CitySunTimesSheet: View {
     let date: Date
     let timeZone: TimeZone
+    /// The city's identifier when it isn't the one `timeZone` is named
+    /// after: what its place is looked up by.
+    var cityIdentifier: String? = nil
     /// The iPhone app's date style, for the title.
     let dateStyle: String
 
     @Environment(\.dismiss) private var dismiss
+
+    private var placeIdentifier: String {
+        cityIdentifier ?? timeZone.identifier
+    }
 
     var body: some View {
         let times = times
@@ -51,7 +58,7 @@ struct CitySunTimesSheet: View {
     /// the horizon. Each time is nil when the sun doesn't cross its height
     /// during the city's day.
     private var times: (firstLight: Date?, sunrise: Date?, sunset: Date?, lastLight: Date?) {
-        guard let coordinate = TimeZoneCoordinates.getCoordinate(for: timeZone.identifier) else {
+        guard let coordinate = TimeZoneCoordinates.getCoordinate(for: placeIdentifier) else {
             return (nil, nil, nil, nil)
         }
         var calendar = Calendar(identifier: .gregorian)

@@ -173,6 +173,16 @@ struct AnalogClockFullView: View {
         return TimeZone.current
     }
 
+    // What the selected city's place is looked up by: its weather and sky,
+    // the sun and the stars over it
+    private var selectedCityIdentifier: String {
+        if let cityId = selectedCityId,
+           let city = displayedClocks.first(where: { $0.id == cityId }) {
+            return city.cityIdentifier
+        }
+        return TimeZone.current.identifier
+    }
+
     private func loadCollections() {
         collections = CollectionsStore.load()
 
@@ -1278,6 +1288,7 @@ struct AnalogClockFullView: View {
                     timeOffset: $timeOffset,
                     showScrollTimeButtons: $showScrollTimeButtons,
                     selectedTimeZone: selectedTimeZone,
+                    selectedCityIdentifier: selectedCityIdentifier,
                     size: size,
                     isFolded: isFolded,
                     worldClocks: displayedClocks,
@@ -1286,7 +1297,7 @@ struct AnalogClockFullView: View {
                     hapticEnabled: hapticEnabled,
                     showDetailsSheet: $showDetailsSheet,
                     showMoonPhaseView: $showMoonPhaseView,
-                    weather: weatherManager.weatherData[selectedTimeZone.identifier],
+                    weather: weatherManager.weatherData[selectedCityIdentifier],
                     showWeather: showWeather,
                     showTimeInsteadOfCityName: showTimeInsteadOfCityName
                 )
@@ -1303,7 +1314,7 @@ struct AnalogClockFullView: View {
             timeOffset: timeOffset,
             selectedTimeZone: selectedTimeZone,
             use24HourFormat: use24HourFormat,
-            weather: weatherManager.weatherData[selectedTimeZone.identifier],
+            weather: weatherManager.weatherData[selectedCityIdentifier],
             showWeather: showWeather,
             useCelsius: useCelsius,
             hapticEnabled: hapticEnabled,
@@ -1332,7 +1343,7 @@ struct AnalogClockFullView: View {
             }
             showTimeAdjustmentSheet = true
         }
-        .animation(.spring(), value: selectedTimeZone.identifier)
+        .animation(.spring(), value: selectedCityIdentifier)
     }
 
     /// Under the clock: lap history or the local time, then Slide to Adjust.
@@ -1602,9 +1613,8 @@ struct AnalogClockFullView: View {
                 )
                 let skyGradient = SkyColorGradient(
                     date: displayDate,
-                    timeZoneIdentifier: selectedTimeZone.identifier,
-                    weatherCondition: weatherConditionForSky(at: selectedTimeZone.identifier),
-                    cloudsDrawnOver: drawnCloudsBottom != nil
+                    timeZoneIdentifier: selectedCityIdentifier,
+                    weatherCondition: weatherConditionForSky(at: selectedCityIdentifier)
                 )
                 
                 ZStack {
@@ -1624,7 +1634,7 @@ struct AnalogClockFullView: View {
                         skyGradient: skyGradient,
                         cloudsBottom: drawnCloudsBottom,
                         cloudVariation: selectedCityName,
-                        selectedTimeZoneIdentifier: selectedTimeZone.identifier,
+                        selectedTimeZoneIdentifier: selectedCityIdentifier,
                         timeOffset: timeOffset
                     )
                     .overlay(alignment: .top) {
@@ -1766,6 +1776,7 @@ struct AnalogClockFullView: View {
                     SunriseSunsetSheet(
                         cityName: city.localizedCityName,
                         timeZoneIdentifier: city.timeZoneIdentifier,
+                        cityIdentifier: city.cityIdentifier,
                         initialDate: currentDate,
                         timeOffset: timeOffset
                     )
@@ -1888,9 +1899,9 @@ struct AnalogClockFullView: View {
                 Text(String(localized: "Customize the name of this timer"))
             }
             // Unified weather fetch trigger for this screen.
-            .task(id: "\(showWeather)-\(selectedTimeZone.identifier)") {
+            .task(id: "\(showWeather)-\(selectedCityIdentifier)") {
                 if showWeather {
-                    await weatherManager.getWeather(for: selectedTimeZone.identifier)
+                    await weatherManager.getWeather(for: selectedCityIdentifier)
                 }
             }
             .onAppear {
@@ -2039,6 +2050,8 @@ struct AnalogClockFaceView: View {
     @Binding var timeOffset: TimeInterval
     @Binding var showScrollTimeButtons: Bool
     let selectedTimeZone: TimeZone
+    /// What the selected city's place is looked up by, for the sun over it.
+    let selectedCityIdentifier: String
     let size: CGFloat
     let isFolded: Bool
     let worldClocks: [WorldClock]
@@ -2249,15 +2262,15 @@ struct AnalogClockFaceView: View {
     
     // Calculate sunrise and sunset times (with caching)
     private var sunTimes: SunTimesData? {
-        guard let coordinates = TimeZoneCoordinates.getCoordinate(for: selectedTimeZone.identifier) else {
+        guard let coordinates = TimeZoneCoordinates.getCoordinate(for: selectedCityIdentifier) else {
             return nil
         }
         
-        // Create cache key based on day-level precision and timezone
+        // Create cache key based on day-level precision and city
         var calendar = Calendar.current
         calendar.timeZone = selectedTimeZone
         let components = calendar.dateComponents([.year, .month, .day], from: date)
-        let cacheKey = "\(selectedTimeZone.identifier)_sun_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
+        let cacheKey = "\(selectedCityIdentifier)_sun_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
         
         // Lock-free read from NSCache (thread-safe without blocking)
         if let cached = Self.sunTimesCache.object(forKey: cacheKey) {

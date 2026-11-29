@@ -107,8 +107,8 @@ struct CityDetailView: View {
                     VStack(spacing: 0) {
                         CityMapView(
                             date: date,
-                            timeZoneIdentifiers: mapCities.map(\.timeZone.identifier),
-                            highlightedTimeZoneIdentifier: city.timeZone.identifier,
+                            timeZoneIdentifiers: mapCities.map(\.cityIdentifier),
+                            highlightedTimeZoneIdentifier: city.cityIdentifier,
                             isGlobe: $showsGlobe
                         ) {
                             clock(date: date)
@@ -137,7 +137,7 @@ struct CityDetailView: View {
                         Color.black.ignoresSafeArea()
                     }
                 case .solarCurve:
-                    CitySolarCurveView(date: date, timeZone: city.timeZone) {
+                    CitySolarCurveView(date: date, timeZone: city.timeZone, cityIdentifier: city.cityIdentifier) {
                         sunTimesDate = date
                         isCrownFocused = false
                         showsSunTimes = true
@@ -148,6 +148,7 @@ struct CityDetailView: View {
                     CitySunPositionView(
                         date: date,
                         timeZone: city.timeZone,
+                        cityIdentifier: city.cityIdentifier,
                         dateLabel: shortDateLabel,
                         isAdjusting: isAdjusted,
                         canGoLive: city.isLocal,
@@ -157,6 +158,7 @@ struct CityDetailView: View {
                     CityDaylightView(
                         date: date,
                         timeZone: city.timeZone,
+                        cityIdentifier: city.cityIdentifier,
                         dateLabel: shortDateLabel,
                         isAdjusting: isAdjusted,
                         referenceDate: isAdjusted ? context.date : nil
@@ -168,6 +170,7 @@ struct CityDetailView: View {
                     CityWeatherView(
                         date: date,
                         timeZone: city.timeZone,
+                        cityIdentifier: city.cityIdentifier,
                         useCelsius: cityStore.useCelsius,
                         dateStyle: cityStore.dateStyle,
                         showsDays: $showsWeatherDays,
@@ -177,6 +180,7 @@ struct CityDetailView: View {
                     CityPrecipitationView(
                         date: date,
                         timeZone: city.timeZone,
+                        cityIdentifier: city.cityIdentifier,
                         dateStyle: cityStore.dateStyle,
                         crownDays: $crownDays
                     )
@@ -184,6 +188,7 @@ struct CityDetailView: View {
                     CityWindView(
                         date: date,
                         timeZone: city.timeZone,
+                        cityIdentifier: city.cityIdentifier,
                         windSpeedUnit: cityStore.windSpeedUnit,
                         canGoLive: city.isLocal,
                         isLive: $isLive
@@ -192,6 +197,7 @@ struct CityDetailView: View {
                     CityUVIndexView(
                         date: date,
                         timeZone: city.timeZone,
+                        cityIdentifier: city.cityIdentifier,
                         dateStyle: cityStore.dateStyle,
                         crownDays: $crownDays
                     )
@@ -199,6 +205,7 @@ struct CityDetailView: View {
                     CityHumidityView(
                         date: date,
                         timeZone: city.timeZone,
+                        cityIdentifier: city.cityIdentifier,
                         useCelsius: cityStore.useCelsius,
                         dateStyle: cityStore.dateStyle,
                         crownDays: $crownDays
@@ -207,6 +214,7 @@ struct CityDetailView: View {
                     CityPressureView(
                         date: date,
                         timeZone: city.timeZone,
+                        cityIdentifier: city.cityIdentifier,
                         pressureUnit: cityStore.pressureUnit,
                         dateStyle: cityStore.dateStyle,
                         crownDays: $crownDays,
@@ -221,7 +229,7 @@ struct CityDetailView: View {
             .containerBackground(for: .navigation) {
                 switch display {
                 case .worldClock, .analogue, .sunPosition, .weather, .precipitation, .wind, .uvIndex, .humidity, .pressure:
-                    CitySkyBackground(date: date, timeZone: city.timeZone)
+                    CitySkyBackground(date: date, timeZone: city.timeZone, cityIdentifier: city.cityIdentifier)
                 case .moonPhase, .solarCurve, .daylight:
                     Color.black
                 }
@@ -304,12 +312,22 @@ struct CityDetailView: View {
         .sheet(isPresented: $showsMoonInfo, onDismiss: {
             isCrownFocused = true
         }) { [moonInfoDate] in
-            CityMoonPhasesSheet(date: moonInfoDate, timeZone: city.timeZone, firstWeekday: cityStore.firstWeekday)
+            CityMoonPhasesSheet(
+                date: moonInfoDate,
+                timeZone: city.timeZone,
+                cityIdentifier: city.cityIdentifier,
+                firstWeekday: cityStore.firstWeekday
+            )
         }
         .sheet(isPresented: $showsSunTimes, onDismiss: {
             isCrownFocused = true
         }) { [sunTimesDate] in
-            CitySunTimesSheet(date: sunTimesDate, timeZone: city.timeZone, dateStyle: cityStore.dateStyle)
+            CitySunTimesSheet(
+                date: sunTimesDate,
+                timeZone: city.timeZone,
+                cityIdentifier: city.cityIdentifier,
+                dateStyle: cityStore.dateStyle
+            )
         }
         .onAppear {
             // Weather, Precipitation, Wind, UV Index, Humidity and Pressure
@@ -430,7 +448,7 @@ struct CityDetailView: View {
     /// The city's sunrise and sunset on `date`'s day, or nil when the sun
     /// stays up or down all day.
     private func sunTimes(on date: Date) -> (sunrise: Date, sunset: Date)? {
-        guard let coordinate = TimeZoneCoordinates.getCoordinate(for: city.timeZone.identifier) else { return nil }
+        guard let coordinate = TimeZoneCoordinates.getCoordinate(for: city.cityIdentifier) else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = city.timeZone
         guard let day = calendar.dateInterval(of: .day, for: date) else { return nil }

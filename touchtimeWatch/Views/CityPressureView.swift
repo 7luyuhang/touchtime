@@ -35,6 +35,9 @@ struct CityPressureView: View {
 
     let date: Date
     let timeZone: TimeZone
+    /// The city's identifier when it isn't the one `timeZone` is named
+    /// after: what its place is looked up by.
+    var cityIdentifier: String? = nil
     /// The iPhone app's pressure unit.
     let pressureUnit: PressureUnit
     /// The iPhone app's date style, for `Date.formattedDate(style:)`.
@@ -57,8 +60,12 @@ struct CityPressureView: View {
     @State private var barometer: LiveBarometer?
     @FocusState private var isCrownFocused: Bool
 
+    private var placeIdentifier: String {
+        cityIdentifier ?? timeZone.identifier
+    }
+
     var body: some View {
-        let weather = weatherStore.weather[timeZone.identifier]
+        let weather = weatherStore.weather[placeIdentifier]
         let days = days(in: weather)
         let chosenDayIndex = min(max(Int(crownDays.rounded()), 0), max(days.count - 1, 0))
         let chosenDay = days.indices.contains(chosenDayIndex) ? days[chosenDayIndex] : nil
@@ -75,7 +82,7 @@ struct CityPressureView: View {
             : forecastReading
         let isLoading = isLive
             ? reading == nil && barometer?.isUnavailable != true
-            : weather == nil && !weatherStore.unavailableTimeZones.contains(timeZone.identifier)
+            : weather == nil && !weatherStore.unavailableTimeZones.contains(placeIdentifier)
         // The barometer has no hours to chart.
         let chartSamples = isLive ? nil : chosenDay.flatMap { day in
             weather.flatMap { weather in
@@ -219,7 +226,7 @@ struct CityPressureView: View {
         }
         // Every quarter hour, in case the weather has gone stale.
         .onChange(of: Int(date.timeIntervalSinceReferenceDate / 900), initial: true) {
-            weatherStore.update(for: timeZone)
+            weatherStore.update(for: timeZone, cityIdentifier: placeIdentifier)
         }
         // Untitled. Verbatim, so the string catalog doesn't gain an empty key
         .alert(Text(verbatim: ""), isPresented: $showsBarometerAlert, actions: {}) {

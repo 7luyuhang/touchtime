@@ -35,18 +35,23 @@ struct CityEntity: AppEntity {
     var id: String
     var cityName: String
     var timeZoneIdentifier: String
+    /// What the city's weather, sky and sun are looked up by:
+    /// `timeZoneIdentifier`, unless the city is another one in that zone.
+    var cityIdentifier: String
 
-    init(id: String, cityName: String, timeZoneIdentifier: String) {
+    init(id: String, cityName: String, timeZoneIdentifier: String, cityIdentifier: String? = nil) {
         self.id = id
         self.cityName = cityName
         self.timeZoneIdentifier = timeZoneIdentifier
+        self.cityIdentifier = cityIdentifier ?? timeZoneIdentifier
     }
 
     init(clock: WorldClock) {
         self.init(
             id: "\(clock.cityName)|\(clock.timeZoneIdentifier)",
             cityName: clock.localizedCityName,
-            timeZoneIdentifier: clock.timeZoneIdentifier
+            timeZoneIdentifier: clock.timeZoneIdentifier,
+            cityIdentifier: clock.cityIdentifier
         )
     }
 

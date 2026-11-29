@@ -46,7 +46,7 @@ struct CityCardProvider: AppIntentTimelineProvider {
         // The watch's own clock once the city is gone from the iPhone's list
         let city = WatchWidgetStore.cities.first { $0.id == configuration.city?.id } ?? .local
         let dateStyle = WatchWidgetStore.dateStyle
-        let weatherCondition = WatchWidgetStore.weatherCondition(for: city.timeZone.identifier)
+        let weatherCondition = WatchWidgetStore.weatherCondition(for: city.cityIdentifier)
         return (0..<count).map { minute in
             CityCardEntry(
                 date: start.addingTimeInterval(TimeInterval(minute * 60)),
@@ -73,7 +73,7 @@ struct CityCardWidgetView: View {
             .padding(.bottom, 2)
             .defaultAppStorage(WatchWidgetStore.defaults)
             .containerBackground(for: .widget) {
-                CityCardSky(date: entry.date, timeZone: entry.city.timeZone, weatherCondition: entry.weatherCondition)
+                CityCardSky(date: entry.date, cityIdentifier: entry.city.cityIdentifier, weatherCondition: entry.weatherCondition)
             }
     }
 }
@@ -81,13 +81,13 @@ struct CityCardWidgetView: View {
 /// The sky over the city, as its row in the app's list shows it.
 private struct CityCardSky: View {
     let date: Date
-    let timeZone: TimeZone
+    let cityIdentifier: String
     let weatherCondition: WeatherCondition?
 
     var body: some View {
         let sky = SkyColorGradient(
             date: date,
-            timeZoneIdentifier: timeZone.identifier,
+            timeZoneIdentifier: cityIdentifier,
             weatherCondition: weatherCondition
         )
 
@@ -97,7 +97,7 @@ private struct CityCardSky: View {
 
             if sky.starOpacity > 0 {
                 // As many as on the list's rows, which are about as big
-                WidgetStarsView(seed: timeZone.identifier, starCount: 12)
+                WidgetStarsView(seed: cityIdentifier, starCount: 12)
                     .opacity(sky.starOpacity)
                     .blendMode(.plusLighter)
             }

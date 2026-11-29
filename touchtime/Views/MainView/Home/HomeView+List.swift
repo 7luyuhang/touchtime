@@ -67,9 +67,9 @@ extension HomeView {
         .id(selectedCollectionId?.uuidString ?? "default")
         .transition(.identity) // Collection Animation
         // Centralized batch weather prefetch for all displayed cities
-        .task(id: "\(displayedClocks.map(\.timeZoneIdentifier))_\(showWeather)_\(effectiveShowWeatherCondition)_\(effectiveShowTemperatureIndicator)_\(effectiveShowUVIndex)_\(effectiveShowWindDirection)_\(showSkyDot)") {
+        .task(id: "\(displayedClocks.map(\.cityIdentifier))_\(showWeather)_\(effectiveShowWeatherCondition)_\(effectiveShowTemperatureIndicator)_\(effectiveShowUVIndex)_\(effectiveShowWindDirection)_\(showSkyDot)") {
             if showWeather || effectiveShowWeatherCondition || effectiveShowTemperatureIndicator || effectiveShowUVIndex || effectiveShowWindDirection {
-                var identifiers = displayedClocks.map(\.timeZoneIdentifier)
+                var identifiers = displayedClocks.map(\.cityIdentifier)
                 if showLocalTime {
                     identifiers.insert(TimeZone.current.identifier, at: 0)
                 }
@@ -294,6 +294,7 @@ extension HomeView {
                 // Tap gesture for local time
                 .onTapGesture {
                     selectedTimeZone = TimeZone.current.identifier
+                    selectedCityIdentifier = nil
                     selectedCityName = String(localized: "Local")
                     detailPaneCityId = nil
                     if !usesSplitLayout {
@@ -376,7 +377,7 @@ extension HomeView {
             )
             .listRowBackground(
                 showSkyDot ? RowSkyBackground(
-                    timeZoneIdentifier: clock.timeZoneIdentifier,
+                    timeZoneIdentifier: clock.cityIdentifier,
                     currentDate: $currentDate,
                     timeOffset: $timeOffset,
                     weatherManager: weatherManager
@@ -387,6 +388,7 @@ extension HomeView {
             // Tap gesture for world clock
             .onTapGesture {
                 selectedTimeZone = clock.timeZoneIdentifier
+                selectedCityIdentifier = clock.cityIdentifier
                 selectedCityName = getLocalizedCityName(for: clock)
                 detailPaneCityId = clock.id
                 if !usesSplitLayout {

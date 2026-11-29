@@ -52,11 +52,6 @@ struct SkyColorGradient {
     let timeZoneIdentifier: String
     let weatherCondition: WeatherCondition?
 
-    // True where clouds are drawn over this sky (SkyCloudsView). Its colors
-    // then leave broken cloud out, which would otherwise be counted twice,
-    // and only gray as the cloud closes into a deck.
-    let cloudsDrawnOver: Bool
-
     // Solar elevation in degrees above the horizon (negative below it).
     let solarAltitude: Double
 
@@ -73,13 +68,11 @@ struct SkyColorGradient {
     init(
         date: Date,
         timeZoneIdentifier: String,
-        weatherCondition: WeatherCondition? = nil,
-        cloudsDrawnOver: Bool = false
+        weatherCondition: WeatherCondition? = nil
     ) {
         self.date = date
         self.timeZoneIdentifier = timeZoneIdentifier
         self.weatherCondition = weatherCondition
-        self.cloudsDrawnOver = cloudsDrawnOver
 
         let coords = TimeZoneCoordinates.getCoordinate(for: timeZoneIdentifier)
             ?? (latitude: 51.5074, longitude: -0.1278)
@@ -119,14 +112,11 @@ struct SkyColorGradient {
     // sun never drops below -16° (white nights), stars correctly never reach
     // full strength. Cloud, fog and haze take them away in step with how much
     // of the sky they hide, moonlight drowns the faint ones, and none show
-    // through rain. Where clouds are drawn over the sky they hide the stars
-    // themselves, so only a closed deck takes them away here.
+    // through rain.
     var starOpacity: Double {
         if weatherCondition?.isRainy ?? false { return 0.0 }
         let twilight = 1.0 - Self.smoothstep(from: -16.0, to: -4.5, value: solarAltitude)
-        let hidden = cloudsDrawnOver
-            ? cloudDeck
-            : Self.smoothstep(from: 0.1, to: 0.95, value: atmosphere.cloud)
+        let hidden = Self.smoothstep(from: 0.1, to: 0.95, value: atmosphere.cloud)
         let murk = (1.0 - atmosphere.fog) * (1.0 - 0.5 * Self.clamp01(atmosphere.haze))
         return twilight * (1.0 - hidden) * murk * (1.0 - 0.3 * moonlight)
     }
@@ -149,6 +139,22 @@ struct SkyColorGradient {
         labStops
     }
 
+    // The sky between the clouds, in OKLab, zenith → horizon, for clouds
+    // drawn over this sky (SkyCloudsView): the clear sky, with the broken
+    // cloud left out as the drawn clouds stand for it, graying only as the
+    // cloud closes into a deck. It lights them. The sky itself is drawn in
+    // `oklabStops`, with all its cloud, so it is the same sky whether clouds
+    // are drawn over it or not.
+    var oklabStopsBetweenClouds: [SIMD3<Double>] {
+        Self.stops(
+            solarAltitude: solarAltitude,
+            duskFactor: duskFactor,
+            atmosphere: atmosphere,
+            moonlight: moonlight,
+            cloudsDrawnOver: true
+        )
+    }
+
     // Converts an OKLab value (such as a smoothed `oklabStops` sample) into
     // a display color.
     static func color(fromOKLab lab: SIMD3<Double>) -> Color {
@@ -162,7 +168,7 @@ struct SkyColorGradient {
             duskFactor: duskFactor,
             atmosphere: atmosphere,
             moonlight: moonlight,
-            cloudsDrawnOver: cloudsDrawnOver
+            cloudsDrawnOver: false
         )
     }
 

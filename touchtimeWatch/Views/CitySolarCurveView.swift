@@ -10,6 +10,9 @@ import SwiftUI
 struct CitySolarCurveView<Footer: View>: View {
     let date: Date
     let timeZone: TimeZone
+    /// The city's identifier when it isn't the one `timeZone` is named
+    /// after: what its place is looked up by.
+    var cityIdentifier: String? = nil
     let onTap: () -> Void
     @ViewBuilder let footer: Footer
 
@@ -32,7 +35,8 @@ struct CitySolarCurveView<Footer: View>: View {
                     height: chartHeight,
                     showBackground: false,
                     showSun: true,
-                    sunDiameter: 12
+                    sunDiameter: 12,
+                    cityIdentifier: cityIdentifier
                 )
                 // Convert the screen's midpoint to this content area's
                 // coordinates, below the navigation bar.
@@ -54,6 +58,7 @@ struct CitySolarCurveView<Footer: View>: View {
                 SolarCurveSkyBackground(
                     date: date,
                     timeZone: timeZone,
+                    cityIdentifier: cityIdentifier,
                     horizon: horizon
                 )
                 .frame(height: screenHeight)
@@ -72,15 +77,22 @@ struct CitySolarCurveView<Footer: View>: View {
 private struct SolarCurveSkyBackground: View {
     let date: Date
     let timeZone: TimeZone
+    /// The city's identifier when it isn't the one `timeZone` is named
+    /// after: what its place is looked up by.
+    var cityIdentifier: String? = nil
     let horizon: CGFloat
 
     @Environment(WatchWeatherStore.self) private var weatherStore
 
+    private var placeIdentifier: String {
+        cityIdentifier ?? timeZone.identifier
+    }
+
     var body: some View {
         let sky = SkyColorGradient(
             date: date,
-            timeZoneIdentifier: timeZone.identifier,
-            weatherCondition: weatherStore.weather[timeZone.identifier]?.current.condition
+            timeZoneIdentifier: placeIdentifier,
+            weatherCondition: weatherStore.weather[placeIdentifier]?.current.condition
         )
         let colors = sky.colorsOverBlack(opacity: 0.75)
         let reflection = LinearGradient(colors: colors.reversed(), startPoint: .top, endPoint: .bottom)
@@ -119,7 +131,7 @@ private struct SolarCurveSkyBackground: View {
         .accessibilityHidden(true)
         // Every quarter hour, in case the weather has gone stale.
         .onChange(of: Int(date.timeIntervalSinceReferenceDate / 900), initial: true) {
-            weatherStore.update(for: timeZone)
+            weatherStore.update(for: timeZone, cityIdentifier: placeIdentifier)
         }
     }
 }

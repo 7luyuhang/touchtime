@@ -20,6 +20,9 @@ struct UpcomingMoonPhase: Identifiable {
 struct SunriseSunsetSheet: View {
     let cityName: String
     let timeZoneIdentifier: String
+    /// What the city's weather, sun, moon and place on the map are looked up
+    /// by: `timeZoneIdentifier`, unless the city is another one in that zone.
+    let cityIdentifier: String
     let initialDate: Date
     let timeOffset: TimeInterval
     /// Shown inline as a detail pane on iPhone Duo instead of as a sheet,
@@ -69,6 +72,7 @@ struct SunriseSunsetSheet: View {
     init(
         cityName: String,
         timeZoneIdentifier: String,
+        cityIdentifier: String? = nil,
         initialDate: Date,
         timeOffset: TimeInterval,
         splitAxis: Axis? = nil,
@@ -77,6 +81,7 @@ struct SunriseSunsetSheet: View {
     ) {
         self.cityName = cityName
         self.timeZoneIdentifier = timeZoneIdentifier
+        self.cityIdentifier = cityIdentifier ?? timeZoneIdentifier
         self.initialDate = initialDate
         self.timeOffset = timeOffset
         self.splitAxis = splitAxis
@@ -103,23 +108,23 @@ struct SunriseSunsetSheet: View {
     
     // Computed properties to get weather data directly from weatherManager
     private var currentWeather: CurrentWeather? {
-        weatherManager.weatherData[timeZoneIdentifier]
+        weatherManager.weatherData[cityIdentifier]
     }
     
     private var dailyWeather: DayWeather? {
-        weatherManager.dailyWeatherData[timeZoneIdentifier]
+        weatherManager.dailyWeatherData[cityIdentifier]
     }
     
     private var weeklyWeather: [DayWeather] {
-        weatherManager.weeklyWeatherData[timeZoneIdentifier] ?? []
+        weatherManager.weeklyWeatherData[cityIdentifier] ?? []
     }
     
     private var hourlyWeather: [HourWeather] {
-        weatherManager.hourlyWeatherData[timeZoneIdentifier] ?? []
+        weatherManager.hourlyWeatherData[cityIdentifier] ?? []
     }
 
     private var recentPressureTrends: [PressureTrend] {
-        weatherManager.recentPressureTrendsData[timeZoneIdentifier] ?? []
+        weatherManager.recentPressureTrendsData[cityIdentifier] ?? []
     }
 
     private var weatherConditionForSky: WeatherCondition? {
@@ -155,12 +160,12 @@ struct SunriseSunsetSheet: View {
     private func astronomyDayKey(for adjustedDate: Date) -> String {
         let calendar = calendarForTimeZone()
         let components = calendar.dateComponents([.year, .month, .day], from: adjustedDate)
-        return "\(timeZoneIdentifier)_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)"
+        return "\(cityIdentifier)_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)"
     }
 
 
     private func refreshAstronomyData(force: Bool = false, referenceDate: Date) {
-        guard let coordinates = getCoordinatesForTimeZone(timeZoneIdentifier) else {
+        guard let coordinates = getCoordinatesForTimeZone(cityIdentifier) else {
             sunTimes = nil
             eveningGoldenHour = nil
             moonInfo = nil
@@ -270,7 +275,7 @@ struct SunriseSunsetSheet: View {
         if showSkyDot && !isEmbedded {
             SkyBackgroundView(
                 date: currentDate.addingTimeInterval(timeOffset),
-                timeZoneIdentifier: timeZoneIdentifier,
+                timeZoneIdentifier: cityIdentifier,
                 weatherCondition: weatherConditionForSky,
                 showClouds: true,
                 cloudVariation: cityName,
@@ -374,7 +379,7 @@ struct SunriseSunsetSheet: View {
                     // Dots world map with the current city highlighted
                     // and the solar terminator curve for the shown time
                     DotsWorldMapView(
-                        timeZoneIdentifier: timeZoneIdentifier,
+                        timeZoneIdentifier: cityIdentifier,
                         date: currentDate.addingTimeInterval(timeOffset)
                     )
                         .padding(.horizontal, 24)
@@ -396,6 +401,7 @@ struct SunriseSunsetSheet: View {
                         StickyTimeCard(
                             cityName: cityName,
                             timeZoneIdentifier: timeZoneIdentifier,
+                            cityIdentifier: cityIdentifier,
                             currentDate: currentDate,
                             timeOffset: timeOffset,
                             weather: currentWeather,
@@ -439,16 +445,16 @@ struct SunriseSunsetSheet: View {
                 isMoonPhasesExpanded = storedMoonPhasesExpanded
                 refreshAstronomyData(force: true, referenceDate: initialDate)
             }
-            .task(id: timeZoneIdentifier) {
+            .task(id: cityIdentifier) {
                 // The detail pane switches cities in place
                 weatherLoadAttempted = false
                 refreshAstronomyData(force: true, referenceDate: currentDate)
                 // Fetch weather data only if weather is enabled
-                // Using .task(id:) ensures this runs when timeZoneIdentifier changes
+                // Using .task(id:) ensures this runs when the city changes
                 guard showWeather else { return }
-                await weatherManager.getWeather(for: timeZoneIdentifier)
+                await weatherManager.getWeather(for: cityIdentifier)
                 weatherLoadAttempted = true
-                await weatherManager.getRecentPressureTrends(for: timeZoneIdentifier)
+                await weatherManager.getRecentPressureTrends(for: cityIdentifier)
             }
             .onReceive(timer) { now in
                 let calendar = Calendar.current
@@ -540,6 +546,7 @@ struct SunriseSunsetSheet: View {
             .sheet(isPresented: $showDaylightSheet) {
                 DaylightSheet(
                     timeZoneIdentifier: timeZoneIdentifier,
+                    cityIdentifier: cityIdentifier,
                     timeOffset: timeOffset
                 )
             }

@@ -12,6 +12,9 @@ import SwiftUI
 struct CityMoonPhasesSheet: View {
     let date: Date
     let timeZone: TimeZone
+    /// The city's identifier when it isn't the one `timeZone` is named
+    /// after: what its place is looked up by.
+    var cityIdentifier: String? = nil
     /// The iPhone app's first day of the week, for the calendar's weeks.
     let firstWeekday: Int
 
@@ -50,7 +53,7 @@ struct CityMoonPhasesSheet: View {
 
     /// Moonrise and moonset during the city's day.
     private var riseAndSet: MoonDayEvents {
-        guard let coordinate = TimeZoneCoordinates.getCoordinate(for: timeZone.identifier) else {
+        guard let coordinate = TimeZoneCoordinates.getCoordinate(for: placeIdentifier) else {
             return MoonDayEvents(moonrise: nil, moonset: nil)
         }
         return MoonAstronomy.riseAndSet(
@@ -59,6 +62,10 @@ struct CityMoonPhasesSheet: View {
             date: date,
             timeZone: timeZone
         )
+    }
+
+    private var placeIdentifier: String {
+        cityIdentifier ?? timeZone.identifier
     }
 
     var body: some View {

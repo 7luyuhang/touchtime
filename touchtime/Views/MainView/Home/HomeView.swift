@@ -38,6 +38,8 @@ struct HomeView: View {
         let id = UUID()
         let cityName: String
         let timeZoneIdentifier: String
+        /// What the city's weather and sky are looked up by.
+        let cityIdentifier: String
         /// Wall-clock time and Slide to Adjust offset at the tap.
         let baseDate: Date
         let timeOffset: TimeInterval
@@ -79,6 +81,8 @@ struct HomeView: View {
     @State var scheduleForTimeZone: String = TimeZone.current.identifier
     @State var showSunriseSunsetSheet = false
     @State var selectedTimeZone: String = ""
+    // What the selected city's place is looked up by, beside its time zone
+    @State var selectedCityIdentifier: String?
     @State var selectedCityName: String = ""
     // iPhone Duo landscape: the list and a city's details side by side
     @Environment(\.isWindowLandscape) private var isLandscape
@@ -285,16 +289,16 @@ struct HomeView: View {
 
     /// The city in the detail pane: the tapped row while it's still listed,
     /// otherwise the first row.
-    private var detailPaneCity: (name: String, timeZoneIdentifier: String)? {
+    private var detailPaneCity: (name: String, timeZoneIdentifier: String, cityIdentifier: String)? {
         if let cityId = detailPaneCityId,
            let clock = displayedClocks.first(where: { $0.id == cityId }) {
-            return (getLocalizedCityName(for: clock), clock.timeZoneIdentifier)
+            return (getLocalizedCityName(for: clock), clock.timeZoneIdentifier, clock.cityIdentifier)
         }
         if showLocalTime {
-            return (String(localized: "Local"), TimeZone.current.identifier)
+            return (String(localized: "Local"), TimeZone.current.identifier, TimeZone.current.identifier)
         }
         if let clock = displayedClocks.first {
-            return (getLocalizedCityName(for: clock), clock.timeZoneIdentifier)
+            return (getLocalizedCityName(for: clock), clock.timeZoneIdentifier, clock.cityIdentifier)
         }
         return nil
     }
@@ -348,8 +352,8 @@ struct HomeView: View {
             if showSkyDot, let city = detailPaneCity {
                 SkyBackgroundView(
                     date: currentDate.addingTimeInterval(timeOffset),
-                    timeZoneIdentifier: city.timeZoneIdentifier,
-                    weatherCondition: showWeather ? weatherManager.weatherData[city.timeZoneIdentifier]?.condition : nil,
+                    timeZoneIdentifier: city.cityIdentifier,
+                    weatherCondition: showWeather ? weatherManager.weatherData[city.cityIdentifier]?.condition : nil,
                     // Stacked above the list, the details get the details
                     // sheet's clouds: over their top, down to the time card
                     showClouds: splitAxis == .vertical && detailPaneTimeCardBottom != nil,
@@ -359,7 +363,7 @@ struct HomeView: View {
                     appliesCardChrome: false,
                     // Full screen, like the Clock tab's sky
                     starCount: 150,
-                    starsMotion: StarsView.Motion(timeOffset: timeOffset, timeZoneIdentifier: city.timeZoneIdentifier)
+                    starsMotion: StarsView.Motion(timeOffset: timeOffset, timeZoneIdentifier: city.cityIdentifier)
                 )
                 .mask {
                     LinearGradient(
@@ -380,6 +384,7 @@ struct HomeView: View {
             SunriseSunsetSheet(
                 cityName: city.name,
                 timeZoneIdentifier: city.timeZoneIdentifier,
+                cityIdentifier: city.cityIdentifier,
                 initialDate: currentDate,
                 timeOffset: timeOffset,
                 splitAxis: splitAxis,

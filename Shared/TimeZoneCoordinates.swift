@@ -582,9 +582,22 @@ struct TimeZoneCoordinates {
         return nearestIdentifier
     }
 
+    /// Where a city is, by its city identifier: a time zone's, for the city
+    /// the zone is named after, or a `WorldCities` city's.
     static func getCoordinate(for timeZoneIdentifier: String) -> (latitude: Double, longitude: Double)? {
         // Exact match first.
         if let coords = coordinatesMap[timeZoneIdentifier] {
+            return coords
+        }
+
+        // A city that shares its time zone with the one the zone is named after.
+        if let city = WorldCities.city(for: timeZoneIdentifier) {
+            return (city.latitude, city.longitude)
+        }
+
+        // One of those this version doesn't list: where its time zone's city is.
+        let zoneIdentifier = WorldCities.timeZoneIdentifier(for: timeZoneIdentifier)
+        if zoneIdentifier != timeZoneIdentifier, let coords = coordinatesMap[zoneIdentifier] {
             return coords
         }
 

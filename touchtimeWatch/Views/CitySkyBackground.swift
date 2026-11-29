@@ -10,16 +10,23 @@ import SwiftUI
 struct CitySkyBackground: View {
     let date: Date
     let timeZone: TimeZone
+    /// The city's identifier when it isn't the one `timeZone` is named
+    /// after: what its place is looked up by.
+    var cityIdentifier: String? = nil
     /// How many stars show at night.
     var starCount = 25
 
     @Environment(WatchWeatherStore.self) private var weatherStore
 
+    private var placeIdentifier: String {
+        cityIdentifier ?? timeZone.identifier
+    }
+
     var body: some View {
         let sky = SkyColorGradient(
             date: date,
-            timeZoneIdentifier: timeZone.identifier,
-            weatherCondition: weatherStore.weather[timeZone.identifier]?.current.condition
+            timeZoneIdentifier: placeIdentifier,
+            weatherCondition: weatherStore.weather[placeIdentifier]?.current.condition
         )
 
         ZStack {
@@ -36,10 +43,10 @@ struct CitySkyBackground: View {
         }
         // Every quarter hour, in case the weather has gone stale.
         .onChange(of: Int(date.timeIntervalSinceReferenceDate / 900), initial: true) {
-            weatherStore.update(for: timeZone)
+            weatherStore.update(for: timeZone, cityIdentifier: placeIdentifier)
         }
-        .onChange(of: timeZone) {
-            weatherStore.update(for: timeZone)
+        .onChange(of: placeIdentifier) {
+            weatherStore.update(for: timeZone, cityIdentifier: placeIdentifier)
         }
     }
 }

@@ -28,6 +28,9 @@ struct DaylightRing: View {
     // Widgets follow elapsed time. Interactive views can return to now
     // along the shortest arc while still following Crown movement normally.
     var sunAnimation: SunAnimation = .timeline
+    /// The city's identifier when it isn't the one its time zone is named
+    /// after: where the sun rises and sets for it.
+    var cityIdentifier: String? = nil
     var borderWidth: CGFloat = 1
     var borderOpacity: Double = 0.025
     /// The night sun's outline, against the day sun's full white.
@@ -83,7 +86,7 @@ struct DaylightRing: View {
             )
             let stops = SkyColorGradient(
                 date: sampleDate,
-                timeZoneIdentifier: timeZoneIdentifier
+                timeZoneIdentifier: cityIdentifier ?? timeZoneIdentifier
             ).oklabStops
             // Blend the mid-sky and lower-sky stops so daytime stays blue
             // while sunrise/sunset keep their warm horizon glow.
@@ -126,7 +129,7 @@ struct DaylightRing: View {
             )
             let starOpacity = SkyColorGradient(
                 date: sampleDate,
-                timeZoneIdentifier: timeZoneIdentifier
+                timeZoneIdentifier: cityIdentifier ?? timeZoneIdentifier
             ).starOpacity
             return .white.opacity(starOpacity)
         }
@@ -164,7 +167,7 @@ struct DaylightRing: View {
     // past civil dusk; twilight, sunrise/sunset, golden hour and day all
     // keep the filled disc.
     private var isSunFilled: Bool {
-        guard let coords = TimeZoneCoordinates.getCoordinate(for: timeZoneIdentifier) else {
+        guard let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier ?? timeZoneIdentifier) else {
             let fraction = dayFraction(of: date)
             return fraction >= 0.23 && fraction <= 0.77
         }
@@ -189,7 +192,7 @@ struct DaylightRing: View {
     // night / civil twilight / golden hour / day, split at civil dawn+dusk,
     // sunrise+sunset and the +6-degree golden-hour boundaries.
     private var monochromeStops: [Gradient.Stop] {
-        guard let coords = TimeZoneCoordinates.getCoordinate(for: timeZoneIdentifier) else {
+        guard let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier ?? timeZoneIdentifier) else {
             return Self.monochromeStops(boundaries: [0.23, 0.25, 0.29, 0.71, 0.75, 0.77])
         }
         let events = SolarCalculator.events(

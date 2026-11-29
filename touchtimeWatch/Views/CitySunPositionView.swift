@@ -17,6 +17,9 @@ struct CitySunPositionView: View {
 
     let date: Date
     let timeZone: TimeZone
+    /// The city's identifier when it isn't the one `timeZone` is named
+    /// after: what its place is looked up by.
+    var cityIdentifier: String? = nil
     let dateLabel: String
     /// While the Digital Crown shows another time, the time shows under the
     /// triangle.
@@ -52,13 +55,17 @@ struct CitySunPositionView: View {
         // Live, from where the watch is once it knows.
         let coordinate = (isLive ? compass?.location?.coordinate : nil)
             .map { (latitude: $0.latitude, longitude: $0.longitude) }
-            ?? TimeZoneCoordinates.getCoordinate(for: timeZone.identifier)
+            ?? TimeZoneCoordinates.getCoordinate(for: placeIdentifier)
             ?? (latitude: 51.5074, longitude: -0.1278)
         return SolarCalculator.position(
             latitude: coordinate.latitude,
             longitude: coordinate.longitude,
             date: date
         )
+    }
+
+    private var placeIdentifier: String {
+        cityIdentifier ?? timeZone.identifier
     }
 
     var body: some View {

@@ -703,7 +703,7 @@ struct DotsGlobeLattice {
         self.rowStartIndices = rowStartIndices
 
         var timeZoneIndices = Set<Int>()
-        for identifier in TimeZone.knownTimeZoneIdentifiers {
+        for identifier in TimeZone.knownTimeZoneIdentifiers + WorldCities.all.map(\.identifier) {
             guard let coordinate = TimeZoneCoordinates.getCoordinate(for: identifier) else { continue }
             let point = Self.latticePoint(latitude: coordinate.latitude, longitude: coordinate.longitude, rowDotCounts: rowDotCounts)
             timeZoneIndices.insert(rowStartIndices[point.row] + point.column)

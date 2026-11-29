@@ -46,14 +46,14 @@ struct SkyBackgroundView: View {
     var starCount: Int = 25
     var starsMotion: StarsView.Motion? = nil
 
-    // Create sky color gradient instance. Where the clouds are drawn over the
-    // sky, its colors leave them out, so they aren't counted twice.
+    // Create sky color gradient instance. Its colors take in all of the
+    // weather's cloud, with or without clouds drawn over it, so this sky
+    // matches the same city's anywhere else.
     private var skyColorGradient: SkyColorGradient {
         SkyColorGradient(
             date: date,
             timeZoneIdentifier: timeZoneIdentifier,
-            weatherCondition: weatherCondition,
-            cloudsDrawnOver: showClouds
+            weatherCondition: weatherCondition
         )
     }
 

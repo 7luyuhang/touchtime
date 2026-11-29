@@ -53,6 +53,8 @@ struct EarthView: View {
     @State private var showSunriseSunsetSheet = false
     @State private var selectedCityName: String = ""
     @State private var selectedTimeZoneIdentifier: String = ""
+    // What the selected city's place is looked up by, beside its time zone
+    @State private var selectedCityIdentifier: String?
     @State private var showScrollTimeButtons = false
     @State private var isLandscape = false
     @AppStorage("use24HourFormat") private var use24HourFormat = false
@@ -248,11 +250,11 @@ struct EarthView: View {
         }
     }
     
-    // Calculate flight time between two timezones
-    func calculateFlightTime(from fromTimeZone: TimeZone, to toTimeZone: TimeZone) -> String {
-        // Get coordinates for both timezones
-        guard let fromCoords = TimeZoneCoordinates.getCoordinate(for: fromTimeZone.identifier),
-              let toCoords = TimeZoneCoordinates.getCoordinate(for: toTimeZone.identifier) else {
+    // Calculate flight time between two cities, by their city identifiers
+    func calculateFlightTime(from fromCityIdentifier: String, to toCityIdentifier: String) -> String {
+        // Get coordinates for both cities
+        guard let fromCoords = TimeZoneCoordinates.getCoordinate(for: fromCityIdentifier),
+              let toCoords = TimeZoneCoordinates.getCoordinate(for: toCityIdentifier) else {
             return "N/A"
         }
         
@@ -339,8 +341,8 @@ struct EarthView: View {
         // Center map on flight path midpoint if both cities are selected
         if let fromClock = from,
            let toClock = to,
-           let fromCoord = getCoordinate(for: fromClock.timeZoneIdentifier),
-           let toCoord = getCoordinate(for: toClock.timeZoneIdentifier) {
+           let fromCoord = getCoordinate(for: fromClock.cityIdentifier),
+           let toCoord = getCoordinate(for: toClock.cityIdentifier) {
             
             // Calculate the midpoint of the great circle route
             let flightPath = calculateGreatCircleRoute(from: fromCoord, to: toCoord, segments: 50)
@@ -405,8 +407,8 @@ struct EarthView: View {
                 // Show flight path if two cities are selected
                 if let fromClock = selectedFlightCities.from,
                    let toClock = selectedFlightCities.to,
-                   let fromCoord = getCoordinate(for: fromClock.timeZoneIdentifier),
-                   let toCoord = getCoordinate(for: toClock.timeZoneIdentifier) {
+                   let fromCoord = getCoordinate(for: fromClock.cityIdentifier),
+                   let toCoord = getCoordinate(for: toClock.cityIdentifier) {
                     
                     // Calculate great circle route for realistic flight path
                     let flightPath = calculateGreatCircleRoute(from: fromCoord, to: toCoord, segments: 50)
@@ -442,37 +444,33 @@ struct EarthView: View {
                     }()
                     
                     Annotation("", coordinate: midCoord) {
-                        if let fromTimeZone = TimeZone(identifier: fromClock.timeZoneIdentifier),
-                           let toTimeZone = TimeZone(identifier: toClock.timeZoneIdentifier) {
+                        HStack(spacing: 6) {
                             
-                                HStack(spacing: 6) {
-                                    
-                                    Image(systemName: "airplane")
-                                        .font(.footnote.weight(.semibold))
-                                        .foregroundStyle(.yellow)
-                                        .scaleEffect(x: shouldFaceLeft ? -1 : 1, y: 1)
-                                    
-                                    Text(calculateFlightTime(from: fromTimeZone, to: toTimeZone))
-                                        .font(.caption)
-                                        .fontWeight(.bold)
-                                        .foregroundStyle(.white)
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(
-                                    Capsule()
-                                        .fill(Color.black.opacity(0.25))
-                                        .glassEffect(.clear)
-                                )
+                            Image(systemName: "airplane")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.yellow)
+                                .scaleEffect(x: shouldFaceLeft ? -1 : 1, y: 1)
+                            
+                            Text(calculateFlightTime(from: fromClock.cityIdentifier, to: toClock.cityIdentifier))
+                                .font(.caption)
+                                .fontWeight(.bold)
+                                .foregroundStyle(.white)
                         }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(
+                            Capsule()
+                                .fill(Color.black.opacity(0.25))
+                                .glassEffect(.clear)
+                        )
                     }
                 }
                 // Show local time marker
                 if showLocalTime {
                     // Check if we should show local time based on flight selection
                     let shouldShowLocalTime = selectedFlightCities.from == nil || selectedFlightCities.to == nil ||
-                        (selectedFlightCities.from?.timeZoneIdentifier == TimeZone.current.identifier ||
-                         selectedFlightCities.to?.timeZoneIdentifier == TimeZone.current.identifier)
+                        (selectedFlightCities.from?.cityIdentifier == TimeZone.current.identifier ||
+                         selectedFlightCities.to?.cityIdentifier == TimeZone.current.identifier)
                     
                     if shouldShowLocalTime,
                        let coordinate = getCoordinate(for: TimeZone.current.identifier) {
@@ -484,6 +482,7 @@ struct EarthView: View {
                                 onSelect: {
                                     selectedCityName = String(localized: "Local")
                                     selectedTimeZoneIdentifier = TimeZone.current.identifier
+                                    selectedCityIdentifier = nil
                                     showSunriseSunsetSheet = true
                                 },
                                 onScheduleEvent: {
@@ -503,10 +502,10 @@ struct EarthView: View {
                     let shouldShowClock = selectedFlightCities.from == nil || selectedFlightCities.to == nil ||
                         (clock.id == selectedFlightCities.from?.id || clock.id == selectedFlightCities.to?.id)
                     
-                    // Skip if this clock has the same timezone as local time and local time is shown
-                    if showLocalTime && clock.timeZoneIdentifier == TimeZone.current.identifier {
+                    // Skip if this clock is the local time zone's own city and local time is shown
+                    if showLocalTime && clock.cityIdentifier == TimeZone.current.identifier {
                         // Don't show duplicate of local time
-                    } else if shouldShowClock, let coordinate = getCoordinate(for: clock.timeZoneIdentifier) {
+                    } else if shouldShowClock, let coordinate = getCoordinate(for: clock.cityIdentifier) {
                         Annotation(clock.localizedCityName, coordinate: coordinate) {
                             EarthCityAnnotationContent(
                                 clock: clock,
@@ -516,6 +515,7 @@ struct EarthView: View {
                                 onSelect: {
                                     selectedCityName = clock.localizedCityName
                                     selectedTimeZoneIdentifier = clock.timeZoneIdentifier
+                                    selectedCityIdentifier = clock.cityIdentifier
                                     showSunriseSunsetSheet = true
                                 },
                                 onScheduleEvent: {
@@ -526,7 +526,7 @@ struct EarthView: View {
                                 },
                                 onRename: {
                                     renamingClockId = clock.id
-                                    let identifier = clock.timeZoneIdentifier
+                                    let identifier = clock.cityIdentifier
                                     let components = identifier.split(separator: "/")
                                     let rawName = components.count >= 2
                                         ? String(components.last!).replacingOccurrences(of: "_", with: " ")
@@ -623,7 +623,7 @@ struct EarthView: View {
             if showSkyDot && showWeather {
                 await weatherManager.getWeather(for: TimeZone.current.identifier)
                 for clock in worldClocks {
-                    await weatherManager.getWeather(for: clock.timeZoneIdentifier)
+                    await weatherManager.getWeather(for: clock.cityIdentifier)
                 }
             }
         }
@@ -705,6 +705,7 @@ struct EarthView: View {
                 SunriseSunsetSheet(
                     cityName: selectedCityName,
                     timeZoneIdentifier: selectedTimeZoneIdentifier,
+                    cityIdentifier: selectedCityIdentifier,
                     initialDate: currentDate,
                     timeOffset: timeOffset,
                     largeDetentOnly: true
@@ -936,7 +937,7 @@ fileprivate struct EarthCityAnnotationContent: View {
     private var visualDisplayDate: Date { EarthMapTime.bucketedDate(displayDate) }
 
     private var weatherCondition: WeatherCondition? {
-        showWeather ? weatherManager.weatherData[clock.timeZoneIdentifier]?.condition : nil
+        showWeather ? weatherManager.weatherData[clock.cityIdentifier]?.condition : nil
     }
 
     private var menuDateHeader: String {
@@ -951,7 +952,7 @@ fileprivate struct EarthCityAnnotationContent: View {
                 if showSkyDot {
                     SkyDotView(
                         date: visualDisplayDate,
-                        timeZoneIdentifier: clock.timeZoneIdentifier,
+                        timeZoneIdentifier: clock.cityIdentifier,
                         weatherCondition: weatherCondition
                     )
                     .overlay(

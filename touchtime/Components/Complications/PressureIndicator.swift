@@ -16,6 +16,9 @@ import WeatherKit
 
 struct PressureIndicator: View {
     let timeZone: TimeZone
+    /// What the city's place is looked up by: `timeZone`'s identifier,
+    /// unless the city is another one in that zone.
+    let cityIdentifier: String
     let size: CGFloat
     let useMaterialBackground: Bool
 
@@ -31,14 +34,15 @@ struct PressureIndicator: View {
     // Degrees the light fades over on each side of the dot
     private static let glowHalfSpread: Double = 55
 
-    init(timeZone: TimeZone = .current, size: CGFloat = 100, useMaterialBackground: Bool = false) {
+    init(timeZone: TimeZone = .current, size: CGFloat = 100, useMaterialBackground: Bool = false, cityIdentifier: String? = nil) {
         self.timeZone = timeZone
+        self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground
     }
 
     private var weather: CurrentWeather? {
-        weatherManager.weatherData[timeZone.identifier]
+        weatherManager.weatherData[cityIdentifier]
     }
 
     // Clockwise from 12 o'clock: -135° at the low end, 135° at the high end
@@ -109,7 +113,7 @@ struct PressureIndicator: View {
             }
         }
         .task {
-            await weatherManager.getWeather(for: timeZone.identifier)
+            await weatherManager.getWeather(for: cityIdentifier)
         }
     }
 }

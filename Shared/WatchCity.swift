@@ -15,11 +15,21 @@ struct WatchCity: Codable, Identifiable, Hashable {
     let id: UUID
     let name: String
     let timeZoneIdentifier: String
+    /// The city's `WorldCities` identifier, when it isn't the one its time
+    /// zone is named after: where its coordinates are looked up. Nil for the
+    /// zone's own city, and missing from what an iPhone app from before
+    /// those cities sends.
+    let cityIdentifier: String?
 }
 
 extension WatchCity {
     init(_ clock: WorldClock) {
-        self.init(id: clock.id, name: clock.localizedCityName, timeZoneIdentifier: clock.timeZoneIdentifier)
+        self.init(
+            id: clock.id,
+            name: clock.localizedCityName,
+            timeZoneIdentifier: clock.timeZoneIdentifier,
+            cityIdentifier: clock.cityIdentifier == clock.timeZoneIdentifier ? nil : clock.cityIdentifier
+        )
     }
 }
 

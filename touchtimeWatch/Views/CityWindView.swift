@@ -20,6 +20,9 @@ struct CityWindView: View {
 
     let date: Date
     let timeZone: TimeZone
+    /// The city's identifier when it isn't the one `timeZone` is named
+    /// after: what its place is looked up by.
+    var cityIdentifier: String? = nil
     /// The iPhone app's wind speed unit.
     let windSpeedUnit: WindSpeedUnit
     /// Whether tapping the glass goes live. Only the watch's own clock does,
@@ -56,12 +59,16 @@ struct CityWindView: View {
     /// city's.
     private var wind: CityWeather.Wind? {
         let liveWind = liveLocation == nil ? nil : weatherStore.liveWind?.wind
-        return liveWind ?? weatherStore.weather[timeZone.identifier]?.wind
+        return liveWind ?? weatherStore.weather[placeIdentifier]?.wind
+    }
+
+    private var placeIdentifier: String {
+        cityIdentifier ?? timeZone.identifier
     }
 
     var body: some View {
         let wind = wind
-        let isLoading = wind == nil && !weatherStore.unavailableTimeZones.contains(timeZone.identifier)
+        let isLoading = wind == nil && !weatherStore.unavailableTimeZones.contains(placeIdentifier)
         let direction = displayedDirection ?? wind?.direction
 
         GeometryReader { geometry in
@@ -150,7 +157,7 @@ struct CityWindView: View {
         }
         // Every quarter hour, in case the weather has gone stale.
         .onChange(of: Int(date.timeIntervalSinceReferenceDate / 900), initial: true) {
-            weatherStore.update(for: timeZone)
+            weatherStore.update(for: timeZone, cityIdentifier: placeIdentifier)
         }
         // Live, the wind where the watch is as soon as it knows, and each
         // minute after in case it's gone stale or the watch has moved.

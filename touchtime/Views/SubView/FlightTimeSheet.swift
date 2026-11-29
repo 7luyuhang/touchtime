@@ -63,11 +63,11 @@ struct FlightTimeSheet: View {
         return formatter.string(from: currentDate).lowercased()
     }
     
-    // Calculate flight time between two timezones
-    func calculateFlightTime(from fromTimeZone: TimeZone, to toTimeZone: TimeZone) -> String {
-        // Get coordinates for both timezones
-        guard let fromCoords = TimeZoneCoordinates.getCoordinate(for: fromTimeZone.identifier),
-              let toCoords = TimeZoneCoordinates.getCoordinate(for: toTimeZone.identifier) else {
+    // Calculate flight time between two cities, by their city identifiers
+    func calculateFlightTime(from fromCityIdentifier: String, to toCityIdentifier: String) -> String {
+        // Get coordinates for both cities
+        guard let fromCoords = TimeZoneCoordinates.getCoordinate(for: fromCityIdentifier),
+              let toCoords = TimeZoneCoordinates.getCoordinate(for: toCityIdentifier) else {
             return "Unable to calculate"
         }
         
@@ -126,9 +126,9 @@ struct FlightTimeSheet: View {
         return clocks
     }
     
-    // Check if a world clock is the same as local time
+    // Check if a world clock is the same as local time: the local time zone's own city
     func isClockSameAsLocal(_ clock: WorldClock) -> Bool {
-        return clock.timeZoneIdentifier == TimeZone.current.identifier
+        return clock.cityIdentifier == TimeZone.current.identifier
     }
     
     // Get selection label for a clock

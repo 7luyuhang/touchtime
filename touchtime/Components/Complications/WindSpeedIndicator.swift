@@ -16,6 +16,9 @@ import WeatherKit
 
 struct WindSpeedIndicator: View {
     let timeZone: TimeZone
+    /// What the city's place is looked up by: `timeZone`'s identifier,
+    /// unless the city is another one in that zone.
+    let cityIdentifier: String
     let size: CGFloat
     let useMaterialBackground: Bool
     private let previewWindFromDegrees: Double?
@@ -30,9 +33,11 @@ struct WindSpeedIndicator: View {
         size: CGFloat = 100,
         useMaterialBackground: Bool = false,
         previewWindFromDegrees: Double? = nil,
-        previewSpeed: Measurement<UnitSpeed>? = nil
+        previewSpeed: Measurement<UnitSpeed>? = nil,
+        cityIdentifier: String? = nil
     ) {
         self.timeZone = timeZone
+        self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground
         self.previewWindFromDegrees = previewWindFromDegrees
@@ -42,7 +47,7 @@ struct WindSpeedIndicator: View {
     }
 
     private var speedText: String {
-        guard let speed = previewSpeed ?? weatherManager.weatherData[timeZone.identifier]?.wind.speed else {
+        guard let speed = previewSpeed ?? weatherManager.weatherData[cityIdentifier]?.wind.speed else {
             return "-"
         }
         return speed.converted(to: windSpeedUnit.unit).value
@@ -51,7 +56,7 @@ struct WindSpeedIndicator: View {
 
     // Clockwise from north, the way the wind blows: opposite where it comes from
     private var arrowDegrees: Double {
-        let fromDegrees = previewWindFromDegrees ?? weatherManager.windDirectionDegrees(for: timeZone.identifier) ?? 0
+        let fromDegrees = previewWindFromDegrees ?? weatherManager.windDirectionDegrees(for: cityIdentifier) ?? 0
         return (fromDegrees + 180).truncatingRemainder(dividingBy: 360)
     }
 
@@ -123,7 +128,7 @@ struct WindSpeedIndicator: View {
             }
         }
         .task {
-            await weatherManager.getWeather(for: timeZone.identifier)
+            await weatherManager.getWeather(for: cityIdentifier)
         }
     }
 

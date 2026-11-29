@@ -39,7 +39,7 @@ extension HomeView {
                 Label(String(localized: "Copy as Text"), systemImage: "quote.opening")
             }
             Button(action: {
-                shareCardAsImage(cityName: String(localized: "Local"), timeZoneIdentifier: TimeZone.current.identifier)
+                shareCardAsImage(cityName: String(localized: "Local"), timeZoneIdentifier: TimeZone.current.identifier, cityIdentifier: TimeZone.current.identifier)
             }) {
                 Label(String(localized: "Share as Image"), systemImage: "camera.macro")
             }
@@ -77,7 +77,7 @@ extension HomeView {
                 Label(String(localized: "Copy as Text"), systemImage: "quote.opening")
             }
             Button(action: {
-                shareCardAsImage(cityName: getLocalizedCityName(for: clock), timeZoneIdentifier: clock.timeZoneIdentifier)
+                shareCardAsImage(cityName: getLocalizedCityName(for: clock), timeZoneIdentifier: clock.timeZoneIdentifier, cityIdentifier: clock.cityIdentifier)
             }) {
                 Label(String(localized: "Share as Image"), systemImage: "camera.macro")
             }
@@ -88,8 +88,8 @@ extension HomeView {
         // Rename
         Button(action: {
             renamingClockId = clock.id
-            // Get original name from timezone identifier
-            let identifier = clock.timeZoneIdentifier
+            // Get original name from the city identifier
+            let identifier = clock.cityIdentifier
             let components = identifier.split(separator: "/")
             let rawName = components.count >= 2
             ? String(components.last!).replacingOccurrences(of: "_", with: " ")
@@ -274,10 +274,11 @@ extension HomeView {
     
     /// Opens the share-as-image screen for a city card, fixing the time it
     /// shows at this moment.
-    private func shareCardAsImage(cityName: String, timeZoneIdentifier: String) {
+    private func shareCardAsImage(cityName: String, timeZoneIdentifier: String, cityIdentifier: String) {
         cityShareData = CityShareData(
             cityName: cityName,
             timeZoneIdentifier: timeZoneIdentifier,
+            cityIdentifier: cityIdentifier,
             baseDate: currentDate,
             timeOffset: timeOffset
         )
@@ -290,7 +291,7 @@ extension HomeView {
     func cityShareCard(for share: CityShareData, aspectRatio: ShareAspectRatio, frameCornerRadius: CGFloat = 0) -> some View {
         let timeZoneIdentifier = share.timeZoneIdentifier
         let targetTimeZone = TimeZone(identifier: timeZoneIdentifier) ?? TimeZone.current
-        let weather = showWeather ? weatherManager.weatherData[timeZoneIdentifier] : nil
+        let weather = showWeather ? weatherManager.weatherData[share.cityIdentifier] : nil
         let clock = WorldClock(cityName: share.cityName, timeZoneIdentifier: timeZoneIdentifier)
         
         return CityCardSnapshotView(
@@ -315,7 +316,7 @@ extension HomeView {
             ),
             date: share.date,
             timeZone: targetTimeZone,
-            timeZoneIdentifier: timeZoneIdentifier,
+            timeZoneIdentifier: share.cityIdentifier,
             weather: weather,
             weatherCondition: weather?.condition,
             useCelsius: useCelsius,

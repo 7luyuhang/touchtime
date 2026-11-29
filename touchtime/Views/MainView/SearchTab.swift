@@ -19,15 +19,24 @@ struct SearchTabView: View {
     }
 }
 
-// Precomputed timezone data structure
+// Precomputed data for a city in the list
 struct TimeZoneData: Identifiable {
     let id: String // identifier
     let cityName: String
     let region: String
+    /// The city identifier: a time zone's, for the city the zone is named
+    /// after, or a `WorldCities` city's.
     let identifier: String
+    /// The time zone the city keeps.
+    let timeZoneIdentifier: String
     let localizedCityName: String
     let localizedRegion: String
     let groupKey: String
+    /// What the search matches besides the city and the country: a time
+    /// zone's identifier and its city's other names, or a `WorldCities`
+    /// city's part of the world and its other names, and not the zone it's
+    /// in.
+    let searchTerms: [String]
 }
 
 struct CollectionMenuItem: Identifiable {
@@ -74,17 +83,26 @@ struct TimeZonePickerViewWrapper: View {
         return "#"
     }
     
-    // Precompute all timezone data
+    // Precompute the data of every city: the ones time zones are named
+    // after, then the `WorldCities` that share those zones
     private func precomputeTimeZones() {
         let isChinese = isChineseLanguage
+        // A time zone's city the list has stopped offering stays for whoever
+        // has it added, to be found and removed like any other
+        let addedIdentifiers = Set(worldClocks.map(\.cityIdentifier))
+        let timeZoneIdentifiers = TimeZone.knownTimeZoneIdentifiers.filter {
+            !WorldCities.unlistedTimeZoneIdentifiers.contains($0) || addedIdentifiers.contains($0)
+        }
+        let cityIdentifiers = timeZoneIdentifiers + WorldCities.all.map(\.identifier)
         
-        let timeZones = TimeZone.knownTimeZoneIdentifiers.compactMap { identifier -> TimeZoneData? in
-            // Extract city name from timezone identifier
+        let timeZones = cityIdentifiers.compactMap { identifier -> TimeZoneData? in
+            // Extract city name from the identifier
             let components = identifier.split(separator: "/")
-            guard let lastComponent = components.last else { return nil }
+            guard let firstComponent = components.first, let lastComponent = components.last else { return nil }
+            let worldCity = WorldCities.city(for: identifier)
             
             // Replace underscore with space for readability
-            let cityName = lastComponent.replacingOccurrences(of: "_", with: " ")
+            let cityName = worldCity?.name ?? lastComponent.replacingOccurrences(of: "_", with: " ")
             
             // English region for search matching, localized region for display
             let (region, localizedRegion) = regionNames(for: identifier)
@@ -110,9 +128,12 @@ struct TimeZonePickerViewWrapper: View {
                 cityName: cityName,
                 region: region,
                 identifier: identifier,
+                timeZoneIdentifier: worldCity?.timeZoneIdentifier ?? identifier,
                 localizedCityName: localizedCityName,
                 localizedRegion: localizedRegion,
-                groupKey: groupKey
+                groupKey: groupKey,
+                searchTerms: worldCity.map { [String(firstComponent)] + $0.aliases }
+                    ?? [identifier] + WorldCities.otherNames(forTimeZone: identifier)
             )
         }
         .sorted { $0.cityName < $1.cityName }
@@ -153,9 +174,9 @@ struct TimeZonePickerViewWrapper: View {
             let filtered = precomputedTimeZones.filter {
                 $0.cityName.localizedCaseInsensitiveContains(searchText) ||
                 $0.region.localizedCaseInsensitiveContains(searchText) ||
-                $0.identifier.localizedCaseInsensitiveContains(searchText) ||
                 $0.localizedCityName.localizedCaseInsensitiveContains(searchText) ||
-                $0.localizedRegion.localizedCaseInsensitiveContains(searchText)
+                $0.localizedRegion.localizedCaseInsensitiveContains(searchText) ||
+                $0.searchTerms.contains { $0.localizedCaseInsensitiveContains(searchText) }
             }
             return Dictionary(grouping: filtered) { $0.groupKey }
         }
@@ -189,7 +210,7 @@ struct TimeZonePickerViewWrapper: View {
     /// Every added city highlighted, with the solar terminator curve.
     private var worldMap: some View {
         DotsWorldMapView(
-            timeZoneIdentifiers: worldClocks.map(\.timeZoneIdentifier),
+            timeZoneIdentifiers: worldClocks.map(\.cityIdentifier),
             date: currentDate
         )
     }
@@ -199,7 +220,7 @@ struct TimeZonePickerViewWrapper: View {
     /// tapped.
     private var worldMapPane: some View {
         DotsWorldMapGlobeView(
-            timeZoneIdentifiers: worldClocks.map(\.timeZoneIdentifier),
+            timeZoneIdentifiers: worldClocks.map(\.cityIdentifier),
             date: currentDate
         )
         .padding(24)
@@ -212,7 +233,7 @@ struct TimeZonePickerViewWrapper: View {
         // the filter walks all timezones, so it must not run per section
         let displayedGroups = filteredGroupedTimeZones
         let displayedKeys = searchText.isEmpty ? sortedKeys : Self.sortedGroupKeys(displayedGroups.keys)
-        let selectedIdentifiers = Set(worldClocks.map(\.timeZoneIdentifier))
+        let selectedIdentifiers = Set(worldClocks.map(\.cityIdentifier))
         
         NavigationStack {
             List {
@@ -392,17 +413,17 @@ struct TimeZonePickerViewWrapper: View {
             CollectionMenuItem(
                 id: collection.id,
                 name: collection.name,
-                isIncluded: collection.cities.contains(where: { $0.timeZoneIdentifier == identifier })
+                isIncluded: collection.cities.contains(where: { $0.cityIdentifier == identifier })
             )
         }
     }
     
     private func ensureClockExists(cityName: String, identifier: String) -> WorldClock {
-        if let existing = worldClocks.first(where: { $0.timeZoneIdentifier == identifier }) {
+        if let existing = worldClocks.first(where: { $0.cityIdentifier == identifier }) {
             return existing
         }
         
-        let newClock = WorldClock(cityName: cityName, timeZoneIdentifier: identifier)
+        let newClock = WorldClock(cityName: cityName, cityIdentifier: identifier)
         worldClocks.append(newClock)
         saveWorldClocks()
         return newClock
@@ -413,7 +434,7 @@ struct TimeZonePickerViewWrapper: View {
         
         guard let collectionIndex = allCollections.firstIndex(where: { $0.id == collectionId }) else { return }
         
-        if let cityIndex = allCollections[collectionIndex].cities.firstIndex(where: { $0.timeZoneIdentifier == identifier }) {
+        if let cityIndex = allCollections[collectionIndex].cities.firstIndex(where: { $0.cityIdentifier == identifier }) {
             allCollections[collectionIndex].cities.remove(at: cityIndex)
         } else {
             let clock = ensureClockExists(cityName: cityName, identifier: identifier)
@@ -440,8 +461,8 @@ struct TimeZonePickerViewWrapper: View {
         }
         
         withAnimation(.spring(duration: 0.25)) {
-            // Check if the same timezone already exists
-            if let index = worldClocks.firstIndex(where: { $0.timeZoneIdentifier == identifier }) {
+            // Check if the same city already exists
+            if let index = worldClocks.firstIndex(where: { $0.cityIdentifier == identifier }) {
                 // If exists, remove it
                 let removedClock = worldClocks.remove(at: index)
                 CollectionsStore.removeCity(withId: removedClock.id)
@@ -449,7 +470,7 @@ struct TimeZonePickerViewWrapper: View {
                 loadCollections()
             } else {
                 // If doesn't exist, add it
-                let newClock = WorldClock(cityName: cityName, timeZoneIdentifier: identifier)
+                let newClock = WorldClock(cityName: cityName, cityIdentifier: identifier)
                 worldClocks.append(newClock)
                 saveWorldClocks()
             }
@@ -588,7 +609,7 @@ struct TimeZoneCellView: View {
                 
                 // Show current time preview
                 HStack(spacing: 8) {
-                    if let tz = TimeZone(identifier: timeZoneData.identifier) {
+                    if let tz = TimeZone(identifier: timeZoneData.timeZoneIdentifier) {
                         VStack(alignment: .trailing) {
                             Text(currentTime(for: tz))
                                 .foregroundStyle(.secondary)
@@ -640,7 +661,7 @@ struct TimeZoneCellView: View {
         } preview: {
             TimeZoneSectionPreviewCard(
                 cityName: timeZoneData.localizedCityName,
-                timeString: currentTime(for: TimeZone(identifier: timeZoneData.identifier) ?? .current),
+                timeString: currentTime(for: TimeZone(identifier: timeZoneData.timeZoneIdentifier) ?? .current),
                 dateString: previewDateString,
                 additionalText: previewAdditionalText,
                 showAdditionalText: additionalTimeDisplay != "None",
@@ -679,7 +700,7 @@ struct TimeZoneCellView: View {
     }
     
     private var previewDateString: String {
-        let timeZone = TimeZone(identifier: timeZoneData.identifier) ?? .current
+        let timeZone = TimeZone(identifier: timeZoneData.timeZoneIdentifier) ?? .current
         return currentDate.formattedDate(
             style: dateStyle,
             timeZone: timeZone,
@@ -688,12 +709,12 @@ struct TimeZoneCellView: View {
     }
     
     private var listAdditionalText: String {
-        let clock = WorldClock(cityName: timeZoneData.cityName, timeZoneIdentifier: timeZoneData.identifier)
+        let clock = WorldClock(cityName: timeZoneData.cityName, timeZoneIdentifier: timeZoneData.timeZoneIdentifier)
         return additionalText(for: clock)
     }
     
     private var previewAdditionalText: String {
-        let previewClock = WorldClock(cityName: timeZoneData.cityName, timeZoneIdentifier: timeZoneData.identifier)
+        let previewClock = WorldClock(cityName: timeZoneData.cityName, timeZoneIdentifier: timeZoneData.timeZoneIdentifier)
         return additionalText(for: previewClock)
     }
     

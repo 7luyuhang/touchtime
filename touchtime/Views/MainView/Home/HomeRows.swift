@@ -392,7 +392,7 @@ fileprivate struct CityRowBody: View, Equatable {
                         // Weather display for world clock
                         if showWeather {
                             WeatherView(
-                                weather: weatherManager.weatherData[clock.timeZoneIdentifier],
+                                weather: weatherManager.weatherData[clock.cityIdentifier],
                                 useCelsius: useCelsius
                             )
                             .contentTransition(.numericText())
@@ -412,7 +412,7 @@ fileprivate struct CityRowBody: View, Equatable {
                         // Weather display for world clock (when time difference is hidden)
                         if showWeather {
                             WeatherView(
-                                weather: weatherManager.weatherData[clock.timeZoneIdentifier],
+                                weather: weatherManager.weatherData[clock.cityIdentifier],
                                 useCelsius: useCelsius
                             )
                             .contentTransition(.numericText())
@@ -458,6 +458,7 @@ fileprivate struct CityRowBody: View, Equatable {
             ComplicationOverlayView(
                 date: displayDate,
                 timeZone: TimeZone(identifier: clock.timeZoneIdentifier) ?? TimeZone.current,
+                cityIdentifier: clock.cityIdentifier,
                 options: complicationOptions,
                 bottomPadding: 0
             )

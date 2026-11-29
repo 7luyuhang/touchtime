@@ -27,7 +27,7 @@ struct CityListView: View {
                             .padding(.top, 12)
                             .padding(.bottom, 4)
                     }
-                    .listRowBackground(CityRowBackground(date: date, timeZone: city.timeZone))
+                    .listRowBackground(CityRowBackground(date: date, timeZone: city.timeZone, cityIdentifier: city.cityIdentifier))
                 }
             }
             .animation(.smooth, value: adjustedDate)
@@ -39,11 +39,12 @@ struct CityListView: View {
 private struct CityRowBackground: View {
     let date: Date
     let timeZone: TimeZone
+    let cityIdentifier: String
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         // As thick with stars as the iPhone app's rows, which are twice as big
-        CitySkyBackground(date: date, timeZone: timeZone, starCount: 12)
+        CitySkyBackground(date: date, timeZone: timeZone, cityIdentifier: cityIdentifier, starCount: 12)
             .clipShape(shape)
             .overlay {
                 shape

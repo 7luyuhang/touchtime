@@ -16,6 +16,8 @@ struct CityComplicationEntry: TimelineEntry {
     let date: Date
     let cityName: String
     let timeZoneIdentifier: String
+    /// What the city's weather, sky and sun are looked up by.
+    let cityIdentifier: String
     let complication: WidgetComplicationKind
     let use24Hour: Bool
     var weatherCondition: WeatherCondition? = nil
@@ -47,6 +49,7 @@ struct CityComplicationProvider: AppIntentTimelineProvider {
             date: date,
             cityName: city?.cityName ?? "London",
             timeZoneIdentifier: city?.timeZoneIdentifier ?? "Europe/London",
+            cityIdentifier: city?.cityIdentifier ?? "Europe/London",
             complication: configuration.complication,
             use24Hour: SharedWidgetStore.use24HourFormat(),
             weatherCondition: weatherCondition,
@@ -61,6 +64,7 @@ struct CityComplicationProvider: AppIntentTimelineProvider {
             date: Date(),
             cityName: "London",
             timeZoneIdentifier: "Europe/London",
+            cityIdentifier: "Europe/London",
             complication: .sunriseSunset,
             use24Hour: false
         )
@@ -69,7 +73,7 @@ struct CityComplicationProvider: AppIntentTimelineProvider {
     func snapshot(for configuration: CityComplicationIntent, in context: Context) async -> CityComplicationEntry {
         // Snapshots must render fast: use the stored condition, no fetching.
         let city = resolveCity(for: configuration)
-        let condition = (city?.timeZoneIdentifier).flatMap { SharedWidgetStore.weatherCondition(for: $0) }
+        let condition = (city?.cityIdentifier).flatMap { SharedWidgetStore.weatherCondition(for: $0) }
         return makeEntry(for: configuration, city: city, date: Date(), weatherCondition: condition)
     }
 
@@ -78,8 +82,8 @@ struct CityComplicationProvider: AppIntentTimelineProvider {
 
         // Refresh the weather sky once per timeline reload so rain skies
         // keep working even when the app hasn't been opened for hours.
-        let timeZoneIdentifier = city?.timeZoneIdentifier ?? "Europe/London"
-        let condition = await WidgetWeatherFetcher.conditions(for: [timeZoneIdentifier])[timeZoneIdentifier]
+        let cityIdentifier = city?.cityIdentifier ?? "Europe/London"
+        let condition = await WidgetWeatherFetcher.conditions(for: [cityIdentifier])[cityIdentifier]
 
         var calendar = Calendar.current
         calendar.timeZone = TimeZone.current
@@ -159,7 +163,7 @@ struct CityComplicationWidgetView: View {
         .containerBackground(for: .widget) {
             WidgetSkyBackground(
                 date: entry.date,
-                timeZoneIdentifier: entry.timeZoneIdentifier,
+                timeZoneIdentifier: entry.cityIdentifier,
                 weatherCondition: entry.weatherCondition
             )
         }
@@ -178,13 +182,13 @@ struct CityComplicationWidgetView: View {
                 showUTCHand: entry.analogClockShowUTCHand
             )
         case .sunPosition:
-            SunPositionIndicator(date: entry.date, timeZone: timeZone, size: size)
+            SunPositionIndicator(date: entry.date, timeZone: timeZone, size: size, cityIdentifier: entry.cityIdentifier)
         case .sunriseSunset:
-            SunriseSunsetIndicator(date: entry.date, timeZone: timeZone, size: size)
+            SunriseSunsetIndicator(date: entry.date, timeZone: timeZone, size: size, cityIdentifier: entry.cityIdentifier)
         case .sunAzimuth:
-            SunAzimuthIndicator(date: entry.date, timeZone: timeZone, size: size)
+            SunAzimuthIndicator(date: entry.date, timeZone: timeZone, size: size, cityIdentifier: entry.cityIdentifier)
         case .solarCurve:
-            SolarCurve(date: entry.date, timeZone: timeZone, size: size, showSun: entry.solarCurveShowSun)
+            SolarCurve(date: entry.date, timeZone: timeZone, size: size, showSun: entry.solarCurveShowSun, cityIdentifier: entry.cityIdentifier)
         }
     }
 }

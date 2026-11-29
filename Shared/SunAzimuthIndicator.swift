@@ -10,6 +10,9 @@ import SwiftUI
 struct SunAzimuthIndicator: View {
     let date: Date
     let timeZone: TimeZone
+    /// What the city's place is looked up by: `timeZone`'s identifier,
+    /// unless the city is another one in that zone.
+    let cityIdentifier: String
     let size: CGFloat
     let useMaterialBackground: Bool
     let showBackground: Bool
@@ -33,9 +36,10 @@ struct SunAzimuthIndicator: View {
         return cache
     }()
     
-    init(date: Date, timeZone: TimeZone, size: CGFloat, useMaterialBackground: Bool = false, showBackground: Bool = true) {
+    init(date: Date, timeZone: TimeZone, size: CGFloat, useMaterialBackground: Bool = false, showBackground: Bool = true, cityIdentifier: String? = nil) {
         self.date = date
         self.timeZone = timeZone
+        self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground
         self.showBackground = showBackground
@@ -89,7 +93,7 @@ struct SunAzimuthIndicator: View {
         var calendar = Calendar.current
         calendar.timeZone = timeZone
         let components = calendar.dateComponents([.year, .month, .day], from: date)
-        let cacheKey = "\(timeZone.identifier)_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
+        let cacheKey = "\(cityIdentifier)_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
         
         // Lock-free read from NSCache (thread-safe without blocking)
         if let cached = Self.sunDataCache.object(forKey: cacheKey) {
@@ -100,7 +104,7 @@ struct SunAzimuthIndicator: View {
         var azimuths: [Double] = []
         var altitudes: [Double] = []
         
-        if let coords = TimeZoneCoordinates.getCoordinate(for: timeZone.identifier) {
+        if let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) {
             // Calculate for each hour (0-24)
             for hour in 0...24 {
                 let hourDate = startOfDay.addingTimeInterval(Double(hour) * 3600)

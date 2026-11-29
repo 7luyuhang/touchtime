@@ -48,6 +48,8 @@ struct ShareCitiesSheet: View {
         let id = UUID()
         let cityName: String
         let timeZoneIdentifier: String
+        /// What the city's weather and sky are looked up by.
+        let cityIdentifier: String
         /// Wall-clock time and Slide to Adjust offset at the tap.
         let baseDate: Date
         let timeOffset: TimeInterval
@@ -68,7 +70,7 @@ struct ShareCitiesSheet: View {
 
     /// The one item selected, which the Share menu can also share as an image.
     private enum SingleSelection {
-        case city(name: String, timeZoneIdentifier: String)
+        case city(name: String, timeZoneIdentifier: String, cityIdentifier: String)
         case countdown(CountdownItem)
     }
 
@@ -289,11 +291,11 @@ struct ShareCitiesSheet: View {
     private var singleSelection: SingleSelection? {
         guard selectionCount == 1 else { return nil }
         if isLocalTimeSelected {
-            return .city(name: String(localized: "Local"), timeZoneIdentifier: TimeZone.current.identifier)
+            return .city(name: String(localized: "Local"), timeZoneIdentifier: TimeZone.current.identifier, cityIdentifier: TimeZone.current.identifier)
         }
         if let clockId = selectedCities.first,
            let clock = worldClocks.first(where: { $0.id == clockId }) {
-            return .city(name: clock.localizedCityName, timeZoneIdentifier: clock.timeZoneIdentifier)
+            return .city(name: clock.localizedCityName, timeZoneIdentifier: clock.timeZoneIdentifier, cityIdentifier: clock.cityIdentifier)
         }
         if let countdownId = selectedCountdowns.first,
            let item = pinnedCountdowns.first(where: { $0.id == countdownId }) {
@@ -324,10 +326,11 @@ struct ShareCitiesSheet: View {
     /// Opens the share-as-image screen for the selected city, fixing the
     /// time it shows at this moment. No haptic here: the share screen plays
     /// its own entrance pattern.
-    private func shareCardAsImage(cityName: String, timeZoneIdentifier: String) {
+    private func shareCardAsImage(cityName: String, timeZoneIdentifier: String, cityIdentifier: String) {
         cityShareData = CityShareData(
             cityName: cityName,
             timeZoneIdentifier: timeZoneIdentifier,
+            cityIdentifier: cityIdentifier,
             baseDate: currentDate,
             timeOffset: timeOffset
         )
@@ -339,7 +342,7 @@ struct ShareCitiesSheet: View {
     private func cityShareCard(for share: CityShareData, aspectRatio: ShareAspectRatio, frameCornerRadius: CGFloat = 0) -> some View {
         let timeZoneIdentifier = share.timeZoneIdentifier
         let targetTimeZone = TimeZone(identifier: timeZoneIdentifier) ?? TimeZone.current
-        let weather = showWeather ? weatherManager.weatherData[timeZoneIdentifier] : nil
+        let weather = showWeather ? weatherManager.weatherData[share.cityIdentifier] : nil
         let clock = WorldClock(cityName: share.cityName, timeZoneIdentifier: timeZoneIdentifier)
         
         let formatter = DateFormatter()
@@ -374,7 +377,7 @@ struct ShareCitiesSheet: View {
             ),
             date: share.date,
             timeZone: targetTimeZone,
-            timeZoneIdentifier: timeZoneIdentifier,
+            timeZoneIdentifier: share.cityIdentifier,
             weather: weather,
             weatherCondition: weather?.condition,
             useCelsius: useCelsius,
@@ -401,8 +404,8 @@ struct ShareCitiesSheet: View {
     /// countdown, fixing the time it shows at this moment.
     private func shareAsImage(_ selection: SingleSelection) {
         switch selection {
-        case .city(let name, let timeZoneIdentifier):
-            shareCardAsImage(cityName: name, timeZoneIdentifier: timeZoneIdentifier)
+        case .city(let name, let timeZoneIdentifier, let cityIdentifier):
+            shareCardAsImage(cityName: name, timeZoneIdentifier: timeZoneIdentifier, cityIdentifier: cityIdentifier)
         case .countdown(let item):
             countdownShareData = CountdownShareData(item: item, now: now)
         }

@@ -14,10 +14,11 @@
 import Foundation
 
 struct TimeZoneCountryCodes {
-    /// ISO 3166-1 alpha-2 country code for a timezone identifier,
-    /// or nil for zones without a country (UTC, GMT).
+    /// ISO 3166-1 alpha-2 country code for a city identifier (a timezone
+    /// identifier, or a `WorldCities` city's), or nil for zones without a
+    /// country (UTC, GMT).
     static func countryCode(for identifier: String) -> String? {
-        countryCodeMap[identifier]
+        countryCodeMap[identifier] ?? WorldCities.city(for: identifier)?.countryCode
     }
 
     private static let countryCodeMap: [String: String] = [

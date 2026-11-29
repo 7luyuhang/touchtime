@@ -10,6 +10,8 @@ import Combine
 
 struct DaylightSheet: View {
     let timeZoneIdentifier: String
+    /// What the sun over the city is looked up by.
+    let cityIdentifier: String
     let timeOffset: TimeInterval
 
     @Environment(\.dismiss) private var dismiss
@@ -30,7 +32,7 @@ struct DaylightSheet: View {
     // Countdown to the next sunrise (day starts) or sunset (day ends)
     // in the city's timezone.
     private var countdownText: String? {
-        guard let coords = TimeZoneCoordinates.getCoordinate(for: timeZoneIdentifier) else {
+        guard let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) else {
             return nil
         }
         let now = adjustedDate
@@ -85,7 +87,8 @@ struct DaylightSheet: View {
             VStack(spacing: 24) {
                 DaylightIndicatorBar(
                     date: adjustedDate,
-                    timeZoneIdentifier: timeZoneIdentifier
+                    timeZoneIdentifier: timeZoneIdentifier,
+                    cityIdentifier: cityIdentifier
                 )
 
                 if let countdown = countdownText {
@@ -133,6 +136,7 @@ struct DaylightSheet: View {
 private struct DaylightIndicatorBar: View {
     let date: Date
     let timeZoneIdentifier: String
+    let cityIdentifier: String
 
     private static let sampleCount = 288 // one sky sample every 5 minutes
     // Gaussian smoothing window (±30 min) applied to the sampled sky colors
@@ -181,7 +185,7 @@ private struct DaylightIndicatorBar: View {
             )
             let stops = SkyColorGradient(
                 date: sampleDate,
-                timeZoneIdentifier: timeZoneIdentifier
+                timeZoneIdentifier: cityIdentifier
             ).oklabStops
             // Blend the mid-sky and lower-sky stops so daytime stays blue
             // while sunrise/sunset keep their warm horizon glow.
@@ -221,7 +225,7 @@ private struct DaylightIndicatorBar: View {
             )
             let starOpacity = SkyColorGradient(
                 date: sampleDate,
-                timeZoneIdentifier: timeZoneIdentifier
+                timeZoneIdentifier: cityIdentifier
             ).starOpacity
             return .white.opacity(starOpacity)
         }
@@ -236,7 +240,7 @@ private struct DaylightIndicatorBar: View {
     // Filled sun only between civil dawn and civil dusk, outline otherwise —
     // same rule as the Daylight widget's ring (DaylightRing.isSunFilled).
     private var isSunFilled: Bool {
-        guard let coords = TimeZoneCoordinates.getCoordinate(for: timeZoneIdentifier) else {
+        guard let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) else {
             return dayProgress >= 0.23 && dayProgress <= 0.77
         }
         let events = SolarCalculator.events(

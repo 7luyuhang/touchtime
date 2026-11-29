@@ -271,8 +271,8 @@ struct ArrangeListView: View {
     // Sort cities from West to East (by longitude, smallest to largest)
     func sortCitiesWestToEast() {
         worldClocks.sort { clock1, clock2 in
-            let coords1 = TimeZoneCoordinates.getCoordinate(for: clock1.timeZoneIdentifier)
-            let coords2 = TimeZoneCoordinates.getCoordinate(for: clock2.timeZoneIdentifier)
+            let coords1 = TimeZoneCoordinates.getCoordinate(for: clock1.cityIdentifier)
+            let coords2 = TimeZoneCoordinates.getCoordinate(for: clock2.cityIdentifier)
             return (coords1?.longitude ?? 0) < (coords2?.longitude ?? 0)
         }
         saveWorldClocks()
@@ -286,8 +286,8 @@ struct ArrangeListView: View {
     // Sort cities from East to West (by longitude, largest to smallest)
     func sortCitiesEastToWest() {
         worldClocks.sort { clock1, clock2 in
-            let coords1 = TimeZoneCoordinates.getCoordinate(for: clock1.timeZoneIdentifier)
-            let coords2 = TimeZoneCoordinates.getCoordinate(for: clock2.timeZoneIdentifier)
+            let coords1 = TimeZoneCoordinates.getCoordinate(for: clock1.cityIdentifier)
+            let coords2 = TimeZoneCoordinates.getCoordinate(for: clock2.cityIdentifier)
             return (coords1?.longitude ?? 0) > (coords2?.longitude ?? 0)
         }
         saveWorldClocks()

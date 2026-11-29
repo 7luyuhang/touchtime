@@ -50,11 +50,12 @@ nonisolated struct CloudLighting: VectorArithmetic {
 
 extension SkyColorGradient {
     /// How clouds in this sky are colored and lit, with `cover` of it under
-    /// cloud, in [0, 1]. Their lit faces take the horizon's color, close to
-    /// white under a high sun and gold to coral around sunrise and sunset;
-    /// their shade takes the sky overhead, grayed and lifted. The light comes
-    /// from high on the left by day and swings down to the horizon with the
-    /// sun, to catch the clouds from below.
+    /// cloud, in [0, 1]. They take their colors from the sky between them,
+    /// the broken cloud left out: their lit faces take its horizon's color,
+    /// close to white under a high sun and gold to coral around sunrise and
+    /// sunset; their shade takes the sky overhead, grayed and lifted. The
+    /// light comes from high on the left by day and swings down to the
+    /// horizon with the sun, to catch the clouds from below.
     ///
     /// Under a deck of cloud, as on an overcast day or in the rain, the sun's
     /// colors don't get through: there's no glow of sunrise and sunset on
@@ -63,7 +64,7 @@ extension SkyColorGradient {
     /// lightness alone. The thinner the deck, the lighter those grays, so a
     /// deck without rain stays pale.
     func cloudLighting(cover: Float) -> CloudLighting {
-        let stops = oklabStops
+        let stops = oklabStopsBetweenClouds
         guard let zenith = stops.first, let horizon = stops.last else { return .zero }
         let white = SIMD3<Double>(1, 0, 0)
 

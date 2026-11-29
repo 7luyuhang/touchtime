@@ -10,6 +10,9 @@ import WeatherKit
 
 struct TemperatureIndicator: View {
     let timeZone: TimeZone
+    /// What the city's place is looked up by: `timeZone`'s identifier,
+    /// unless the city is another one in that zone.
+    let cityIdentifier: String
     let size: CGFloat
     let useMaterialBackground: Bool
 
@@ -18,8 +21,9 @@ struct TemperatureIndicator: View {
     private let trimStart: Double = 0.15
     private let trimEnd: Double = 0.85
 
-    init(timeZone: TimeZone = .current, size: CGFloat = 100, useMaterialBackground: Bool = false) {
+    init(timeZone: TimeZone = .current, size: CGFloat = 100, useMaterialBackground: Bool = false, cityIdentifier: String? = nil) {
         self.timeZone = timeZone
+        self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground
         _displayedAngle = State(initialValue: 0)
@@ -60,7 +64,7 @@ struct TemperatureIndicator: View {
     }
 
     private var celsiusTemperature: Double? {
-        weatherManager.weatherData[timeZone.identifier]?.temperature
+        weatherManager.weatherData[cityIdentifier]?.temperature
             .converted(to: .celsius)
             .value
     }
@@ -148,7 +152,7 @@ struct TemperatureIndicator: View {
             }
         }
         .task {
-            await weatherManager.getWeather(for: timeZone.identifier)
+            await weatherManager.getWeather(for: cityIdentifier)
         }
     }
 

@@ -113,6 +113,7 @@ extension HomeView {
                 SunriseSunsetSheet(
                     cityName: selectedCityName,
                     timeZoneIdentifier: selectedTimeZone,
+                    cityIdentifier: selectedCityIdentifier,
                     initialDate: currentDate,
                     timeOffset: timeOffset
                 )

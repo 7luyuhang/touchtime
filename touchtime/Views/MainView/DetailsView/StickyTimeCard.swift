@@ -12,6 +12,8 @@ import WeatherKit
 struct StickyTimeCard: View {
     let cityName: String
     let timeZoneIdentifier: String
+    /// What the sky over the city is looked up by.
+    let cityIdentifier: String
     let currentDate: Date
     let timeOffset: TimeInterval
     let weather: CurrentWeather?
@@ -86,7 +88,7 @@ struct StickyTimeCard: View {
                 showSkyDot ?
                 StickyTimeSky(
                     date: currentDate.addingTimeInterval(timeOffset),
-                    timeZoneIdentifier: timeZoneIdentifier,
+                    timeZoneIdentifier: cityIdentifier,
                     weatherCondition: skyWeatherCondition
                 ) : nil
             )

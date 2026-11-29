@@ -11,6 +11,9 @@ import SwiftUI
 struct CityDaylightView: View {
     let date: Date
     let timeZone: TimeZone
+    /// The city's identifier when it isn't the one `timeZone` is named
+    /// after: what its place is looked up by.
+    var cityIdentifier: String? = nil
     let dateLabel: String
     let isAdjusting: Bool
     var referenceDate: Date? = nil
@@ -32,7 +35,7 @@ struct CityDaylightView: View {
 
     /// How long until the city's daylight ends, or until it next starts.
     private var daylightCountdown: String {
-        guard let coordinates = TimeZoneCoordinates.getCoordinate(for: timeZone.identifier) else {
+        guard let coordinates = TimeZoneCoordinates.getCoordinate(for: placeIdentifier) else {
             return "-"
         }
         var calendar = Calendar(identifier: .gregorian)
@@ -84,6 +87,10 @@ struct CityDaylightView: View {
         )
     }
 
+    private var placeIdentifier: String {
+        cityIdentifier ?? timeZone.identifier
+    }
+
     var body: some View {
         VStack(spacing: 8) {
             GeometryReader { geometry in
@@ -112,6 +119,7 @@ struct CityDaylightView: View {
                         ringWidth: ringWidth,
                         monochrome: false,
                         sunAnimation: .interactive(isAdjusting: isAdjusting),
+                        cityIdentifier: cityIdentifier,
                         borderWidth: Self.borderWidth,
                         borderOpacity: Self.borderOpacity,
                         nightSunOpacity: 1

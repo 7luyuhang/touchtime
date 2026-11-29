@@ -95,7 +95,7 @@ struct AnalogClockHomeView: View {
             .padding(.top, -24)
             .ignoresSafeArea(edges: .bottom)
             .containerBackground(for: .navigation) {
-                CitySkyBackground(date: date, timeZone: city.timeZone)
+                CitySkyBackground(date: date, timeZone: city.timeZone, cityIdentifier: city.cityIdentifier)
             }
             .animation(.smooth, value: adjustedDate)
         }
@@ -281,7 +281,7 @@ private struct AnalogClockDial: View {
     /// from sunrise to sunset, all the way around while the sun stays up, and
     /// none of it, at noon, while the sun stays down.
     private var daylight: (sunrise: Double, sunset: Double) {
-        guard let coordinate = TimeZoneCoordinates.getCoordinate(for: city.timeZone.identifier) else { return (0, 360) }
+        guard let coordinate = TimeZoneCoordinates.getCoordinate(for: city.cityIdentifier) else { return (0, 360) }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = city.timeZone
         guard let day = calendar.dateInterval(of: .day, for: date) else { return (0, 360) }

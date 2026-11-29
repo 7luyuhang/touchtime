@@ -21,6 +21,9 @@ struct CityUVIndexView: View {
 
     let date: Date
     let timeZone: TimeZone
+    /// The city's identifier when it isn't the one `timeZone` is named
+    /// after: what its place is looked up by.
+    var cityIdentifier: String? = nil
     /// The iPhone app's date style, for `Date.formattedDate(style:)`.
     let dateStyle: String
     /// How many days after today the Digital Crown has turned to.
@@ -30,9 +33,13 @@ struct CityUVIndexView: View {
     @Environment(\.isPresented) private var isPresented
     @FocusState private var isCrownFocused: Bool
 
+    private var placeIdentifier: String {
+        cityIdentifier ?? timeZone.identifier
+    }
+
     var body: some View {
-        let weather = weatherStore.weather[timeZone.identifier]
-        let isLoading = weather == nil && !weatherStore.unavailableTimeZones.contains(timeZone.identifier)
+        let weather = weatherStore.weather[placeIdentifier]
+        let isLoading = weather == nil && !weatherStore.unavailableTimeZones.contains(placeIdentifier)
         let days = days(in: weather)
         let chosenDayIndex = min(max(Int(crownDays.rounded()), 0), max(days.count - 1, 0))
         let chosenDay = days.indices.contains(chosenDayIndex) ? days[chosenDayIndex] : nil
@@ -154,7 +161,7 @@ struct CityUVIndexView: View {
         }
         // Every quarter hour, in case the weather has gone stale.
         .onChange(of: Int(date.timeIntervalSinceReferenceDate / 900), initial: true) {
-            weatherStore.update(for: timeZone)
+            weatherStore.update(for: timeZone, cityIdentifier: placeIdentifier)
         }
     }
 

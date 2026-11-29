@@ -127,9 +127,11 @@ final class WatchWeatherStore {
         Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / 3600).rounded(.down) * 3600)
     }
 
-    /// Fetches `timeZone`'s weather, unless it's recent or already on its way.
-    func update(for timeZone: TimeZone) {
-        let identifier = timeZone.identifier
+    /// Fetches a city's weather, unless it's recent or already on its way.
+    /// It's kept under, and fetched where, `cityIdentifier` says: the city
+    /// `timeZone` is named after, unless it's given.
+    func update(for timeZone: TimeZone, cityIdentifier: String? = nil) {
+        let identifier = cityIdentifier ?? timeZone.identifier
         if let cached = weather[identifier], Date.now.timeIntervalSince(cached.fetchDate) < Self.maxAge {
             return
         }
