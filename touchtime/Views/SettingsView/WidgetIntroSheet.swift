@@ -318,6 +318,11 @@ struct WidgetIntroSheet: View {
                             appliesCardChrome: false
                         )
                     }
+
+                    // Twinkling dot matrix, same as the onboarding's
+                    DotMatrixOverlay()
+                        .blendMode(.plusLighter)
+                        .opacity(0.75)
                 }
                 .allowsHitTesting(false)
                 .ignoresSafeArea()

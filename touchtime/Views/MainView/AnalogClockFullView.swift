@@ -1347,10 +1347,11 @@ struct AnalogClockFullView: View {
     }
 
     /// Under the clock: lap history or the local time, then Slide to Adjust.
-    private var bottomControls: some View {
+    /// `isFolded` is for the folded iPhone Duo.
+    private func bottomControls(isFolded: Bool) -> some View {
         VStack {
             clockInfo(isAboveSlideToAdjust: true)
-            scrollTimeControls
+            scrollTimeControls(isFolded: isFolded)
         }
         // As on a phone, the laps span Slide to Adjust and its 16pt side padding
         .frame(maxWidth: horizontalSizeClass == .regular ? Self.maximumControlsWidth + 32 : nil)
@@ -1417,7 +1418,9 @@ struct AnalogClockFullView: View {
         }
     }
 
-    private var scrollTimeControls: some View {
+    /// Slide to Adjust, with the camera's buttons and zoom slider above it.
+    /// `isFolded` is for the folded iPhone Duo.
+    private func scrollTimeControls(isFolded: Bool = false) -> some View {
         ScrollTimeView(
             timeOffset: $timeOffset,
             showButtons: $showScrollTimeButtons,
@@ -1469,8 +1472,8 @@ struct AnalogClockFullView: View {
             AnalogClockCameraZoomSlider(
                 // Gives way to the time offset controls, as the local time does
                 isVisible: isCameraBackgroundEnabled && !isCaptureButtonHidden && !showsTimeOffsetControls,
-                // The open iPhone Duo, either way up
-                alignsWithButtonBottoms: horizontalSizeClass == .regular,
+                // The iPhone Duo, folded or open either way up
+                alignsWithButtonBottoms: isFolded || horizontalSizeClass == .regular,
                 zoomFactor: $cameraSessionController.zoomFactor,
                 zoomFactorRange: cameraSessionController.zoomFactorRange
             )
@@ -1546,7 +1549,7 @@ struct AnalogClockFullView: View {
                     // Beside the digits Slide to Adjust takes as much room
                     // below the face as is left above it, so it's centered
                     .frame(maxHeight: .infinity, alignment: isBelowFold ? .center : .bottom)
-                scrollTimeControls
+                scrollTimeControls()
                     .frame(height: isBelowFold ? nil : (pane.size.height - size) / 2, alignment: .bottom)
             }
             .frame(width: pane.size.width, height: pane.size.height)
@@ -1713,7 +1716,7 @@ struct AnalogClockFullView: View {
                                 .frame(height: max(size - clockFaceInset, 0))
                             
                             // Bottom section - Scroll controls
-                            bottomControls
+                            bottomControls(isFolded: hasVerticalBar)
                                 .frame(height: sectionHeight)
                         }
                     }
