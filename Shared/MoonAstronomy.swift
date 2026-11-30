@@ -289,8 +289,8 @@ enum MoonAstronomy {
     /// Geocentric altitude of the moon's centre when its upper limb touches
     /// the horizon: horizontal parallax (~57') less atmospheric refraction
     /// (34') and the moon's semi-diameter (16'). Meeus, Astronomical
-    /// Algorithms, chapter 15.
-    private static let riseSetAltitude = 0.125
+    /// Algorithms, chapter 15. Above it, the moon is up.
+    static let riseSetAltitude = 0.125
 
     // MARK: - Calendar cache
 

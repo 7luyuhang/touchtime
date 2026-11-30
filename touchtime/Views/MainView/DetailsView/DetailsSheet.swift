@@ -537,6 +537,7 @@ struct SunriseSunsetSheet: View {
                 MoonPhaseView(
                     cityName: cityName,
                     timeZoneIdentifier: timeZoneIdentifier,
+                    cityIdentifier: cityIdentifier,
                     timeOffset: timeOffset
                 )
             }

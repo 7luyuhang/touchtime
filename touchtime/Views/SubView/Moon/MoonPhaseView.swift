@@ -108,6 +108,9 @@ private struct MoonDetailsSelection: Identifiable {
 struct MoonPhaseView: View {
     let cityName: String
     let timeZoneIdentifier: String
+    /// What the city's place is looked up by, for the moon compass:
+    /// `timeZoneIdentifier`, unless the city is another one in that zone.
+    var cityIdentifier: String? = nil
     let timeOffset: TimeInterval
     
     @Environment(\.dismiss) private var dismiss
@@ -394,7 +397,9 @@ struct MoonPhaseView: View {
                 MoonPhaseDetailsView(
                     timeZoneIdentifier: timeZoneIdentifier,
                     initialDate: selection.date,
-                    dateRange: detailsDateRange
+                    dateRange: detailsDateRange,
+                    calendarNow: currentDate.addingTimeInterval(timeOffset),
+                    coordinate: TimeZoneCoordinates.getCoordinate(for: cityIdentifier ?? timeZoneIdentifier)
                 )
             }
         }

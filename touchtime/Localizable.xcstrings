@@ -2980,6 +2980,35 @@
         }
       }
     },
+    "Altitude %@" : {
+      "comment" : "Under the moon compass's direction: how high the moon is above the horizon, e.g. \"Altitude 34°\"",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高度 %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "고도 %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高度角 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高度角 %@"
+          }
+        }
+      }
+    },
     "Amman" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4330,6 +4359,41 @@
         }
       }
     },
+    "Azimuth %@, altitude %@" : {
+      "comment" : "The moon's direction clockwise from north and its height above the horizon, read by VoiceOver on the moon compass, e.g. \"Azimuth 213°, altitude 34°\"",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Azimuth %1$@, altitude %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方位角%1$@、高度%2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "방위각 %1$@, 고도 %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方位角 %1$@，高度角 %2$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方位角 %1$@，高度角 %2$@"
+          }
+        }
+      }
+    },
     "Azores" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5195,6 +5259,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "貝洛奧里藏特"
+          }
+        }
+      }
+    },
+    "Below Horizon" : {
+      "comment" : "Under the moon compass's direction while the moon is below the horizon, in place of its altitude",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地平線の下"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지평선 아래"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地平线以下"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地平線以下"
           }
         }
       }
@@ -24109,6 +24202,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "月相日曆"
+          }
+        }
+      }
+    },
+    "Moon Compass" : {
+      "comment" : "The moon details' button that turns the moon into a compass showing where it is in the sky today, and that compass, read by VoiceOver",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月コンパス"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "달 나침반"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月亮罗盘"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月亮羅盤"
           }
         }
       }

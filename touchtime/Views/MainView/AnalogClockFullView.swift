@@ -1798,6 +1798,7 @@ struct AnalogClockFullView: View {
                 MoonPhaseView(
                     cityName: selectedCityName,
                     timeZoneIdentifier: selectedTimeZone.identifier,
+                    cityIdentifier: selectedCityIdentifier,
                     timeOffset: timeOffset
                 )
             }

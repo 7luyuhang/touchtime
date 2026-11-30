@@ -20,6 +20,12 @@ struct MoonPhaseDetailsView: View {
     /// Scrubbing can't leave this window: the previous, current and next
     /// month, matching the pages of the moon phase calendar.
     let dateRange: ClosedRange<Date>
+    /// What the moon calendar counts as now: the current time, moved by any
+    /// time scrolled in the main view. Its day is the one the compass opens on.
+    let calendarNow: Date
+    /// Where the city is, for the moon compass. Without it the compass
+    /// button is left out.
+    var coordinate: (latitude: Double, longitude: Double)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -42,11 +48,24 @@ struct MoonPhaseDetailsView: View {
     // Center of the day range already prefetched into MoonPhaseCache
     @State private var prefetchAnchor: Date? = nil
 
+    // Moon compass: where the moon is at the time the sheet shows, on a
+    // dial. It opens only on today, and the scrubber rests while it's open.
+    @State private var isCompassMode = false
+    /// The big moon's glow, off from the moment the compass opens until the
+    /// moon is back in the middle.
+    @State private var showsMoonGlow = true
+
     /// One day of scrubbing per 60 points of drag.
     private static let pointsPerDay: CGFloat = 60
     /// Haptic tick every quarter day of dragging.
     private static let hapticTickPoints: CGFloat = 15
     private static let moonSize: CGFloat = 240
+    /// The dial grows to fill the moon's space up to this.
+    private static let maxDialDiameter: CGFloat = 320
+    /// The most of the content's width the dial takes.
+    private static let dialWidthFraction: CGFloat = 0.82
+    /// The moon shrinking out to its place on the dial, or back.
+    private static let compassTransitionDuration: TimeInterval = 0.5
 
     // The moon disc only spans ~86% of the source photo, the rest is black
     // margin. Scaling inside the circular clip crops the margin away,
@@ -78,6 +97,26 @@ struct MoonPhaseDetailsView: View {
 
     private var snapshot: MoonSnapshot {
         MoonAstronomy.snapshot(for: displayedDate)
+    }
+
+    /// Where the moon is over the city at the displayed time.
+    private var moonPosition: MoonPosition? {
+        guard let coordinate else { return nil }
+        return MoonAstronomy.position(
+            latitude: coordinate.latitude,
+            longitude: coordinate.longitude,
+            date: displayedDate
+        )
+    }
+
+    /// Up by the same measure as moonrise and moonset in the details.
+    private var isMoonUp: Bool {
+        (moonPosition?.altitude ?? 90) > MoonAstronomy.riseSetAltitude
+    }
+
+    /// The compass is for today's moon: the calendar's today.
+    private var isShowingToday: Bool {
+        calendar.isDate(displayedDate, inSameDayAs: calendarNow)
     }
 
     // Phase for the displayed day: prefer the shared cache so the title
@@ -176,9 +215,10 @@ struct MoonPhaseDetailsView: View {
         _ = Measurement(value: 384400, unit: UnitLength.kilometers).formatted(distanceStyle)
     }
 
-    // True once the user scrubbed away from the initially opened moment
+    // True once the user scrubbed away from the initially opened moment,
+    // and the compass isn't showing the moon now instead
     private var isScrubbed: Bool {
-        accumulatedOffset != 0 || dragOffset != 0
+        !isCompassMode && (accumulatedOffset != 0 || dragOffset != 0)
     }
 
     // MARK: Sub Views
@@ -191,6 +231,115 @@ struct MoonPhaseDetailsView: View {
             .frame(width: Self.moonSize, height: Self.moonSize)
             .clipShape(Circle())
             .grayscale(1)
+    }
+
+    /// The moon, and in the compass the dial it shrinks onto: out from the
+    /// middle to where it is in the sky, by its direction around the dial.
+    private var moonStage: some View {
+        GeometryReader { geometry in
+            // Narrower than the card under it, as in the design, unless
+            // there's less height than that
+            let diameter = min(
+                geometry.size.width * Self.dialWidthFraction,
+                geometry.size.height,
+                Self.maxDialDiameter
+            )
+            let layout = MoonCompassLayout(diameter: diameter)
+            let position = moonPosition
+
+            ZStack {
+                // Both always here, shown by the same progress as the moon
+                // (MoonCompassReveal) rather than inserted, so tapping the
+                // compass open and shut quickly turns them back with it
+                MoonCompassDial(layout: layout)
+                    .modifier(MoonCompassReveal(progress: isCompassMode ? 1 : 0))
+
+                if let position {
+                    MoonCompassReadout(
+                        azimuth: position.azimuth,
+                        altitude: isMoonUp
+                            ? max(0, MoonAstronomy.apparentAltitude(
+                                geocentric: position.altitude,
+                                distanceKilometers: snapshot.distanceKilometers
+                            ))
+                            : nil
+                    )
+                    // Once the moon is mostly out of the middle, and gone
+                    // before it comes back
+                    .modifier(MoonCompassReveal(progress: isCompassMode ? 1 : 0, start: 0.65))
+                }
+
+                // Frames swap in place, never cross-fade: plusLighter adds
+                // overlapping moons together, so a moon still fading out from
+                // a chevron step's or reset's spring under the next drag frame
+                // flashed near white. Clearing the animation also keeps those
+                // springs from fading the swap.
+                moonImage
+                    .transaction { $0.animation = nil }
+                    // The glow is off while the moon moves and on the dial.
+                    // With it, the moon drew frames behind the rest of the
+                    // transition: its 50pt blur, redrawn at every step of
+                    // the shrink, is the costliest part of the moon.
+                    .shadow(color: .white.opacity(showsMoonGlow ? 0.10 : 0), radius: showsMoonGlow ? 50 : 0)
+                    .modifier(MoonOrbitEffect(
+                        progress: isCompassMode ? 1 : 0,
+                        azimuth: position?.azimuth ?? 0,
+                        radius: layout.trackRadius,
+                        trackScale: layout.moonDiameter / Self.moonSize
+                    ))
+                    // Last so opacity/shadow don't flatten it into an isolated layer.
+                    .blendMode(.plusLighter)
+            }
+            .frame(width: diameter, height: diameter)
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isCompassMode ? Text("Moon Compass") : Text(phaseTitle))
+        .accessibilityValue(isCompassMode ? compassAccessibilityValue : illuminationText)
+    }
+
+    /// The moon's azimuth and altitude, as on the watch's Sun Position.
+    private var compassAccessibilityValue: String {
+        guard let position = moonPosition else { return "" }
+        let degrees = Measurement<UnitAngle>.FormatStyle(
+            width: .narrow,
+            usage: .asProvided,
+            numberFormatStyle: .number.precision(.fractionLength(0))
+        )
+        return String(
+            format: String(localized: "Azimuth %@, altitude %@"),
+            Measurement(value: position.azimuth, unit: UnitAngle.degrees).formatted(degrees),
+            Measurement(value: position.altitude, unit: UnitAngle.degrees).formatted(degrees)
+        )
+    }
+
+    /// Opens and closes the moon compass, white while it's open.
+    @ViewBuilder
+    private var compassButton: some View {
+        // One button whose tint changes, clear (the toolbar's usual glass)
+        // or white: swapping a plain button for a prominent one morphed the
+        // glass through a larger, empty circle when tapped quickly
+        Button(action: toggleCompass) {
+            Image(systemName: "safari")
+                .foregroundStyle(compassGlyphColor)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(isCompassMode ? Color.white : Color.clear)
+        // Today's moon only
+        .disabled(!isShowingToday)
+        .accessibilityLabel("Moon Compass")
+        .accessibilityAddTraits(isCompassMode ? .isSelected : [])
+    }
+
+    /// Set by hand, which keeps the system from dimming the icon when the
+    /// button is disabled: dimmed like the toolbar's disabled icons on
+    /// other days, black on the white button while the compass is open.
+    private var compassGlyphColor: Color {
+        if isCompassMode {
+            return .black
+        }
+        return isShowingToday ? .white : .white.opacity(0.3)
     }
 
     private func infoRow(_ title: LocalizedStringKey, value: String) -> some View {
@@ -215,8 +364,9 @@ struct MoonPhaseDetailsView: View {
         // that starts on a Button gets captured by it and never reaches the
         // pill's drag gesture, while a tap gesture fails as soon as the finger
         // moves and lets the drag through.
-        let canStepBackward = stepTarget(byDays: -1) != nil
-        let canStepForward = stepTarget(byDays: 1) != nil
+        // Resting, dimmed, while the compass shows the moon now
+        let canStepBackward = !isCompassMode && stepTarget(byDays: -1) != nil
+        let canStepForward = !isCompassMode && stepTarget(byDays: 1) != nil
 
         return HStack {
             Image(systemName: "chevron.left")
@@ -239,6 +389,7 @@ struct MoonPhaseDetailsView: View {
             ScrollTimeDotsIndicator(
                 scrollOffset: dragOffset + CGFloat(accumulatedOffset / 86400) * Self.pointsPerDay
             )
+            .opacity(isCompassMode ? 0.3 : 1)
 
             Spacer(minLength: 0)
 
@@ -270,6 +421,7 @@ struct MoonPhaseDetailsView: View {
         .contentShape(Capsule(style: .continuous))
         .glassEffect(.regular.interactive())
         .gesture(scrubGesture)
+        .allowsHitTesting(!isCompassMode)
     }
 
     private var scrubGesture: some Gesture {
@@ -412,6 +564,32 @@ struct MoonPhaseDetailsView: View {
         }
     }
 
+    /// Opens the compass on the time the sheet shows, or closes it.
+    private func toggleCompass() {
+        stopInertia()
+        if hapticEnabled {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+
+        let opening = !isCompassMode
+        if opening {
+            // Off before the moon starts to move, unanimated
+            showsMoonGlow = false
+        }
+
+        withAnimation(.smooth(duration: Self.compassTransitionDuration)) {
+            isCompassMode = opening
+        } completion: {
+            // Back on once the moon is full size in the middle again, unless
+            // the compass was opened again on the way
+            if !isCompassMode {
+                withAnimation(.smooth(duration: 0.3)) {
+                    showsMoonGlow = true
+                }
+            }
+        }
+    }
+
     // Return to the initially opened moment, like ScrollTimeView's reset
     private func resetScrub() {
         stopInertia()
@@ -465,20 +643,11 @@ struct MoonPhaseDetailsView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 24) {
-                Spacer(minLength: 0)
-
-                // Frames swap in place, never cross-fade: plusLighter adds
-                // overlapping moons together, so a moon still fading out from
-                // a chevron step's or reset's spring under the next drag frame
-                // flashed near white. Clearing the animation also keeps those
-                // springs from fading the swap.
-                moonImage
-                    .transaction { $0.animation = nil }
-                    .shadow(color: .white.opacity(0.10), radius: 50)
-                    // Last so opacity/shadow don't flatten it into an isolated layer.
-                    .blendMode(.plusLighter)
-
-                Spacer(minLength: 0)
+                // The moon's place and the room around it, which the dial
+                // fills: at least as tall as the moon and the spacing either
+                // side of it, so the moon sits where it did between spacers.
+                moonStage
+                    .frame(maxWidth: .infinity, minHeight: Self.moonSize + 48, maxHeight: .infinity)
 
                 // Bordered card around the moon data, same corner treatment
                 // as the cards in DetailsSheet (20pt continuous)
@@ -544,6 +713,14 @@ struct MoonPhaseDetailsView: View {
                         .font(.headline)
                         .contentTransition(.numericText())
                         .animation(.spring(), value: phaseTitle)
+                }
+
+                if coordinate != nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        compassButton
+                            // Its own quick change, not the moon's
+                            .animation(.smooth(duration: 0.3), value: isCompassMode)
+                    }
                 }
             }
             .presentationDetents([.height(600)])
