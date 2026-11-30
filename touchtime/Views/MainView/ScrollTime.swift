@@ -824,15 +824,18 @@ struct ScrollTimeView: View {
             action()
             collapseActionButtons()
         } label: {
+            // The content shape has to be on the label: on the Button it
+            // doesn't widen the tap, so only the glyph fired the action while
+            // the interactive glass still reacted to the whole capsule.
             Image(systemName: systemImage)
                 .font(.title3.weight(.medium))
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
         .frame(height: controlHeight)
-        .contentShape(Capsule(style: .continuous))
         .glassEffect(.regular.interactive())
         .glassEffectID(glassID, in: glassNamespace)
         .glassEffectTransition(.matchedGeometry)
