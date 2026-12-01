@@ -7,12 +7,14 @@
 
 import SwiftUI
 
-/// Sunrise and sunset, the length of the day, and the evening golden hour.
+/// Sunrise and sunset, the length of the day, the evening golden hour, and
+/// where the sun is.
 struct SolarTimeSection: View {
     let sunrise: Date?
     let sunset: Date?
     let goldenHourStart: Date?
     let goldenHourEnd: Date?
+    let sunPosition: SolarCalculator.Position?
     let headerTopPadding: CGFloat
     let currentDate: Date
     let timeOffset: TimeInterval
@@ -49,6 +51,11 @@ struct SolarTimeSection: View {
                 )
                 .padding(.horizontal, 16)
                 .transition(.blurReplace().combined(with: .opacity))
+            }
+
+            if let sunPosition {
+                SunPositionCard(position: sunPosition)
+                    .padding(.horizontal, 16)
             }
         }
     }

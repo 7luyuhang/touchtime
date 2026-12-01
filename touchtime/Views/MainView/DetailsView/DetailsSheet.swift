@@ -227,6 +227,16 @@ struct SunriseSunsetSheet: View {
             .sorted { $0.date < $1.date }
     }
     
+    /// Where the sun is in the city's sky at the time the details show.
+    private var sunPosition: SolarCalculator.Position? {
+        guard let coordinates = getCoordinatesForTimeZone(cityIdentifier) else { return nil }
+        return SolarCalculator.position(
+            latitude: coordinates.latitude,
+            longitude: coordinates.longitude,
+            date: currentDate.addingTimeInterval(timeOffset)
+        )
+    }
+
     // Map timezone identifiers to coordinates using shared utility
     private func getCoordinatesForTimeZone(_ identifier: String) -> (latitude: Double, longitude: Double)? {
         return TimeZoneCoordinates.getCoordinate(for: identifier)
@@ -352,6 +362,7 @@ struct SunriseSunsetSheet: View {
                             sunset: times.sunset,
                             goldenHourStart: eveningGoldenHour?.start,
                             goldenHourEnd: eveningGoldenHour?.end,
+                            sunPosition: sunPosition,
                             headerTopPadding: (showWeather && (currentWeather != nil || weatherLoadAttempted)) || dstInfo != nil || isExpanded ? 24 : 8,
                             currentDate: currentDate,
                             timeOffset: timeOffset,
