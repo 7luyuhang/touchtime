@@ -14,7 +14,7 @@ import SwiftUI
 private extension CompassDialLayout {
     /// The sun on its track, with room between it and the track's rings.
     var sunDiameter: CGFloat { trackWidth * 0.6 }
-    var sunOutlineWidth: CGFloat { max(diameter * 0.007, 2) }
+    var sunOutlineWidth: CGFloat { max(diameter * 0.009, 2.5) }
     /// Where the sun rises and sets, on its track.
     var horizonDotDiameter: CGFloat { trackWidth * 0.2 }
 
