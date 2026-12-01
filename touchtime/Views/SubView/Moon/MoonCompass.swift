@@ -90,14 +90,29 @@ struct MoonCompassDial: View {
             }
 
             ForEach(Self.labelDegrees, id: \.self) { degrees in
-                Text(verbatim: degrees.isMultiple(of: 90) ? ["N", "E", "S", "W"][degrees / 90] : String(degrees))
-                    .foregroundStyle(.white)
-                    // Turned along the dial, and over across its bottom half
-                    // (E and W read along the top) to read left to right, as
-                    // on the watch.
-                    .scaleEffect(degrees > 90 && degrees < 270 ? -1 : 1)
-                    .rotationEffect(.degrees(Double(degrees)))
-                    .position(layout.point(atDegrees: Double(degrees), radius: layout.labelRadius))
+                let label = Text(verbatim: degrees.isMultiple(of: 90) ? ["N", "E", "S", "W"][degrees / 90] : String(degrees))
+
+                Group {
+                    if degrees == 0 {
+                        // Just clear of the lines either side of the labels,
+                        // with the N cut out of it, as on the watch.
+                        Circle()
+                            .fill(.white)
+                            .frame(width: layout.labelBandWidth - 2, height: layout.labelBandWidth - 2)
+                            .overlay {
+                                label.blendMode(.destinationOut)
+                            }
+                            .compositingGroup()
+                    } else {
+                        label.foregroundStyle(.white)
+                    }
+                }
+                // Turned along the dial, and over across its bottom half
+                // (E and W read along the top) to read left to right, as
+                // on the watch.
+                .scaleEffect(degrees > 90 && degrees < 270 ? -1 : 1)
+                .rotationEffect(.degrees(Double(degrees)))
+                .position(layout.point(atDegrees: Double(degrees), radius: layout.labelRadius))
             }
             .font(.system(size: layout.labelFontSize, weight: .semibold, design: .rounded))
         }
