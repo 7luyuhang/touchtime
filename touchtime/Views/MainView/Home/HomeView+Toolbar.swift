@@ -43,6 +43,26 @@ extension HomeView {
                 Image(systemName: "ellipsis")
             }
         }
+
+        // The detail pane has no bar of its own, so its sun compass opens
+        // from the list's
+        if usesSplitLayout && detailPaneCity != nil {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(action: {
+                    if hapticEnabled {
+                        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                        impactFeedback.prepare()
+                        impactFeedback.impactOccurred()
+                    }
+                    showSunCompass = true
+                }) {
+                    Image(systemName: "safari")
+                }
+                .accessibilityLabel("Sun Compass")
+            }
+
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        }
         
         ToolbarItem(placement: .topBarTrailing) {
             // Earth View Button

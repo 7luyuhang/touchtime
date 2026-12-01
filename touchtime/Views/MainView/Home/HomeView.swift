@@ -114,6 +114,7 @@ struct HomeView: View {
     @State var showWidgetIntroSheet = false
     @State var showAppleWatchIntroSheet = false
     @State var showEarthView = false
+    @State var showSunCompass = false
     @State var cityTimeAdjustmentData: CityTimeAdjustmentData? = nil
     // City card being shared as an image from its context menu.
     @State var cityShareData: CityShareData? = nil
@@ -289,7 +290,7 @@ struct HomeView: View {
 
     /// The city in the detail pane: the tapped row while it's still listed,
     /// otherwise the first row.
-    private var detailPaneCity: (name: String, timeZoneIdentifier: String, cityIdentifier: String)? {
+    var detailPaneCity: (name: String, timeZoneIdentifier: String, cityIdentifier: String)? {
         if let cityId = detailPaneCityId,
            let clock = displayedClocks.first(where: { $0.id == cityId }) {
             return (getLocalizedCityName(for: clock), clock.timeZoneIdentifier, clock.cityIdentifier)

@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import WeatherKit
 
 extension HomeView {
     func presentingAlerts(_ content: some View) -> some View {
@@ -143,6 +144,20 @@ extension HomeView {
                     weatherManager: weatherManager
                 )
                     .interactiveDismissDisabled(true)
+            }
+
+            // Sun Compass for the detail pane's city
+            .fullScreenCover(isPresented: $showSunCompass) {
+                if let city = detailPaneCity {
+                    SunCompassView(
+                        cityName: city.name,
+                        timeZoneIdentifier: city.timeZoneIdentifier,
+                        cityIdentifier: city.cityIdentifier,
+                        timeOffset: timeOffset,
+                        weatherCondition: showWeather ? weatherManager.weatherData[city.cityIdentifier]?.condition : nil,
+                        canGoLive: city.name == String(localized: "Local")
+                    )
+                }
             }
             
             // City Time Adjustment Sheet

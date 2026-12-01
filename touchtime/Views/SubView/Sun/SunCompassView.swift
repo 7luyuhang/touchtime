@@ -8,7 +8,8 @@
 //  for Local, as on the watch: the sun now, on a dial that turns with the
 //  iPhone like the Compass app.
 //  The pill at the bottom scrubs through time, as in the moon details.
-//  Opens full screen from the details sheet's toolbar.
+//  Opens full screen from the details sheet's toolbar, or from the list's on
+//  the open iPhone Duo, where the details share the screen with it.
 //
 
 import SwiftUI

@@ -122,16 +122,18 @@ struct CompassDial: View, Animatable {
 
                 Group {
                     if degrees == 0 {
-                        // With the N cut out of it, as on the watch.
-                        Circle()
-                            .fill(.white)
-                            .frame(width: layout.northDiscDiameter, height: layout.northDiscDiameter)
-                            .overlay {
-                                label
-                                    .fontWeight(.bold)
-                                    .blendMode(.destinationOut)
-                            }
-                            .compositingGroup()
+                        // With the N cut out of it, as on the watch. In a
+                        // canvas: cut out under a compositing group instead,
+                        // the moon details showed a plain disc.
+                        Canvas { context, size in
+                            context.fill(Circle().path(in: CGRect(origin: .zero, size: size)), with: .color(.white))
+                            context.blendMode = .destinationOut
+                            context.draw(
+                                context.resolve(label.fontWeight(.bold)),
+                                at: CGPoint(x: size.width / 2, y: size.height / 2)
+                            )
+                        }
+                        .frame(width: layout.northDiscDiameter, height: layout.northDiscDiameter)
                     } else {
                         label.foregroundStyle(.white)
                     }
