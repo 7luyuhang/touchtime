@@ -7,6 +7,9 @@
 /* AlarmKit - shown when user sets alarms in app */
 "NSAlarmKitUsageDescription" = "アプリでローカルアラームを設定するために、アラームへのアクセスを許可してください。";
 
+/* Location - shown when the sun compass first asks for the current location, to point at true north */
+"NSLocationWhenInUseUsageDescription" = "太陽コンパスを真北に合わせるために、位置情報へのアクセスを許可してください。";
+
 /* Home Screen quick actions - shown when user long-presses the app icon */
 "Set Timer" = "タイマーを設定";
 

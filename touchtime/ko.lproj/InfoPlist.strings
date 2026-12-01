@@ -10,6 +10,9 @@
 /* Calendar - shown when user adds an event from a city */
 "NSCalendarsUsageDescription" = "조정한 시간으로 이벤트를 추가하려면 캘린더 접근을 허용하세요.";
 
+/* Location - shown when the sun compass first asks for the current location, to point at true north */
+"NSLocationWhenInUseUsageDescription" = "태양 나침반이 진북을 가리키게 하려면 위치 접근을 허용하세요.";
+
 /* Home Screen quick actions - shown when user long-presses the app icon */
 "Set Timer" = "타이머 설정";
 

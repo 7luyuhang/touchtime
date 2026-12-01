@@ -203,7 +203,9 @@ struct CitySunPositionView: View {
         return Color.clear
             .frame(width: layout.triangleFrame.width, height: layout.triangleFrame.height)
             .glassEffect(.clear.tint(tint).interactive(), in: shape)
-            .background {
+            // Over the glass, as behind it the glass would bend the shadow
+            // into its edges and corners
+            .overlay {
                 TriangleShadow(azimuth: sunAzimuth, altitude: sunAltitude, layout: layout)
                     .animation(.smooth, value: displayedAzimuth)
                     .allowsHitTesting(false)
@@ -513,6 +515,13 @@ private struct TriangleShadow: View, Animatable {
                     ))
                 }
             }
+
+            // Off the glass it's drawn over
+            context.blendMode = .destinationOut
+            context.fill(
+                RoundedTriangle(cornerRadius: layout.triangleCornerRadius).path(in: layout.triangleFrame),
+                with: .color(.black)
+            )
         }
         .frame(width: layout.diameter, height: layout.diameter)
         .opacity(CompassDialLayout.sunlight(atAltitude: altitude))

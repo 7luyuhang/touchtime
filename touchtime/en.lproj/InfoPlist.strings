@@ -7,6 +7,9 @@
 /* AlarmKit - shown when user sets alarms in app */
 "NSAlarmKitUsageDescription" = "Allow alarm access to let you set local alarms.";
 
+/* Location - shown when the sun compass first asks for the current location, to point at true north */
+"NSLocationWhenInUseUsageDescription" = "Allow location access to point the sun compass at true north.";
+
 /* Home Screen quick actions - shown when user long-presses the app icon */
 "Set Timer" = "Set Timer";
 

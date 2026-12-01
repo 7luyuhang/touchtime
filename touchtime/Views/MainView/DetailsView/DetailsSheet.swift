@@ -53,6 +53,7 @@ struct SunriseSunsetSheet: View {
     @State private var showDaylightSheet = false // Track daylight sheet
     @State private var showDSTSheet = false // Track DST sheet
     @Namespace private var dstZoomNamespace // Pairs the DST card with the sheet that zooms out of it
+    @State private var showSunCompass = false // Track sun compass presentation
     @State private var currentDetent: PresentationDetent // Track current sheet size
     @State private var showsResetButton: Bool // Track scrolled time, for the reset button
     @State private var showMoonPhaseView = false // Track moon phase view navigation
@@ -529,6 +530,18 @@ struct SunriseSunsetSheet: View {
                             .tint(.white)
                         }
                     }
+
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            if hapticEnabled {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            }
+                            showSunCompass = true
+                        } label: {
+                            Image(systemName: "safari")
+                        }
+                        .accessibilityLabel("Sun Compass")
+                    }
                 }
             }
             .presentationDetents(largeDetentOnly ? [.large] : [.medium, .large], selection: $currentDetent)
@@ -561,6 +574,16 @@ struct SunriseSunsetSheet: View {
                     )
                     .navigationTransition(.zoom(sourceID: Self.dstZoomSourceID, in: dstZoomNamespace))
                 }
+            }
+            .fullScreenCover(isPresented: $showSunCompass) {
+                SunCompassView(
+                    cityName: cityName,
+                    timeZoneIdentifier: timeZoneIdentifier,
+                    cityIdentifier: cityIdentifier,
+                    timeOffset: timeOffset,
+                    weatherCondition: weatherConditionForSky,
+                    canGoLive: cityName == String(localized: "Local")
+                )
             }
         }
     }

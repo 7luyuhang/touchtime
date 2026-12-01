@@ -782,6 +782,7 @@
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "This app needs calendar access to add events with adjusted times.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Allow camera access to show live camera background.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Allow location access to point the sun compass at true north.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save card images to your Photo Library.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -833,6 +834,7 @@
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "This app needs calendar access to add events with adjusted times.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Allow camera access to show live camera background.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Allow location access to point the sun compass at true north.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save card images to your Photo Library.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

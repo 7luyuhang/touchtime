@@ -3,107 +3,17 @@
 //  touchtime
 //
 //  The moon details sheet's compass: where the moon is in the city's sky
-//  at the time the sheet shows, on a north-up dial drawn like the watch's
-//  Sun Position
-//  (touchtimeWatch/Views/CompassDial.swift).
+//  at the time the sheet shows, on the north-up CompassDial.
 //
 
 import SwiftUI
 
-// MARK: - Layout
-
-/// The moon compass's measurements, all scaled from the dial's diameter.
-struct MoonCompassLayout {
-    static let lineWidth: CGFloat = 1
-
-    let diameter: CGFloat
-
-    var center: CGPoint { CGPoint(x: diameter / 2, y: diameter / 2) }
-    /// The dial's edge, inset to keep its line inside.
-    var edgeRadius: CGFloat { (diameter - Self.lineWidth) / 2 }
-    /// The outer band N, E, S, W and the degrees sit in.
-    var labelBandWidth: CGFloat { diameter * 0.074 }
-    /// Through the middle of the labels' band.
-    var labelRadius: CGFloat { diameter / 2 - labelBandWidth / 2 }
-    var labelFontSize: CGFloat { diameter * 0.045 }
-    /// The track the moon travels in, inside the labels' band.
-    var trackWidth: CGFloat { diameter * 0.145 }
-    var trackOuterRadius: CGFloat { diameter / 2 - labelBandWidth }
-    var trackInnerRadius: CGFloat { trackOuterRadius - trackWidth }
-    /// Through the middle of the track, where the moon's center runs.
-    var trackRadius: CGFloat { trackOuterRadius - trackWidth / 2 }
+extension CompassDialLayout {
     /// The moon on its track, just inside the track's lines.
     var moonDiameter: CGFloat { trackWidth - 1 }
-
-    /// `radius` from the center, `degrees` clockwise from the top.
-    func point(atDegrees degrees: Double, radius: CGFloat) -> CGPoint {
-        let angle = degrees * .pi / 180
-        return CGPoint(x: center.x + radius * sin(angle), y: center.y - radius * cos(angle))
-    }
 }
 
-// MARK: - Dial
-
-/// The dial's rings, north up: N, E, S and W and the degrees between them
-/// around the outside, a small tick between each two, and inside them the
-/// moon's track.
-struct MoonCompassDial: View {
-    private static let labelDegrees = Array(stride(from: 0, to: 360, by: 30))
-    /// Halfway between each two labels.
-    private static let tickDegrees = labelDegrees.map { $0 + 15 }
-    private static let tickSize = CGSize(width: 1.5, height: 6)
-    /// The rings' and the ticks', lightening what's behind them.
-    private static let lineColor = Color.white.opacity(0.12)
-    private static let directions = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-
-    let layout: MoonCompassLayout
-
-    /// `degrees` clockwise from north, in whole degrees and on the compass,
-    /// as "114°SE".
-    static func bearing(_ degrees: Double) -> String {
-        let degrees = (Int(degrees.rounded()) % 360 + 360) % 360
-        return "\(degrees)°\(directions[(degrees + 22) / 45 % 8])"
-    }
-
-    var body: some View {
-        ZStack {
-            Path { path in
-                for radius in [layout.edgeRadius, layout.trackOuterRadius, layout.trackInnerRadius] {
-                    path.addEllipse(in: CGRect(
-                        x: layout.center.x - radius,
-                        y: layout.center.y - radius,
-                        width: radius * 2,
-                        height: radius * 2
-                    ))
-                }
-            }
-            .stroke(Self.lineColor, lineWidth: MoonCompassLayout.lineWidth)
-            .blendMode(.plusLighter)
-
-            ForEach(Self.tickDegrees, id: \.self) { degrees in
-                Capsule()
-                    .fill(Self.lineColor)
-                    .blendMode(.plusLighter)
-                    .frame(width: Self.tickSize.width, height: Self.tickSize.height)
-                    .rotationEffect(.degrees(Double(degrees)))
-                    .position(layout.point(atDegrees: Double(degrees), radius: layout.labelRadius))
-            }
-
-            ForEach(Self.labelDegrees, id: \.self) { degrees in
-                Text(verbatim: degrees.isMultiple(of: 90) ? ["N", "E", "S", "W"][degrees / 90] : String(degrees))
-                    .foregroundStyle(.white)
-                    // Turned along the dial, and over across its bottom half
-                    // (E and W read along the top) to read left to right, as
-                    // on the watch.
-                    .scaleEffect(degrees > 90 && degrees < 270 ? -1 : 1)
-                    .rotationEffect(.degrees(Double(degrees)))
-                    .position(layout.point(atDegrees: Double(degrees), radius: layout.labelRadius))
-            }
-            .font(.system(size: layout.labelFontSize, weight: .semibold, design: .rounded))
-        }
-        .frame(width: layout.diameter, height: layout.diameter)
-    }
-}
+// MARK: - Reveal
 
 /// Brings the dial or the readout in as the moon shrinks out of the
 /// middle, and out as it comes back: blurred, smaller and clear, like
@@ -188,7 +98,7 @@ struct MoonCompassReadout: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            Text(verbatim: MoonCompassDial.bearing(azimuth))
+            Text(verbatim: CompassDial.bearing(azimuth))
                 .font(.system(.title3, design: .rounded, weight: .semibold))
                 .monospacedDigit()
                 .contentTransition(.numericText())

@@ -1,0 +1,647 @@
+//
+//  SunCompassView.swift
+//  touchtime
+//
+//  The sun over a city on a compass, north up, over the city's sky: the sun
+//  on the dial's track where it is in the sky, and in the middle the watch's
+//  Sun Compass triangle casting its shadow. Tapping the triangle goes live
+//  for Local, as on the watch: the sun now, on a dial that turns with the
+//  iPhone like the Compass app.
+//  The pill at the bottom scrubs through time, as in the moon details.
+//  Opens full screen from the details sheet's toolbar.
+//
+
+import SwiftUI
+import WeatherKit
+
+struct SunCompassView: View {
+    let cityName: String
+    /// The city's time zone, which the date and time show in.
+    let timeZoneIdentifier: String
+    /// What the sun over the city is looked up by.
+    let cityIdentifier: String
+    /// The time scrolled to in the main view, which scrubbing starts from.
+    let timeOffset: TimeInterval
+    /// The city's weather now, which grays its sky and brings its clouds, as
+    /// in the details sheet.
+    let weatherCondition: WeatherCondition?
+    /// Whether tapping the triangle goes live. Only Local does, as on the
+    /// watch: turning the iPhone finds the sun over where it is, not the city's.
+    let canGoLive: Bool
+
+    @AppStorage("use24HourFormat") private var use24HourFormat = false
+    @AppStorage("hapticEnabled") private var hapticEnabled = true
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+
+    // The committed scrub (seconds) plus the live drag translation, as in
+    // the moon details
+    @State private var accumulatedOffset: TimeInterval = 0
+    @State private var dragOffset: CGFloat = 0
+    @State private var lastHapticOffset: CGFloat = 0
+    /// Whether a finger is on the pill. Not `dragOffset != 0`, which a drag
+    /// passes through on its way back over where it started.
+    @GestureState private var isDragging = false
+
+    // Inertia scrolling, the fling's velocity decaying per display frame
+    @State private var inertiaVelocity: CGFloat = 0
+    @State private var inertiaActive = false
+    @State private var lastInertiaHapticOffset: TimeInterval = 0
+    @State private var frameDriver = ScrollTimeFrameDriver()
+
+    /// The top of the dial, in global coordinates, which the sky's clouds
+    /// give out at. Nil until the dial is first laid out.
+    @State private var dialTop: CGFloat?
+    /// Whether the dial turns with the iPhone, which tapping the triangle
+    /// turns on and off. Live is now, as on the watch, and the pill rests
+    /// with its time for afterwards, as the moon details' does while its
+    /// compass is open.
+    @State private var isLive = false
+
+    /// An hour of scrubbing per 15 points of drag, as in the main view.
+    private static let pointsPerHour: CGFloat = 15
+    /// Haptic tick every hour of dragging.
+    private static let hapticTickPoints: CGFloat = 15
+
+    private var scrubOffset: TimeInterval {
+        accumulatedOffset + TimeInterval(dragOffset / Self.pointsPerHour) * 3600
+    }
+
+    /// Scrubbed from the time the view opened on, and not live, when the
+    /// resting pill has no reset.
+    private var isScrubbed: Bool {
+        !isLive && (accumulatedOffset != 0 || dragOffset != 0)
+    }
+
+    /// While the time follows the finger or coasts, which everything showing
+    /// it keeps up with rather than easing after.
+    private var isScrubbing: Bool {
+        isDragging || inertiaActive
+    }
+
+    var body: some View {
+        NavigationStack {
+            TimelineView(.everyMinute) { context in
+                let date = isLive ? context.date : context.date.addingTimeInterval(timeOffset + scrubOffset)
+                let position = sunPosition(at: date)
+                let dateText = isLive ? String(localized: "Now") : dateText(for: date)
+
+                VStack(spacing: 24) {
+                    SunCompassStage(
+                        position: position,
+                        isScrubbing: isScrubbing,
+                        canGoLive: canGoLive,
+                        isLive: $isLive
+                    ) { top in
+                        dialTop = top
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    infoCard(for: position)
+
+                    VStack(spacing: 16) {
+                        scrubber
+                            .overlay(alignment: .top) {
+                                // Always in the hierarchy: inserted with `if`
+                                // by the first scrub, it would restructure the
+                                // pill and reset the drag under way.
+                                resetButton
+                                    .opacity(isScrubbed ? 1 : 0)
+                                    .blur(radius: isScrubbed ? 0 : 8)
+                                    .scaleEffect(isScrubbed ? 1 : 0.8)
+                                    .offset(y: isScrubbed ? -42 : -34)
+                                    .allowsHitTesting(isScrubbed)
+                                    .animation(.spring(), value: isScrubbed)
+                            }
+
+                        Text(dateText)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .animation(isScrubbing ? nil : .spring(), value: dateText)
+                            // Untracked, as the card's values are, so it stays
+                            // centered mid-drag
+                            .transaction { $0.tracksVelocity = false }
+                            .blendMode(.plusLighter)
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 16)
+                .background {
+                    // The clouds over the top, down to the dial, sized like the
+                    // details' so a city's clouds are the same here. None until
+                    // the dial is laid out, as they'd reach down across it, and
+                    // no rain, which would cross it.
+                    SkyBackgroundView(
+                        date: date,
+                        timeZoneIdentifier: cityIdentifier,
+                        weatherCondition: weatherCondition,
+                        showClouds: dialTop != nil,
+                        cloudVariation: cityName,
+                        cloudScale: SunriseSunsetSheet.cloudScale,
+                        cloudsBottom: dialTop,
+                        appliesCardChrome: false,
+                        drawsOverBlack: true
+                    )
+                    .ignoresSafeArea()
+                }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        if hapticEnabled {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        }
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                }
+
+                ToolbarItem(placement: .principal) {
+                    Text(cityName)
+                        .font(.headline)
+                }
+            }
+        }
+        .onReceive(frameDriver.publisher) { dt in
+            advanceInertia(dt: dt)
+        }
+        .onDisappear {
+            stopInertia()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                stopInertia()
+            }
+        }
+        .onChange(of: isLive) { _, isLive in
+            if isLive {
+                stopInertia()
+            }
+        }
+    }
+
+    /// The sun's direction and height, bordered like the moon details' card.
+    private func infoCard(for position: SolarCalculator.Position) -> some View {
+        VStack(spacing: 0) {
+            infoRow("Azimuth", value: CompassDial.bearing(position.azimuth))
+
+            Divider()
+                .overlay(.white.opacity(0.10))
+                .blendMode(.plusLighter)
+                .padding(.vertical, 16)
+
+            infoRow("Altitude", value: altitudeText(for: position.altitude))
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
+        .background {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+                .blendMode(.plusLighter)
+        }
+    }
+
+    private func infoRow(_ title: LocalizedStringKey, value: String) -> some View {
+        HStack {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(.secondary)
+                .blendMode(.plusLighter)
+
+            Spacer()
+
+            Text(value)
+                .font(.body)
+                .foregroundStyle(.primary)
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .animation(isScrubbing ? nil : .spring(), value: value)
+                // Untracked: a drag's velocity tracking holds the text where
+                // its last width put it until the drag slows, so a longer
+                // value runs out of the card
+                .transaction { $0.tracksVelocity = false }
+        }
+    }
+
+    private func altitudeText(for altitude: Double) -> String {
+        guard altitude > SolarCalculator.horizonAltitude else {
+            return String(localized: "Below Horizon")
+        }
+        return degreesText(max(0, SolarCalculator.apparentAltitude(geometric: altitude)))
+    }
+
+    private var scrubber: some View {
+        // The chevrons are plain images with tap gestures, not Buttons: a drag
+        // that starts on a Button gets captured by it and never reaches the
+        // pill's drag gesture, while a tap gesture fails as soon as the finger
+        // moves and lets the drag through.
+        // Resting, dimmed, while live
+        HStack {
+            Image(systemName: "chevron.left")
+                .fontWeight(.semibold)
+                .foregroundStyle(.primary)
+                .opacity(isLive ? 0.3 : 1)
+                .frame(width: 32, height: 44)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    step(byHours: -1)
+                }
+
+            Spacer(minLength: 0)
+
+            // Moves 1:1 with the finger
+            ScrollTimeDotsIndicator(
+                scrollOffset: dragOffset + CGFloat(accumulatedOffset / 3600) * Self.pointsPerHour
+            )
+            .opacity(isLive ? 0.3 : 1)
+
+            Spacer(minLength: 0)
+
+            Image(systemName: "chevron.right")
+                .fontWeight(.semibold)
+                .foregroundStyle(.primary)
+                .opacity(isLive ? 0.3 : 1)
+                .frame(width: 32, height: 44)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    step(byHours: 1)
+                }
+        }
+        .padding(.horizontal, 12)
+        .font(.subheadline)
+        .frame(maxWidth: .infinity)
+        .frame(height: 52)
+        // Before the glass, so the border follows the interactive glass as it
+        // deforms
+        .overlay {
+            Capsule(style: .continuous)
+                .strokeBorder(Color.white.opacity(0.1), lineWidth: 1)
+                .blendMode(.plusLighter)
+                .allowsHitTesting(false)
+        }
+        .contentShape(Capsule(style: .continuous))
+        .glassEffect(.regular.interactive())
+        .gesture(scrubGesture)
+        .allowsHitTesting(!isLive)
+    }
+
+    private var scrubGesture: some Gesture {
+        DragGesture()
+            .updating($isDragging) { _, isDragging, _ in
+                isDragging = true
+            }
+            .onChanged { value in
+                stopInertia()
+                dragOffset = value.translation.width
+                checkAndPlayHapticTick()
+            }
+            .onEnded { value in
+                // The sum stays the same, so nothing on screen jumps
+                accumulatedOffset += TimeInterval(dragOffset / Self.pointsPerHour) * 3600
+                dragOffset = 0
+                lastHapticOffset = 0
+
+                if hapticEnabled {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                }
+
+                startInertiaScroll(velocity: value.velocity.width)
+            }
+    }
+
+    private var resetButton: some View {
+        Button {
+            resetScrub()
+        } label: {
+            Image(systemName: "arrow.counterclockwise")
+                .font(.subheadline.weight(.semibold))
+                .frame(width: 20, height: 20)
+                .foregroundStyle(.black)
+                .padding(.vertical, 5)
+                .padding(.horizontal, 15)
+                .contentShape(Capsule(style: .continuous))
+                .glassEffect(.regular.tint(.white).interactive())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func step(byHours hours: Int) {
+        stopInertia()
+        if hapticEnabled {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        withAnimation(.spring()) {
+            accumulatedOffset += TimeInterval(hours) * 3600
+        }
+    }
+
+    /// Back to the time the view opened on.
+    private func resetScrub() {
+        stopInertia()
+
+        if hapticEnabled {
+            let impactFeedback = UIImpactFeedbackGenerator(style: .soft)
+            impactFeedback.prepare()
+            impactFeedback.impactOccurred()
+        }
+
+        withAnimation(.spring()) {
+            accumulatedOffset = 0
+            dragOffset = 0
+            lastHapticOffset = 0
+            lastInertiaHapticOffset = 0
+        }
+    }
+
+    private func checkAndPlayHapticTick() {
+        guard hapticEnabled else { return }
+        let currentTicks = Int(dragOffset / Self.hapticTickPoints)
+        let lastTicks = Int(lastHapticOffset / Self.hapticTickPoints)
+        if currentTicks != lastTicks {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6)
+            lastHapticOffset = dragOffset
+        }
+    }
+
+    // MARK: Inertia Scroll
+
+    private func stopInertia() {
+        inertiaActive = false
+        inertiaVelocity = 0
+        frameDriver.stop()
+    }
+
+    private func startInertiaScroll(velocity: CGFloat) {
+        guard abs(velocity) > 200 else { return }
+
+        let maxVelocity: CGFloat = 1000
+        inertiaVelocity = min(max(velocity, -maxVelocity), maxVelocity)
+
+        lastInertiaHapticOffset = accumulatedOffset
+        inertiaActive = true
+        frameDriver.start()
+    }
+
+    // In real time, so the 0.96-per-frame-at-60fps feel is the same on 60 Hz
+    // and 120 Hz displays
+    private func advanceInertia(dt: CFTimeInterval) {
+        guard inertiaActive else {
+            frameDriver.stop()
+            return
+        }
+
+        let decelerationPerSecond = pow(0.96, 60.0)
+        inertiaVelocity *= CGFloat(pow(decelerationPerSecond, Double(dt)))
+
+        if abs(inertiaVelocity) < 5 {
+            stopInertia()
+            return
+        }
+
+        accumulatedOffset += TimeInterval(inertiaVelocity * CGFloat(dt) / Self.pointsPerHour) * 3600
+        checkAndPlayInertiaHapticTick()
+    }
+
+    // Lighter while coasting, one tick per hour, the same spacing as the drag's
+    private func checkAndPlayInertiaHapticTick() {
+        guard hapticEnabled else { return }
+        let tickInterval = TimeInterval(Self.hapticTickPoints / Self.pointsPerHour) * 3600
+        let currentTicks = Int(accumulatedOffset / tickInterval)
+        let lastTicks = Int(lastInertiaHapticOffset / tickInterval)
+        if currentTicks != lastTicks {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.4)
+            lastInertiaHapticOffset = accumulatedOffset
+        }
+    }
+
+    /// e.g. "Dec 1 · 4:11 pm", in the city's time zone.
+    private func dateText(for date: Date) -> String {
+        let format = DetailsDateFormat(timeZoneIdentifier: timeZoneIdentifier, use24HourFormat: use24HourFormat)
+        return "\(format.monthDay(date)) · \(format.time(date))"
+    }
+
+    private func sunPosition(at date: Date) -> SolarCalculator.Position {
+        let coordinate = TimeZoneCoordinates.getCoordinate(for: cityIdentifier)
+            ?? (latitude: 51.5074, longitude: -0.1278)
+        return SolarCalculator.position(latitude: coordinate.latitude, longitude: coordinate.longitude, date: date)
+    }
+}
+
+// MARK: - Stage
+
+/// The dial, north up, with the sun on it and the triangle in its middle, in
+/// the optical middle between the title and the card. Tapping the triangle
+/// goes live for Local, as on the watch: the dial turns with the iPhone like
+/// a compass, under the triangle pointing where the iPhone faces. Apart from
+/// the rest of the view, which only changes by the minute or while scrubbed,
+/// as the heading changes many times a second.
+private struct SunCompassStage: View {
+    /// The watch's Sun Compass color: the triangle's tint and the sun's color
+    /// while live.
+    private static let liveColor = Color.yellow
+    private static let maxDialDiameter: CGFloat = 380
+    /// How much of the room around the dial goes above it: a little less than
+    /// half, as the middle looks low.
+    private static let roomAbove: CGFloat = 0.42
+    /// Degrees between the dial's labels, each felt as the iPhone turns past.
+    private static let labelSpacing = 30.0
+
+    let position: SolarCalculator.Position
+    /// Whether the time is following the finger, which the sun keeps up with
+    /// rather than easing after.
+    let isScrubbing: Bool
+    /// Whether tapping the triangle goes live, or says only Local can.
+    let canGoLive: Bool
+    /// Whether the dial turns with the iPhone, which tapping the triangle
+    /// turns on and off.
+    @Binding var isLive: Bool
+    /// Called with the top of the dial, in global coordinates, whenever it
+    /// moves.
+    let onDialTopChanged: (CGFloat) -> Void
+
+    @AppStorage("hapticEnabled") private var hapticEnabled = true
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showsSunCompassAlert = false
+
+    /// Made the first time the view goes live, which asks for location access.
+    @State private var liveHeading: LiveHeading?
+    /// How far the dial is turned against the iPhone's heading, counting
+    /// whole turns so it always turns the shorter way. A whole number of
+    /// turns with north up.
+    @State private var displayedHeading: Double = 0
+    @State private var flippedLabels = CompassDial.flippedLabels(atHeading: 0)
+    /// The sun's azimuth, counting whole turns like `displayedHeading`, so
+    /// it moves the shorter way round.
+    @State private var displayedAzimuth: Double?
+    /// The dial label the heading last passed, in labels from north counting
+    /// whole turns. Felt once until the heading is well away from it, however
+    /// it wavers over it.
+    @State private var lastPassedLabel: Int?
+
+    /// Degrees clockwise from north that the top of the iPhone faces, while live.
+    private var heading: Double? {
+        isLive ? liveHeading?.heading : nil
+    }
+
+    var body: some View {
+        // Where the sun is around the dial, turned with it.
+        let sunAzimuth = (displayedAzimuth ?? position.azimuth) - displayedHeading
+
+        GeometryReader { geometry in
+            let diameter = max(min(geometry.size.width, geometry.size.height, Self.maxDialDiameter), 0)
+            let layout = CompassDialLayout(diameter: diameter)
+
+            ZStack {
+                ZStack {
+                    CompassDial(layout: layout, heading: displayedHeading, flippedLabels: flippedLabels)
+
+                    SunOrbit(
+                        azimuth: sunAzimuth,
+                        isFilled: position.altitude > SolarCalculator.civilTwilightAltitude,
+                        isLive: isLive,
+                        liveColor: Self.liveColor,
+                        layout: layout
+                    )
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Sun Position")
+                .accessibilityValue(accessibilityValue)
+
+                SunCompassTriangle(
+                    sunAzimuth: sunAzimuth,
+                    sunAltitude: position.altitude,
+                    isLive: isLive,
+                    liveColor: Self.liveColor,
+                    layout: layout,
+                    onTap: tapTriangle
+                )
+            }
+            .animation(isScrubbing ? nil : .smooth, value: displayedAzimuth)
+            .frame(width: diameter, height: diameter)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.frame(in: .global).minY
+            } action: { top in
+                onDialTopChanged(top)
+            }
+            .position(
+                x: geometry.size.width / 2,
+                y: (geometry.size.height - diameter) * Self.roomAbove + diameter / 2
+            )
+        }
+        .onChange(of: isLive) { _, isLive in
+            if isLive {
+                startCompass()
+            } else {
+                liveHeading?.stop()
+            }
+        }
+        // Only while it's on screen.
+        .onChange(of: scenePhase) { _, phase in
+            guard isLive else { return }
+            if phase == .active {
+                startCompass()
+            } else {
+                liveHeading?.stop()
+            }
+        }
+        .onDisappear {
+            liveHeading?.stop()
+        }
+        .onChange(of: heading) { oldHeading, heading in
+            if let heading {
+                turnDial(to: heading, feelsLabels: oldHeading != nil)
+            } else {
+                // Back to north up by the nearer way.
+                withAnimation(.smooth) {
+                    displayedHeading = (displayedHeading / 360).rounded() * 360
+                    flippedLabels = CompassDial.flippedLabels(atHeading: displayedHeading)
+                }
+                lastPassedLabel = nil
+            }
+        }
+        .onChange(of: position.azimuth, initial: true) { oldAzimuth, newAzimuth in
+            // At most half a turn either way.
+            let turn = (newAzimuth - oldAzimuth + 540).truncatingRemainder(dividingBy: 360) - 180
+            displayedAzimuth = (displayedAzimuth ?? oldAzimuth) + turn
+        }
+        // Untitled, as on the watch. Verbatim, so the string catalog doesn't
+        // gain an empty key
+        .alert(Text(verbatim: ""), isPresented: $showsSunCompassAlert, actions: {}) {
+            Text("Sun Compass is only available for Local.")
+        }
+    }
+
+    private func tapTriangle() {
+        guard canGoLive else {
+            if hapticEnabled {
+                UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            }
+            showsSunCompassAlert = true
+            return
+        }
+        if hapticEnabled {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        withAnimation(.smooth) {
+            isLive.toggle()
+        }
+    }
+
+    private func startCompass() {
+        if liveHeading == nil {
+            liveHeading = LiveHeading()
+        }
+        liveHeading?.start()
+    }
+
+    /// The sun's azimuth and altitude, as the moon compass reads its moon's.
+    private var accessibilityValue: String {
+        String(
+            format: String(localized: "Azimuth %@, altitude %@"),
+            degreesText(position.azimuth),
+            degreesText(SolarCalculator.apparentAltitude(geometric: position.altitude))
+        )
+    }
+
+    private func turnDial(to heading: Double, feelsLabels: Bool) {
+        let target = displayedHeading + (heading - displayedHeading).remainder(dividingBy: 360)
+        if feelsLabels {
+            feelLabels(from: displayedHeading, to: target)
+        }
+        withAnimation(.smooth(duration: 0.3)) {
+            displayedHeading = target
+            flippedLabels = CompassDial.flippedLabels(atHeading: target, from: flippedLabels)
+        }
+    }
+
+    /// A tick for each of the dial's labels the top of the iPhone turns past.
+    private func feelLabels(from oldHeading: Double, to newHeading: Double) {
+        if let lastPassedLabel, abs(newHeading - Double(lastPassedLabel) * Self.labelSpacing) > 5 {
+            self.lastPassedLabel = nil
+        }
+        let oldLabel = Int((oldHeading / Self.labelSpacing).rounded(.down))
+        let newLabel = Int((newHeading / Self.labelSpacing).rounded(.down))
+        guard oldLabel != newLabel else { return }
+        // Turning clockwise passes the label turned onto, and back the one
+        // turned off.
+        let passedLabel = newHeading > oldHeading ? newLabel : oldLabel
+        guard passedLabel != lastPassedLabel else { return }
+        lastPassedLabel = passedLabel
+        if hapticEnabled {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6)
+        }
+    }
+}
+
+/// e.g. "34°", in whole degrees.
+private func degreesText(_ degrees: Double) -> String {
+    Measurement(value: degrees, unit: UnitAngle.degrees).formatted(.measurement(
+        width: .narrow,
+        usage: .asProvided,
+        numberFormatStyle: .number.precision(.fractionLength(0))
+    ))
+}

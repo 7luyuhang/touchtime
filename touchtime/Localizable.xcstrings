@@ -2980,6 +2980,35 @@
         }
       }
     },
+    "Altitude" : {
+      "comment" : "In the sun compass's card: how high the sun is above the horizon, with its degrees, e.g. 34°",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高度"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "고도"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高度角"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高度角"
+          }
+        }
+      }
+    },
     "Altitude %@" : {
       "comment" : "Under the moon compass's direction: how high the moon is above the horizon, e.g. \"Altitude 34°\"",
       "localizations" : {
@@ -4359,8 +4388,37 @@
         }
       }
     },
+    "Azimuth" : {
+      "comment" : "In the sun compass's card: the sun's direction clockwise from north, with its degrees and compass point, e.g. 213°SW",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方位角"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "방위각"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方位角"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方位角"
+          }
+        }
+      }
+    },
     "Azimuth %@, altitude %@" : {
-      "comment" : "The moon's direction clockwise from north and its height above the horizon, read by VoiceOver on the moon compass, e.g. \"Azimuth 213°, altitude 34°\"",
+      "comment" : "The moon's or the sun's direction clockwise from north and its height above the horizon, read by VoiceOver on the moon and sun compasses, e.g. \"Azimuth 213°, altitude 34°\"",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5264,7 +5322,7 @@
       }
     },
     "Below Horizon" : {
-      "comment" : "Under the moon compass's direction while the moon is below the horizon, in place of its altitude",
+      "comment" : "Under the moon compass's direction, and in the sun compass's card, while the moon or the sun is below the horizon, in place of its altitude",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -26528,7 +26586,7 @@
       }
     },
     "Now" : {
-      "comment" : "Label for the current hour in the hourly weather forecast.",
+      "comment" : "Label for the current hour in the hourly weather forecast, and in place of the date and time under the sun compass while it's live.",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -35209,6 +35267,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "太陽方位角"
+          }
+        }
+      }
+    },
+    "Sun Compass" : {
+      "comment" : "The details sheet's button that opens a full-screen compass showing where the sun is, and the glass triangle in it that turns the live compass, which turns with the iPhone, on and off, read by VoiceOver",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "太陽コンパス"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "태양 나침반"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "太阳罗盘"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "太陽羅盤"
+          }
+        }
+      }
+    },
+    "Sun Compass is only available for Local." : {
+      "comment" : "Shown when the sun compass's glass triangle is tapped for a city other than Local, as only Local's compass can turn with the iPhone",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "太陽コンパスは“現在地”でのみ利用できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "태양 나침반은 ‘현재 위치’에서만 사용할 수 있습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "太阳罗盘仅支持“本地”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "太陽羅盤僅支援「本地」。"
           }
         }
       }

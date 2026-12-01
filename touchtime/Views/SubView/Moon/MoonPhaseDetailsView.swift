@@ -244,14 +244,14 @@ struct MoonPhaseDetailsView: View {
                 geometry.size.height,
                 Self.maxDialDiameter
             )
-            let layout = MoonCompassLayout(diameter: diameter)
+            let layout = CompassDialLayout(diameter: diameter)
             let position = moonPosition
 
             ZStack {
                 // Both always here, shown by the same progress as the moon
                 // (MoonCompassReveal) rather than inserted, so tapping the
                 // compass open and shut quickly turns them back with it
-                MoonCompassDial(layout: layout)
+                CompassDial(layout: layout)
                     .modifier(MoonCompassReveal(progress: isCompassMode ? 1 : 0))
 
                 if let position {
