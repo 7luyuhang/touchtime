@@ -389,6 +389,9 @@ struct HomeView: View {
                 initialDate: currentDate,
                 timeOffset: timeOffset,
                 splitAxis: splitAxis,
+                // Above the list its cards line up with the list's: they sit
+                // 16pt inside this column, the list's 20pt inside its own
+                columnWidth: usesPhoneColumn ? Self.maximumColumnWidth - 8 : nil,
                 onTimeCardBottomChanged: { bottom in
                     if splitAxis == .vertical {
                         detailPaneTimeCardBottom = bottom
@@ -396,10 +399,6 @@ struct HomeView: View {
                 }
             )
             .environmentObject(weatherManager)
-            // Above the list its cards line up with the list's: they sit 16pt
-            // inside the pane, the list's 20pt inside the column
-            .frame(maxWidth: usesPhoneColumn ? Self.maximumColumnWidth - 8 : nil)
-            .frame(maxWidth: .infinity)
         } else {
             Color(UIColor.systemGroupedBackground)
                 .ignoresSafeArea()

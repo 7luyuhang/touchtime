@@ -30,6 +30,9 @@ struct SunriseSunsetSheet: View {
     /// in portrait. Always expanded, without a title or close button, and
     /// without its own sky, as HomeView draws one behind both panes.
     var splitAxis: Axis? = nil
+    /// The details keep to a column this wide, centered, while their bar
+    /// spans the pane, as the list's does.
+    var columnWidth: CGFloat? = nil
     /// Opens at the large detent, with no medium detent to shrink to.
     let largeDetentOnly: Bool
     /// Called with the sticky time card's bottom, in global coordinates,
@@ -77,6 +80,7 @@ struct SunriseSunsetSheet: View {
         initialDate: Date,
         timeOffset: TimeInterval,
         splitAxis: Axis? = nil,
+        columnWidth: CGFloat? = nil,
         largeDetentOnly: Bool = false,
         onTimeCardBottomChanged: @escaping (CGFloat) -> Void = { _ in }
     ) {
@@ -86,6 +90,7 @@ struct SunriseSunsetSheet: View {
         self.initialDate = initialDate
         self.timeOffset = timeOffset
         self.splitAxis = splitAxis
+        self.columnWidth = columnWidth
         self.largeDetentOnly = largeDetentOnly
         self.onTimeCardBottomChanged = onTimeCardBottomChanged
         _currentDetent = State(initialValue: largeDetentOnly ? .large : .medium)
@@ -301,6 +306,18 @@ struct SunriseSunsetSheet: View {
             : .easeOut(duration: 0.15)
     }
 
+    private var sunCompassButton: some View {
+        Button {
+            if hapticEnabled {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+            showSunCompass = true
+        } label: {
+            Image(systemName: "safari")
+        }
+        .accessibilityLabel("Sun Compass")
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -427,6 +444,8 @@ struct SunriseSunsetSheet: View {
                 }
                 .animation(.bouncy(), value: currentDetent)
             }
+            .frame(maxWidth: columnWidth)
+            .frame(maxWidth: .infinity)
             .background {
                 sheetSkyBackground
             }
@@ -532,15 +551,12 @@ struct SunriseSunsetSheet: View {
                     }
 
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            if hapticEnabled {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            }
-                            showSunCompass = true
-                        } label: {
-                            Image(systemName: "safari")
-                        }
-                        .accessibilityLabel("Sun Compass")
+                        sunCompassButton
+                    }
+                } else if splitAxis == .vertical {
+                    // Beside the list it opens from the list's vertical bar
+                    ToolbarItem(placement: .topBarLeading) {
+                        sunCompassButton
                     }
                 }
             }

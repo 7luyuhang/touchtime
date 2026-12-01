@@ -44,9 +44,9 @@ extension HomeView {
             }
         }
 
-        // The detail pane has no bar of its own, so its sun compass opens
-        // from the list's
-        if usesSplitLayout && detailPaneCity != nil {
+        // Beside the list the detail pane's sun compass opens from the list's
+        // vertical bar. Above the list the pane has it in its own bar.
+        if splitAxis == .horizontal && detailPaneCity != nil {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(action: {
                     if hapticEnabled {
