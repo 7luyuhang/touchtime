@@ -15,6 +15,8 @@ private extension CompassDialLayout {
     /// The sun on its track, with room between it and the track's rings.
     var sunDiameter: CGFloat { trackWidth * 0.6 }
     var sunOutlineWidth: CGFloat { max(diameter * 0.007, 2) }
+    /// Where the sun rises and sets, on its track.
+    var horizonDotDiameter: CGFloat { trackWidth * 0.2 }
 
     /// From the triangle's center to where its sides would meet.
     var triangleRadius: CGFloat { diameter * 0.14 }
@@ -61,6 +63,18 @@ extension SolarCalculator {
     /// disc, about half a degree across, clears the horizon at sunrise.
     static func sunlight(atAltitude altitude: Double) -> Double {
         smoothstep(from: horizonAltitude, to: horizonAltitude + 0.53, value: altitude)
+    }
+
+    /// Degrees clockwise from north that the sun rises at, at `latitude` on
+    /// the day of `date`, as its upper edge clears the horizon. It sets as
+    /// far round the other way. Nil through a polar day or night.
+    static func sunriseAzimuth(latitude: Double, date: Date) -> Double? {
+        let declination = subsolarPoint(date: date).latitude * .pi / 180
+        let latitude = latitude * .pi / 180
+        let altitude = horizonAltitude * .pi / 180
+        let cosAzimuth = (sin(declination) - sin(latitude) * sin(altitude)) / (cos(latitude) * cos(altitude))
+        guard abs(cosAzimuth) <= 1 else { return nil }
+        return acos(cosAzimuth) * 180 / .pi
     }
 
     /// The sun's altitude as it looks from the ground: its geometric
@@ -118,6 +132,41 @@ struct SunOrbit: View, Animatable {
         .frame(width: layout.sunDiameter, height: layout.sunDiameter)
             .position(layout.point(atDegrees: azimuth, radius: layout.trackRadius))
             .frame(width: layout.diameter, height: layout.diameter)
+    }
+}
+
+/// Where the sun rises and sets, small glass dots on its track, turned with
+/// the dial.
+struct SunHorizonDots: View, Animatable {
+    /// Degrees clockwise from north that the sun rises at. It sets as far
+    /// round the other way.
+    var sunriseAzimuth: Double
+    /// How far the dial is turned counterclockwise, in degrees.
+    var heading: Double
+    let layout: CompassDialLayout
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(sunriseAzimuth, heading) }
+        set {
+            sunriseAzimuth = newValue.first
+            heading = newValue.second
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            dot(atAzimuth: sunriseAzimuth)
+            dot(atAzimuth: 360 - sunriseAzimuth)
+        }
+        .frame(width: layout.diameter, height: layout.diameter)
+    }
+
+    private func dot(atAzimuth azimuth: Double) -> some View {
+        Color.clear
+            .frame(width: layout.horizonDotDiameter, height: layout.horizonDotDiameter)
+            // Clear, as the triangle's glass is
+            .glassEffect(.clear, in: Circle())
+            .position(layout.point(atDegrees: azimuth - heading, radius: layout.trackRadius))
     }
 }
 

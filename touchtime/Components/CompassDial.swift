@@ -25,6 +25,9 @@ struct CompassDialLayout {
     /// Through the middle of the labels' band.
     var labelRadius: CGFloat { diameter / 2 - labelBandWidth / 2 }
     var labelFontSize: CGFloat { diameter * 0.037 }
+    /// The disc N is cut out of, just clear of the lines either side of the
+    /// labels, the outer one inset into the band.
+    var northDiscDiameter: CGFloat { max(labelBandWidth - 4, 0) }
     /// The track the moon or the sun travels in, inside the labels' band.
     var trackWidth: CGFloat { diameter * 0.145 }
     var trackOuterRadius: CGFloat { diameter / 2 - labelBandWidth }
@@ -42,7 +45,8 @@ struct CompassDialLayout {
 // MARK: - Dial
 
 /// The dial's rings: N, E, S and W and the degrees between them around the
-/// outside, two small ticks between each two, and inside them the track.
+/// outside, the N cut out of a disc, two small ticks between each two, and
+/// inside them the track.
 struct CompassDial: View, Animatable {
     private static let labelDegrees = Array(stride(from: 0, to: 360, by: 30))
     /// Every 10° between the labels.
@@ -114,13 +118,29 @@ struct CompassDial: View, Animatable {
             }
 
             ForEach(Self.labelDegrees, id: \.self) { degrees in
-                Text(verbatim: degrees.isMultiple(of: 90) ? ["N", "E", "S", "W"][degrees / 90] : String(degrees))
-                    .foregroundStyle(.white)
-                    // Turned along the dial, and over across its bottom half
-                    // to read left to right, as on the watch.
-                    .scaleEffect(flippedLabels.contains(degrees) ? -1 : 1)
-                    .rotationEffect(.degrees(Double(degrees) - heading))
-                    .position(layout.point(atDegrees: Double(degrees) - heading, radius: layout.labelRadius))
+                let label = Text(verbatim: degrees.isMultiple(of: 90) ? ["N", "E", "S", "W"][degrees / 90] : String(degrees))
+
+                Group {
+                    if degrees == 0 {
+                        // With the N cut out of it, as on the watch.
+                        Circle()
+                            .fill(.white)
+                            .frame(width: layout.northDiscDiameter, height: layout.northDiscDiameter)
+                            .overlay {
+                                label
+                                    .fontWeight(.bold)
+                                    .blendMode(.destinationOut)
+                            }
+                            .compositingGroup()
+                    } else {
+                        label.foregroundStyle(.white)
+                    }
+                }
+                // Turned along the dial, and over across its bottom half
+                // to read left to right, as on the watch.
+                .scaleEffect(flippedLabels.contains(degrees) ? -1 : 1)
+                .rotationEffect(.degrees(Double(degrees) - heading))
+                .position(layout.point(atDegrees: Double(degrees) - heading, radius: layout.labelRadius))
             }
             .font(.system(size: layout.labelFontSize, weight: .semibold, design: .rounded))
         }

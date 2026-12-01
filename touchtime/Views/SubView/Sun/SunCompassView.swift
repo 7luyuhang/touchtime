@@ -89,6 +89,7 @@ struct SunCompassView: View {
                 VStack(spacing: 24) {
                     SunCompassStage(
                         position: position,
+                        sunriseAzimuth: SolarCalculator.sunriseAzimuth(latitude: coordinate.latitude, date: date),
                         isScrubbing: isScrubbing,
                         canGoLive: canGoLive,
                         isLive: $isLive
@@ -424,10 +425,12 @@ struct SunCompassView: View {
         return "\(format.monthDay(date)) · \(format.time(date))"
     }
 
+    private var coordinate: (latitude: Double, longitude: Double) {
+        TimeZoneCoordinates.getCoordinate(for: cityIdentifier) ?? (latitude: 51.5074, longitude: -0.1278)
+    }
+
     private func sunPosition(at date: Date) -> SolarCalculator.Position {
-        let coordinate = TimeZoneCoordinates.getCoordinate(for: cityIdentifier)
-            ?? (latitude: 51.5074, longitude: -0.1278)
-        return SolarCalculator.position(latitude: coordinate.latitude, longitude: coordinate.longitude, date: date)
+        SolarCalculator.position(latitude: coordinate.latitude, longitude: coordinate.longitude, date: date)
     }
 }
 
@@ -451,6 +454,9 @@ private struct SunCompassStage: View {
     private static let labelSpacing = 30.0
 
     let position: SolarCalculator.Position
+    /// Degrees clockwise from north that the sun rises at that day, and sets
+    /// as far round the other way. Nil through a polar day or night.
+    let sunriseAzimuth: Double?
     /// Whether the time is following the finger, which the sun keeps up with
     /// rather than easing after.
     let isScrubbing: Bool
@@ -498,6 +504,11 @@ private struct SunCompassStage: View {
             ZStack {
                 ZStack {
                     CompassDial(layout: layout, heading: displayedHeading, flippedLabels: flippedLabels)
+
+                    if let sunriseAzimuth {
+                        SunHorizonDots(sunriseAzimuth: sunriseAzimuth, heading: displayedHeading, layout: layout)
+                            .transition(.opacity)
+                    }
 
                     SunOrbit(
                         azimuth: sunAzimuth,
