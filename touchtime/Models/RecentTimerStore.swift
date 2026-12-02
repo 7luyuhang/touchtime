@@ -33,7 +33,7 @@ extension RecentTimer {
 /// Persists recently started timers in UserDefaults, most recently used first.
 enum RecentTimerStore {
     private static let storageKey = "recentTimers"
-    private static let maxCount = 24
+    private static let maxCount = WatchRecentTimer.maxCount
 
     static func load() -> [RecentTimer] {
         guard let data = UserDefaults.standard.data(forKey: storageKey),
@@ -46,6 +46,7 @@ enum RecentTimerStore {
     static func save(_ timers: [RecentTimer]) {
         guard let data = try? JSONEncoder().encode(timers) else { return }
         UserDefaults.standard.set(data, forKey: storageKey)
+        WatchSyncManager.shared.sync()
     }
 
     /// Inserts a newly started timer at the front, capping the history size.
@@ -92,6 +93,16 @@ enum RecentTimerStore {
         save(timers)
     }
 
+    /// Removes the entry matching the given duration and name. Used when it's
+    /// removed from Recents on the Apple Watch.
+    static func removeMatching(durationSeconds: Int, name: String?) {
+        var timers = load()
+        let count = timers.count
+        timers.removeAll { $0.durationSeconds == durationSeconds && $0.name == name }
+        guard timers.count < count else { return }
+        save(timers)
+    }
+
     /// Counts one completed run for the entry matching the given duration and
     /// name. Called when the home timer runs all the way down to zero.
     static func recordCompletion(durationSeconds: Int, name: String?) {
@@ -112,4 +123,11 @@ enum RecentTimerStore {
         guard let trimmed, !trimmed.isEmpty else { return nil }
         return trimmed
     }
+}
+
+extension Notification.Name {
+    /// Posted when a timer started on the Apple Watch joins Recents, or one
+    /// removed there leaves, so an open timer sheet shows it, and doesn't
+    /// save over it.
+    static let recentTimersDidChange = Notification.Name("RecentTimersDidChange")
 }

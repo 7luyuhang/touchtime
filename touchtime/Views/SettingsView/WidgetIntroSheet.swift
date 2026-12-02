@@ -5,11 +5,13 @@
 //  Introduces the home screen widgets with 1:1 previews of the small
 //  City Time widget, the medium World Cities widget, the small Daylight
 //  widget (in its transparent home screen appearance), the small
-//  Moon Phase widget (with the phase name shown) and the small Moon
-//  Calendar widget, shown in a swipeable carousel.
+//  Moon Phase widget (with the phase name shown), the small Moon
+//  Calendar widget and the medium Day & Night widget, shown in a
+//  swipeable carousel.
 //
 
 import SwiftUI
+import WeatherKit
 
 // Mirrors WidgetComplicationKind from the widget extension (not visible to
 // the app target): the five complications the City Time widget supports.
@@ -21,13 +23,14 @@ private enum WidgetPreviewComplication {
     case solarCurve
 }
 
-// The five pages of the widget preview carousel
+// The six pages of the widget preview carousel
 private enum WidgetPreviewPage: CaseIterable {
     case small
     case medium
     case daylight
     case moonPhase
     case moonCalendar
+    case dayNight
 
     // Matches each widget's configurationDisplayName in the extension
     var widgetName: String {
@@ -37,6 +40,7 @@ private enum WidgetPreviewPage: CaseIterable {
         case .daylight: String(localized: "Daylight")
         case .moonPhase: String(localized: "Moon Phase")
         case .moonCalendar: String(localized: "Moon Calendar")
+        case .dayNight: String(localized: "Day & Night")
         }
     }
 }
@@ -49,6 +53,8 @@ struct WidgetIntroSheet: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("hapticEnabled") private var hapticEnabled = true
+    @AppStorage("showWeather") private var showWeather = false
+    @ObservedObject private var weatherManager = WeatherManager.shared
     @State private var animateIcon = false
     @State private var animateText = false
     // The later pages and the page dots come in after the small widget
@@ -72,6 +78,10 @@ struct WidgetIntroSheet: View {
             region = "zh-cn"
         case "zh-Hant":
             region = "zh-tw"
+        case "ja":
+            region = "ja-jp"
+        case "ko":
+            region = "ko-kr"
         default:
             region = "en-gb"
         }
@@ -80,15 +90,7 @@ struct WidgetIntroSheet: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                // Dot matrix background, same treatment as OnboardingView
-                DotMatrixOverlay()
-                    .ignoresSafeArea()
-                    .blendMode(.plusLighter)
-                    .opacity(0.75)
-                    .allowsHitTesting(false)
-
-                VStack(spacing: 0) {
+            VStack(spacing: 0) {
                 Spacer()
 
                 TimelineView(.everyMinute) { context in
@@ -187,6 +189,27 @@ struct WidgetIntroSheet: View {
                                     )
                                     .frame(width: pageWidth)
                                     .id(WidgetPreviewPage.moonCalendar)
+
+                                // Medium Day & Night widget: the city on the
+                                // dotted world map with the day/night line,
+                                // revealed with the other trailing pages
+                                DayNightWidgetPreview(
+                                    date: context.date,
+                                    cityName: String(localized: "City"),
+                                    timeZoneIdentifier: TimeZone.current.identifier,
+                                    use24Hour: use24HourFormat,
+                                    width: mediumWidth
+                                )
+                                .brightness(animateTrailingWidgets ? 0 : 0.50)
+                                .blur(radius: animateTrailingWidgets ? 0 : 25)
+                                .scaleEffect(animateTrailingWidgets ? 1.0 : 0.5)
+                                .opacity(animateTrailingWidgets ? 1.0 : 0.0)
+                                .offset(y: animateTrailingWidgets ? 0 : 50)
+                                .animation(
+                                    .bouncy(duration: 1.0), value: animateTrailingWidgets
+                                )
+                                .frame(width: pageWidth)
+                                .id(WidgetPreviewPage.dayNight)
                             }
                             .scrollTargetLayout()
                         }
@@ -201,13 +224,6 @@ struct WidgetIntroSheet: View {
                         proxy.frame(in: .global)
                     } action: { frame in
                         carouselFrame = frame
-                    }
-                    // One shared sky glow behind the carousel; it stays put
-                    // while the pages scroll over it.
-                    .background {
-                        skyGlow(date: context.date)
-                            .opacity(animateIcon ? 1.0 : 0.0)
-                            .animation(.bouncy(duration: 1.0), value: animateIcon)
                     }
                 }
 
@@ -288,7 +304,28 @@ struct WidgetIntroSheet: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, 32)
+            }
+            .background {
+                // Full-screen local-time sky, same as LifetimeStoreView
+                ZStack {
+                    Color.black
+
+                    TimelineView(.everyMinute) { context in
+                        SkyBackgroundView(
+                            date: context.date,
+                            timeZoneIdentifier: TimeZone.current.identifier,
+                            weatherCondition: weatherConditionForSky,
+                            appliesCardChrome: false
+                        )
+                    }
+
+                    // Twinkling dot matrix, same as the onboarding's
+                    DotMatrixOverlay()
+                        .blendMode(.plusLighter)
+                        .opacity(0.75)
                 }
+                .allowsHitTesting(false)
+                .ignoresSafeArea()
             }
             // Whole sheet is swipeable, not just the carousel: horizontal
             // swipes anywhere else also turn the page. Swipes starting on
@@ -349,6 +386,10 @@ struct WidgetIntroSheet: View {
                     animateTrailingWidgets = true
                 }
             }
+            .task {
+                guard showWeather else { return }
+                await weatherManager.getWeather(for: TimeZone.current.identifier)
+            }
             .sheet(isPresented: $showWidgetSupport) {
                 SafariView(url: widgetSupportURL)
                     .ignoresSafeArea()
@@ -367,18 +408,9 @@ struct WidgetIntroSheet: View {
         }
     }
 
-    // Blurred sky glow behind the widget previews, same treatment as
-    // the local time row at the top of HomeView
-    private func skyGlow(date: Date) -> some View {
-        SkyBackgroundView(
-            date: date,
-            timeZoneIdentifier: TimeZone.current.identifier,
-            appliesCardChrome: false
-        )
-        .frame(width: 300, height: 300)
-        .blur(radius: 100)
-        .opacity(0.60)
-        .allowsHitTesting(false)
+    private var weatherConditionForSky: WeatherCondition? {
+        guard showWeather else { return nil }
+        return weatherManager.weatherData[TimeZone.current.identifier]?.condition
     }
 }
 
@@ -854,6 +886,62 @@ private struct MoonCalendarWidgetPreview: View {
         }
         .padding(Self.contentInset)
         .frame(width: Self.widgetSize, height: Self.widgetSize)
+        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+    }
+}
+
+// 1:1 replica of the medium Day & Night widget (TerminatorWidgetView): the
+// app's dotted world map with the city highlighted and the day/night line,
+// stretched over the whole widget, with the city's time bottom-left and its
+// name bottom-right, glass background.
+private struct DayNightWidgetPreview: View {
+    let date: Date
+    let cityName: String
+    let timeZoneIdentifier: String
+    let use24Hour: Bool
+    let width: CGFloat
+
+    private static let cornerRadius: CGFloat = 28
+
+    private var timeString: String {
+        let formatter = DateFormatter()
+        formatter.timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .current
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = use24Hour ? "HH:mm" : "h:mm"
+        return formatter.string(from: date)
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            DotsWorldMapCanvas(
+                timeZoneIdentifiers: [timeZoneIdentifier],
+                date: date,
+                sizing: .stretch
+            )
+
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(timeString)
+                    .font(.system(size: 15, weight: .medium))
+                    .monospacedDigit()
+                    .transition(.blurReplace)
+                    .id(timeString)
+
+                Spacer(minLength: 0)
+
+                Text(cityName)
+                    .font(.system(size: 15, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            // Same insets as the real widget: the text sits in the Southern
+            // Ocean band of the stretched map
+            .padding(.horizontal, 8)
+            .padding(.bottom, 8)
+        }
+        .animation(.smooth(duration: 0.5), value: timeString)
+        .foregroundStyle(.white)
+        .padding(8)
+        .frame(width: width, height: widgetPreviewHeight)
         .glassEffect(.clear, in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
     }
 }

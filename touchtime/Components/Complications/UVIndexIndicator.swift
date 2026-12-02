@@ -10,19 +10,23 @@ import WeatherKit
 
 struct UVIndexIndicator: View {
     let timeZone: TimeZone
+    /// What the city's place is looked up by: `timeZone`'s identifier,
+    /// unless the city is another one in that zone.
+    let cityIdentifier: String
     let size: CGFloat
     let useMaterialBackground: Bool
 
     @EnvironmentObject private var weatherManager: WeatherManager
 
-    init(timeZone: TimeZone = .current, size: CGFloat = 100, useMaterialBackground: Bool = false) {
+    init(timeZone: TimeZone = .current, size: CGFloat = 100, useMaterialBackground: Bool = false, cityIdentifier: String? = nil) {
         self.timeZone = timeZone
+        self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground
     }
 
     private var uvValue: Double {
-        guard let uvIndex = weatherManager.weatherData[timeZone.identifier]?.uvIndex else {
+        guard let uvIndex = weatherManager.weatherData[cityIdentifier]?.uvIndex else {
             return 0
         }
         return Double(uvIndex.value)
@@ -71,10 +75,11 @@ struct UVIndexIndicator: View {
                 .foregroundStyle(.white)
                 .rotationEffect(.degrees(180))
                 .offset(x: indicatorOffset, y: indicatorYOffset)
+                .animation(.spring(), value: progress)
         }
         .frame(width: size, height: size)
         .task {
-            await weatherManager.getWeather(for: timeZone.identifier)
+            await weatherManager.getWeather(for: cityIdentifier)
         }
     }
 }
@@ -85,6 +90,6 @@ struct UVIndexIndicator: View {
             .ignoresSafeArea()
 
         UVIndexIndicator(timeZone: .current, size: 64)
-            .environmentObject(WeatherManager())
+            .environmentObject(WeatherManager.shared)
     }
 }

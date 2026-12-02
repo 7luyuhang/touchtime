@@ -19,15 +19,24 @@ struct SearchTabView: View {
     }
 }
 
-// Precomputed timezone data structure
+// Precomputed data for a city in the list
 struct TimeZoneData: Identifiable {
     let id: String // identifier
     let cityName: String
     let region: String
+    /// The city identifier: a time zone's, for the city the zone is named
+    /// after, or a `WorldCities` city's.
     let identifier: String
+    /// The time zone the city keeps.
+    let timeZoneIdentifier: String
     let localizedCityName: String
     let localizedRegion: String
     let groupKey: String
+    /// What the search matches besides the city and the country: a time
+    /// zone's identifier and its city's other names, or a `WorldCities`
+    /// city's part of the world and its other names, and not the zone it's
+    /// in.
+    let searchTerms: [String]
 }
 
 struct CollectionMenuItem: Identifiable {
@@ -45,6 +54,8 @@ struct TimeZonePickerViewWrapper: View {
     @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("showWhatsNewLongpressCity") private var showWhatsNewLongpressCity = true
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var isLandscape = false
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     
     // Precomputed timezone data
@@ -72,17 +83,26 @@ struct TimeZonePickerViewWrapper: View {
         return "#"
     }
     
-    // Precompute all timezone data
+    // Precompute the data of every city: the ones time zones are named
+    // after, then the `WorldCities` that share those zones
     private func precomputeTimeZones() {
         let isChinese = isChineseLanguage
+        // A time zone's city the list has stopped offering stays for whoever
+        // has it added, to be found and removed like any other
+        let addedIdentifiers = Set(worldClocks.map(\.cityIdentifier))
+        let timeZoneIdentifiers = TimeZone.knownTimeZoneIdentifiers.filter {
+            !WorldCities.unlistedTimeZoneIdentifiers.contains($0) || addedIdentifiers.contains($0)
+        }
+        let cityIdentifiers = timeZoneIdentifiers + WorldCities.all.map(\.identifier)
         
-        let timeZones = TimeZone.knownTimeZoneIdentifiers.compactMap { identifier -> TimeZoneData? in
-            // Extract city name from timezone identifier
+        let timeZones = cityIdentifiers.compactMap { identifier -> TimeZoneData? in
+            // Extract city name from the identifier
             let components = identifier.split(separator: "/")
-            guard let lastComponent = components.last else { return nil }
+            guard let firstComponent = components.first, let lastComponent = components.last else { return nil }
+            let worldCity = WorldCities.city(for: identifier)
             
             // Replace underscore with space for readability
-            let cityName = lastComponent.replacingOccurrences(of: "_", with: " ")
+            let cityName = worldCity?.name ?? lastComponent.replacingOccurrences(of: "_", with: " ")
             
             // English region for search matching, localized region for display
             let (region, localizedRegion) = regionNames(for: identifier)
@@ -108,9 +128,12 @@ struct TimeZonePickerViewWrapper: View {
                 cityName: cityName,
                 region: region,
                 identifier: identifier,
+                timeZoneIdentifier: worldCity?.timeZoneIdentifier ?? identifier,
                 localizedCityName: localizedCityName,
                 localizedRegion: localizedRegion,
-                groupKey: groupKey
+                groupKey: groupKey,
+                searchTerms: worldCity.map { [String(firstComponent)] + $0.aliases }
+                    ?? [identifier] + WorldCities.otherNames(forTimeZone: identifier)
             )
         }
         .sorted { $0.cityName < $1.cityName }
@@ -151,9 +174,9 @@ struct TimeZonePickerViewWrapper: View {
             let filtered = precomputedTimeZones.filter {
                 $0.cityName.localizedCaseInsensitiveContains(searchText) ||
                 $0.region.localizedCaseInsensitiveContains(searchText) ||
-                $0.identifier.localizedCaseInsensitiveContains(searchText) ||
                 $0.localizedCityName.localizedCaseInsensitiveContains(searchText) ||
-                $0.localizedRegion.localizedCaseInsensitiveContains(searchText)
+                $0.localizedRegion.localizedCaseInsensitiveContains(searchText) ||
+                $0.searchTerms.contains { $0.localizedCaseInsensitiveContains(searchText) }
             }
             return Dictionary(grouping: filtered) { $0.groupKey }
         }
@@ -168,126 +191,174 @@ struct TimeZonePickerViewWrapper: View {
         }
     }
     
+    /// The widest iPhone's width, for the list column on wider screens.
+    private static let maximumColumnWidth: CGFloat = 440
+
+    /// On iPhone Duo in landscape the dot map and the city list sit side by
+    /// side, instead of the map heading the list.
+    private var usesSplitLayout: Bool {
+        guard #available(iOS 27.1, *) else { return false }
+        return isLandscape
+    }
+
+    /// On a wide screen that isn't split (the unfolded iPhone Duo in
+    /// portrait) the list keeps to a phone-wide column.
+    private var usesPhoneColumn: Bool {
+        horizontalSizeClass == .regular && !usesSplitLayout
+    }
+
+    /// Every added city highlighted, with the solar terminator curve.
+    private var worldMap: some View {
+        DotsWorldMapView(
+            timeZoneIdentifiers: worldClocks.map(\.cityIdentifier),
+            date: currentDate
+        )
+    }
+
+    /// The split layout's left pane: the map in the middle of the screen,
+    /// which a double tap turns into a dotted globe centred on the spot
+    /// tapped.
+    private var worldMapPane: some View {
+        DotsWorldMapGlobeView(
+            timeZoneIdentifiers: worldClocks.map(\.cityIdentifier),
+            date: currentDate
+        )
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(.container, edges: .vertical)
+    }
+    
     var body: some View {
         // Compute filtered data once per body evaluation:
         // the filter walks all timezones, so it must not run per section
         let displayedGroups = filteredGroupedTimeZones
         let displayedKeys = searchText.isEmpty ? sortedKeys : Self.sortedGroupKeys(displayedGroups.keys)
-        let selectedIdentifiers = Set(worldClocks.map(\.timeZoneIdentifier))
+        let selectedIdentifiers = Set(worldClocks.map(\.cityIdentifier))
         
         NavigationStack {
-            Group {
-                if displayedGroups.isEmpty {
-                    // Empty state when no search results
-                    ContentUnavailableView.search(text: searchText)
-                } else {
-                    List {
-                        // Dots world map with every added city highlighted and
-                        // the solar terminator curve (hidden while searching)
-                        if searchText.isEmpty {
-                            Section {
-                                DotsWorldMapView(
-                                    timeZoneIdentifiers: worldClocks.map(\.timeZoneIdentifier),
-                                    date: currentDate
-                                )
-                                .listRowBackground(Color.clear)
-                                .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
-                            }
+            List {
+                // Dots world map, hidden while searching (beside the
+                // list instead in the split layout)
+                if searchText.isEmpty && !usesSplitLayout {
+                    Section {
+                        worldMap
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+                    }
+                }
+                
+                // What's New Section, not shown under the no-results message
+                if showWhatsNewLongpressCity && !displayedGroups.isEmpty {
+                    Section {
+                        HStack(spacing: 16) {
+                            Image(systemName: "hand.tap.fill")
+                                .font(.headline)
+                                .foregroundStyle(.secondary)
+                                .blendMode(.plusLighter)
+                                .frame(width: 24, height: 24)
+                            
+                            Text(String(localized: "Press and hold to view more about the city"))
+                                .font(.subheadline)
+                                .foregroundStyle(.primary)
+                            
+                            Spacer()
+                            
+                            Image(systemName: "xmark")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .frame(width: 24, height: 24)
                         }
-                        
-                        // What's New Section
-                        if showWhatsNewLongpressCity {
-                            Section {
-                                HStack(spacing: 16) {
-                                    Image(systemName: "hand.tap.fill")
-                                        .font(.headline)
-                                        .foregroundStyle(.secondary)
-                                        .blendMode(.plusLighter)
-                                        .frame(width: 24, height: 24)
-                                    
-                                    Text(String(localized: "Press and hold to view more about the city"))
-                                        .font(.subheadline)
-                                        .foregroundStyle(.primary)
-                                    
-                                    Spacer()
-                                    
-                                    Image(systemName: "xmark")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.primary)
-                                        .frame(width: 24, height: 24)
-                                }
-                                .listRowBackground(
-                                    RoundedRectangle(cornerRadius: 26, style: .continuous)
-                                        .fill(Color.black.opacity(0.10))
-                                        .glassEffect(.regular.interactive(),
-                                                     in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-                                )
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    withAnimation(.spring()) {
-                                        showWhatsNewLongpressCity = false
-                                    }
-                                    if hapticEnabled {
-                                        let impactFeedback = UIImpactFeedbackGenerator(style: .soft)
-                                        impactFeedback.impactOccurred()
-                                    }
-                                }
+                        .listRowBackground(
+                            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                                .fill(Color.black.opacity(0.10))
+                                .glassEffect(.regular.interactive(),
+                                             in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                        )
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            withAnimation(.spring()) {
+                                showWhatsNewLongpressCity = false
                             }
-                        }
-                        
-                        ForEach(displayedKeys, id: \.self) { key in
-                            Section(header: Text(key)) {
-                                ForEach(displayedGroups[key] ?? [], id: \.id) { timeZoneData in
-                                    TimeZoneCellView(
-                                        timeZoneData: timeZoneData,
-                                        isSelected: selectedIdentifiers.contains(timeZoneData.identifier),
-                                        currentDate: currentDate,
-                                        use24HourFormat: use24HourFormat,
-                                        collectionMenuItems: collectionMenuItems(for: timeZoneData.identifier),
-                                        onToggle: {
-                                            toggleClock(cityName: timeZoneData.cityName, identifier: timeZoneData.identifier)
-                                        },
-                                        onToggleCollectionMembership: { collectionId in
-                                            toggleCityInCollection(
-                                                cityName: timeZoneData.cityName,
-                                                identifier: timeZoneData.identifier,
-                                                collectionId: collectionId
-                                            )
-                                        }
-                                    )
-                                }
-                            }
-                            .sectionIndexLabel(searchText.isEmpty ? key : nil)
-                        }
-                        
-                        // Earth image at the bottom (only show when not searching)
-                        if searchText.isEmpty {
-                            Section {
-                                HStack {
-                                    Spacer()
-                                    VStack(spacing: 16) {
-                                        EarthImageView()
-                                        Text(String(format: String(localized: "Total %d Cities"), precomputedTimeZones.count))
-                                            .font(.system(.caption, design: .monospaced).weight(.medium))
-                                            .foregroundStyle(.secondary)
-                                            .textCase(.uppercase)
-                                    }
-                                    Spacer()
-                                }
-                                .listRowBackground(Color.clear)
-                                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 16, trailing: 0))
+                            if hapticEnabled {
+                                let impactFeedback = UIImpactFeedbackGenerator(style: .soft)
+                                impactFeedback.impactOccurred()
                             }
                         }
                     }
-//                    .listStyle(.plain)
-                    .listSectionIndexVisibility(searchText.isEmpty ? .visible : .hidden)
-                    .safeAreaPadding(.bottom, searchText.isEmpty ? 0 : 48)
-                    .tint(.primary) // A-Z Colour
+                }
+                
+                ForEach(displayedKeys, id: \.self) { key in
+                    Section(header: Text(key)) {
+                        ForEach(displayedGroups[key] ?? [], id: \.id) { timeZoneData in
+                            TimeZoneCellView(
+                                timeZoneData: timeZoneData,
+                                isSelected: selectedIdentifiers.contains(timeZoneData.identifier),
+                                currentDate: currentDate,
+                                use24HourFormat: use24HourFormat,
+                                collectionMenuItems: collectionMenuItems(for: timeZoneData.identifier),
+                                onToggle: {
+                                    toggleClock(cityName: timeZoneData.cityName, identifier: timeZoneData.identifier)
+                                },
+                                onToggleCollectionMembership: { collectionId in
+                                    toggleCityInCollection(
+                                        cityName: timeZoneData.cityName,
+                                        identifier: timeZoneData.identifier,
+                                        collectionId: collectionId
+                                    )
+                                }
+                            )
+                        }
+                    }
+                    .sectionIndexLabel(searchText.isEmpty ? key : nil)
+                }
+                
+                // Earth image at the bottom (only show when not searching)
+                if searchText.isEmpty {
+                    Section {
+                        HStack {
+                            Spacer()
+                            VStack(spacing: 16) {
+                                EarthImageView()
+                                Text(String(format: String(localized: "Total %d Cities"), precomputedTimeZones.count))
+                                    .font(.system(.caption, design: .monospaced).weight(.medium))
+                                    .foregroundStyle(.secondary)
+                                    .textCase(.uppercase)
+                            }
+                            Spacer()
+                        }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 16, trailing: 0))
+                    }
                 }
             }
-            .searchable(text: $searchText, prompt: String(localized: "Cities & Countries"))
+//            .listStyle(.plain)
+            .listSectionIndexVisibility(searchText.isEmpty ? .visible : .hidden)
+            .safeAreaPadding(.bottom, searchText.isEmpty ? 0 : 48)
+            // Keeps a margin beside the vertical bar in the split layout
+            .verticalBarListMargin(usesSplitLayout ? 20 : 0)
+            // In regular width the list drops its side margins; the
+            // phone-wide column keeps a phone's, and in the split
+            // layout the side at the fold matches the vertical bar's
+            .safeAreaPadding(.horizontal, usesPhoneColumn ? 20 : 0)
+            .safeAreaPadding(.leading, usesSplitLayout ? 20 : 0)
+            .tint(.primary) // A-Z Colour
+            // Empty state when no search results. Over the list, not instead
+            // of it: swapping the list out rebuilds the search field, which
+            // dismisses the keyboard
+            .overlay {
+                if displayedGroups.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
+                }
+            }
+            .citySearchField(text: $searchText)
+            .besideWorldMap(
+                worldMapPane,
+                isSplit: usesSplitLayout,
+                columnWidth: usesPhoneColumn ? Self.maximumColumnWidth : nil
+            )
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 0) {
@@ -303,6 +374,17 @@ struct TimeZonePickerViewWrapper: View {
                     }
                 }
             }
+        }
+        .background {
+            // Measures the whole window, so the keyboard can't make a portrait
+            // screen look wide
+            Color.clear
+                .ignoresSafeArea()
+                .onGeometryChange(for: Bool.self) { proxy in
+                    proxy.size.width > proxy.size.height
+                } action: { isWide in
+                    isLandscape = isWide
+                }
         }
         .onAppear {
             currentDate = Date()
@@ -331,17 +413,17 @@ struct TimeZonePickerViewWrapper: View {
             CollectionMenuItem(
                 id: collection.id,
                 name: collection.name,
-                isIncluded: collection.cities.contains(where: { $0.timeZoneIdentifier == identifier })
+                isIncluded: collection.cities.contains(where: { $0.cityIdentifier == identifier })
             )
         }
     }
     
     private func ensureClockExists(cityName: String, identifier: String) -> WorldClock {
-        if let existing = worldClocks.first(where: { $0.timeZoneIdentifier == identifier }) {
+        if let existing = worldClocks.first(where: { $0.cityIdentifier == identifier }) {
             return existing
         }
         
-        let newClock = WorldClock(cityName: cityName, timeZoneIdentifier: identifier)
+        let newClock = WorldClock(cityName: cityName, cityIdentifier: identifier)
         worldClocks.append(newClock)
         saveWorldClocks()
         return newClock
@@ -352,7 +434,7 @@ struct TimeZonePickerViewWrapper: View {
         
         guard let collectionIndex = allCollections.firstIndex(where: { $0.id == collectionId }) else { return }
         
-        if let cityIndex = allCollections[collectionIndex].cities.firstIndex(where: { $0.timeZoneIdentifier == identifier }) {
+        if let cityIndex = allCollections[collectionIndex].cities.firstIndex(where: { $0.cityIdentifier == identifier }) {
             allCollections[collectionIndex].cities.remove(at: cityIndex)
         } else {
             let clock = ensureClockExists(cityName: cityName, identifier: identifier)
@@ -379,8 +461,8 @@ struct TimeZonePickerViewWrapper: View {
         }
         
         withAnimation(.spring(duration: 0.25)) {
-            // Check if the same timezone already exists
-            if let index = worldClocks.firstIndex(where: { $0.timeZoneIdentifier == identifier }) {
+            // Check if the same city already exists
+            if let index = worldClocks.firstIndex(where: { $0.cityIdentifier == identifier }) {
                 // If exists, remove it
                 let removedClock = worldClocks.remove(at: index)
                 CollectionsStore.removeCity(withId: removedClock.id)
@@ -388,7 +470,7 @@ struct TimeZonePickerViewWrapper: View {
                 loadCollections()
             } else {
                 // If doesn't exist, add it
-                let newClock = WorldClock(cityName: cityName, timeZoneIdentifier: identifier)
+                let newClock = WorldClock(cityName: cityName, cityIdentifier: identifier)
                 worldClocks.append(newClock)
                 saveWorldClocks()
             }
@@ -400,6 +482,79 @@ struct TimeZonePickerViewWrapper: View {
         if let encoded = try? JSONEncoder().encode(worldClocks) {
             UserDefaults.standard.set(encoded, forKey: worldClocksKey)
         }
+    }
+}
+
+private extension View {
+    /// Beside `map` in iPhone Duo landscape, otherwise in a column no wider
+    /// than `columnWidth`.
+    @ViewBuilder
+    func besideWorldMap(_ map: some View, isSplit: Bool, columnWidth: CGFloat?) -> some View {
+        if #available(iOS 27.1, *), isSplit {
+            ArrangementView {
+                map
+            } secondary: {
+                self
+            }
+            .arrangementViewStyle(.split.axes(.horizontal))
+        } else {
+            frame(maxWidth: columnWidth)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// The city search field, at the bottom of the screen. A search tab
+    /// (iOS 26) turns the tab bar into it, but next to the prominent "+" tab
+    /// (iOS 27) `searchable` would put it at the top, so it sits above the
+    /// tab bar instead.
+    @ViewBuilder
+    func citySearchField(text: Binding<String>) -> some View {
+        let prompt = String(localized: "Cities & Countries")
+        if #available(iOS 27.0, *) {
+            safeAreaBar(edge: .bottom) {
+                BottomSearchField(text: text, prompt: prompt)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 8)
+            }
+            .scrollDismissesKeyboard(.immediately)
+        } else {
+            searchable(text: text, prompt: prompt)
+                .searchPresentationToolbarBehavior(.avoidHidingContent)
+        }
+    }
+}
+
+/// A search field in a glass capsule, for the bottom of the screen.
+private struct BottomSearchField: View {
+    @Binding var text: String
+    let prompt: String
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.body.weight(.medium))
+
+            TextField(prompt, text: $text)
+                .focused($isFocused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+
+            if !text.isEmpty {
+                Button(String(localized: "Clear"), systemImage: "xmark.circle.fill") {
+                    text = ""
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 48)
+        .contentShape(.capsule)
+        // Focuses from anywhere in the capsule, not only on the text
+        .onTapGesture { isFocused = true }
+        .glassEffect(.regular.interactive(), in: .capsule)
     }
 }
 
@@ -454,7 +609,7 @@ struct TimeZoneCellView: View {
                 
                 // Show current time preview
                 HStack(spacing: 8) {
-                    if let tz = TimeZone(identifier: timeZoneData.identifier) {
+                    if let tz = TimeZone(identifier: timeZoneData.timeZoneIdentifier) {
                         VStack(alignment: .trailing) {
                             Text(currentTime(for: tz))
                                 .foregroundStyle(.secondary)
@@ -506,7 +661,7 @@ struct TimeZoneCellView: View {
         } preview: {
             TimeZoneSectionPreviewCard(
                 cityName: timeZoneData.localizedCityName,
-                timeString: currentTime(for: TimeZone(identifier: timeZoneData.identifier) ?? .current),
+                timeString: currentTime(for: TimeZone(identifier: timeZoneData.timeZoneIdentifier) ?? .current),
                 dateString: previewDateString,
                 additionalText: previewAdditionalText,
                 showAdditionalText: additionalTimeDisplay != "None",
@@ -545,7 +700,7 @@ struct TimeZoneCellView: View {
     }
     
     private var previewDateString: String {
-        let timeZone = TimeZone(identifier: timeZoneData.identifier) ?? .current
+        let timeZone = TimeZone(identifier: timeZoneData.timeZoneIdentifier) ?? .current
         return currentDate.formattedDate(
             style: dateStyle,
             timeZone: timeZone,
@@ -554,12 +709,12 @@ struct TimeZoneCellView: View {
     }
     
     private var listAdditionalText: String {
-        let clock = WorldClock(cityName: timeZoneData.cityName, timeZoneIdentifier: timeZoneData.identifier)
+        let clock = WorldClock(cityName: timeZoneData.cityName, timeZoneIdentifier: timeZoneData.timeZoneIdentifier)
         return additionalText(for: clock)
     }
     
     private var previewAdditionalText: String {
-        let previewClock = WorldClock(cityName: timeZoneData.cityName, timeZoneIdentifier: timeZoneData.identifier)
+        let previewClock = WorldClock(cityName: timeZoneData.cityName, timeZoneIdentifier: timeZoneData.timeZoneIdentifier)
         return additionalText(for: previewClock)
     }
     

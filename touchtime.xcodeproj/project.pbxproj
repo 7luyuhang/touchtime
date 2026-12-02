@@ -7,10 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		5A5880A12EC78BEE00344D1D /* VariableBlur in Frameworks */ = {isa = PBXBuildFile; productRef = 5A5880A02EC78BEE00344D1D /* VariableBlur */; };
-		5AD93C252EB62099001DF8F4 /* Shimmer in Frameworks */ = {isa = PBXBuildFile; productRef = 5AD93C242EB62099001DF8F4 /* Shimmer */; };
 		5AEB89DF2EA8FA7A0089C60A /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5AEB89DE2EA8FA7A0089C60A /* StoreKit.framework */; };
 		E100000000000000000000AD /* touchtimeWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E100000000000000000000A1 /* touchtimeWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E200000000000000000000AD /* touchtimeCaptureExtension.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = E200000000000000000000A1 /* touchtimeCaptureExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E300000000000000000000AD /* touchtimeWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = E300000000000000000000A1 /* touchtimeWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E400000000000000000000AD /* touchtimeWatchWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E400000000000000000000A1 /* touchtimeWatchWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -20,6 +21,27 @@
 			proxyType = 1;
 			remoteGlobalIDString = E100000000000000000000A2;
 			remoteInfo = touchtimeWidgetExtension;
+		};
+		E200000000000000000000AE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5A42D3702E82CDCE0048963E /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E200000000000000000000A2;
+			remoteInfo = touchtimeCaptureExtension;
+		};
+		E300000000000000000000AE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5A42D3702E82CDCE0048963E /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E300000000000000000000A2;
+			remoteInfo = touchtimeWatch;
+		};
+		E400000000000000000000AE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5A42D3702E82CDCE0048963E /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E400000000000000000000A2;
+			remoteInfo = touchtimeWatchWidgetExtension;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -35,12 +57,48 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E200000000000000000000AC /* Embed ExtensionKit Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Extensions;
+			dstSubfolderSpec = 1;
+			files = (
+				E200000000000000000000AD /* touchtimeCaptureExtension.appex in Embed ExtensionKit Extensions */,
+			);
+			name = "Embed ExtensionKit Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E300000000000000000000AC /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				E300000000000000000000AD /* touchtimeWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E400000000000000000000AC /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				E400000000000000000000AD /* touchtimeWatchWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		5A42D3782E82CDCE0048963E /* touchtime.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = touchtime.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5AEB89DE2EA8FA7A0089C60A /* StoreKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = StoreKit.framework; path = System/Library/Frameworks/StoreKit.framework; sourceTree = SDKROOT; };
 		E100000000000000000000A1 /* touchtimeWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = touchtimeWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		E200000000000000000000A1 /* touchtimeCaptureExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.extensionkit-extension"; includeInIndex = 0; path = touchtimeCaptureExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		E300000000000000000000A1 /* touchtimeWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = touchtimeWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E400000000000000000000A1 /* touchtimeWatchWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = touchtimeWatchWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -58,6 +116,115 @@
 			);
 			target = E100000000000000000000A2 /* touchtimeWidgetExtension */;
 		};
+		E200000000000000000000AB /* Exceptions for "touchtimeCaptureExtension" folder in "touchtimeCaptureExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = E200000000000000000000A2 /* touchtimeCaptureExtension */;
+		};
+		E200000000000000000000B0 /* Exceptions for "touchtime" folder in "touchtimeCaptureExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Components/CameraBackgroundView.swift,
+			);
+			target = E200000000000000000000A2 /* touchtimeCaptureExtension */;
+		};
+		E200000000000000000000B1 /* Exceptions for "Shared" folder in "touchtimeCaptureExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				OpenCameraIntent.swift,
+			);
+			target = E200000000000000000000A2 /* touchtimeCaptureExtension */;
+		};
+		E300000000000000000000B0 /* Exceptions for "touchtime" folder in "touchtimeWatch" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				TouchTimeApp.icon,
+			);
+			target = E300000000000000000000A2 /* touchtimeWatch */;
+		};
+		E300000000000000000000B1 /* Exceptions for "Shared" folder in "touchtimeWatch" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				CountdownItem.swift,
+				CountdownPhotoCrop.swift,
+				CountdownUnit.swift,
+				DateFormatting.swift,
+				DaylightRing.swift,
+				DotsWorldMap.swift,
+				DotsWorldMapGlobe.swift,
+				MarqueeText.swift,
+				MoonAstronomy.swift,
+				MoonPhase.swift,
+				PressureUnit.swift,
+				RingGlow.swift,
+				SkyColorGradient.swift,
+				SolarCalculator.swift,
+				SolarCurve.swift,
+				StarParticle.swift,
+				StarsView.swift,
+				TimeZoneCoordinates.swift,
+				WatchCity.swift,
+				WatchCollection.swift,
+				WatchCountdown.swift,
+				WatchRecentTimer.swift,
+				WatchStopwatchRecord.swift,
+				WeatherConditionHelper.swift,
+				WindSpeedUnit.swift,
+				WorldCities.swift,
+				WorldClock.swift,
+			);
+			target = E300000000000000000000A2 /* touchtimeWatch */;
+		};
+		E400000000000000000000AB /* Exceptions for "touchtimeWatchWidgetExtension" folder in "touchtimeWatchWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = E400000000000000000000A2 /* touchtimeWatchWidgetExtension */;
+		};
+		E400000000000000000000B0 /* Exceptions for "Shared" folder in "touchtimeWatchWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				CountdownItem.swift,
+				CountdownPhotoCrop.swift,
+				CountdownUnit.swift,
+				DateFormatting.swift,
+				MoonAstronomy.swift,
+				MoonPhase.swift,
+				SkyColorGradient.swift,
+				SolarCalculator.swift,
+				TimeZoneCoordinates.swift,
+				WatchCity.swift,
+				WatchCountdown.swift,
+				WeatherConditionHelper.swift,
+				WorldCities.swift,
+				WorldClock.swift,
+			);
+			target = E400000000000000000000A2 /* touchtimeWatchWidgetExtension */;
+		};
+		E400000000000000000000B1 /* Exceptions for "touchtimeWatch" folder in "touchtimeWatchWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Localizable.xcstrings,
+				Models/AdditionalTime.swift,
+				Models/ClockCity.swift,
+				Models/WatchTimeFormat.swift,
+				Models/WatchWidgetStore.swift,
+				Views/CityCard.swift,
+				Views/ClockTimeText.swift,
+				Views/CountdownCard.swift,
+			);
+			target = E400000000000000000000A2 /* touchtimeWatchWidgetExtension */;
+		};
+		E400000000000000000000B2 /* Exceptions for "touchtimeWidgetExtension" folder in "touchtimeWatchWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				WidgetStarsView.swift,
+			);
+			target = E400000000000000000000A2 /* touchtimeWatchWidgetExtension */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -65,6 +232,8 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				5AA12FEF2EC34B01006D2534 /* Exceptions for "touchtime" folder in "touchtime" target */,
+				E200000000000000000000B0 /* Exceptions for "touchtime" folder in "touchtimeCaptureExtension" target */,
+				E300000000000000000000B0 /* Exceptions for "touchtime" folder in "touchtimeWatch" target */,
 			);
 			path = touchtime;
 			sourceTree = "<group>";
@@ -73,13 +242,43 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				E100000000000000000000AB /* Exceptions for "touchtimeWidgetExtension" folder in "touchtimeWidgetExtension" target */,
+				E400000000000000000000B2 /* Exceptions for "touchtimeWidgetExtension" folder in "touchtimeWatchWidgetExtension" target */,
 			);
 			path = touchtimeWidgetExtension;
 			sourceTree = "<group>";
 		};
 		E100000000000000000000AA /* Shared */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				E200000000000000000000B1 /* Exceptions for "Shared" folder in "touchtimeCaptureExtension" target */,
+				E300000000000000000000B1 /* Exceptions for "Shared" folder in "touchtimeWatch" target */,
+				E400000000000000000000B0 /* Exceptions for "Shared" folder in "touchtimeWatchWidgetExtension" target */,
+			);
 			path = Shared;
+			sourceTree = "<group>";
+		};
+		E200000000000000000000A9 /* touchtimeCaptureExtension */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				E200000000000000000000AB /* Exceptions for "touchtimeCaptureExtension" folder in "touchtimeCaptureExtension" target */,
+			);
+			path = touchtimeCaptureExtension;
+			sourceTree = "<group>";
+		};
+		E300000000000000000000A9 /* touchtimeWatch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				E400000000000000000000B1 /* Exceptions for "touchtimeWatch" folder in "touchtimeWatchWidgetExtension" target */,
+			);
+			path = touchtimeWatch;
+			sourceTree = "<group>";
+		};
+		E400000000000000000000A9 /* touchtimeWatchWidgetExtension */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				E400000000000000000000AB /* Exceptions for "touchtimeWatchWidgetExtension" folder in "touchtimeWatchWidgetExtension" target */,
+			);
+			path = touchtimeWatchWidgetExtension;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -89,13 +288,32 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				5AD93C252EB62099001DF8F4 /* Shimmer in Frameworks */,
-				5A5880A12EC78BEE00344D1D /* VariableBlur in Frameworks */,
 				5AEB89DF2EA8FA7A0089C60A /* StoreKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		E100000000000000000000A4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E200000000000000000000A4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E300000000000000000000A4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E400000000000000000000A4 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -111,6 +329,9 @@
 				5A42D37A2E82CDCE0048963E /* touchtime */,
 				E100000000000000000000AA /* Shared */,
 				E100000000000000000000A9 /* touchtimeWidgetExtension */,
+				E200000000000000000000A9 /* touchtimeCaptureExtension */,
+				E300000000000000000000A9 /* touchtimeWatch */,
+				E400000000000000000000A9 /* touchtimeWatchWidgetExtension */,
 				5A42D3792E82CDCE0048963E /* Products */,
 				5AEB89DD2EA8FA7A0089C60A /* Frameworks */,
 			);
@@ -121,6 +342,9 @@
 			children = (
 				5A42D3782E82CDCE0048963E /* touchtime.app */,
 				E100000000000000000000A1 /* touchtimeWidgetExtension.appex */,
+				E200000000000000000000A1 /* touchtimeCaptureExtension.appex */,
+				E300000000000000000000A1 /* touchtimeWatch.app */,
+				E400000000000000000000A1 /* touchtimeWatchWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -144,11 +368,15 @@
 				5A42D3752E82CDCE0048963E /* Frameworks */,
 				5A42D3762E82CDCE0048963E /* Resources */,
 				E100000000000000000000AC /* Embed Foundation Extensions */,
+				E200000000000000000000AC /* Embed ExtensionKit Extensions */,
+				E300000000000000000000AC /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				E100000000000000000000AF /* PBXTargetDependency */,
+				E200000000000000000000AF /* PBXTargetDependency */,
+				E300000000000000000000AF /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				5A42D37A2E82CDCE0048963E /* touchtime */,
@@ -156,8 +384,6 @@
 			);
 			name = touchtime;
 			packageProductDependencies = (
-				5AD93C242EB62099001DF8F4 /* Shimmer */,
-				5A5880A02EC78BEE00344D1D /* VariableBlur */,
 			);
 			productName = touchtime;
 			productReference = 5A42D3782E82CDCE0048963E /* touchtime.app */;
@@ -186,6 +412,74 @@
 			productReference = E100000000000000000000A1 /* touchtimeWidgetExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		E200000000000000000000A2 /* touchtimeCaptureExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E200000000000000000000A6 /* Build configuration list for PBXNativeTarget "touchtimeCaptureExtension" */;
+			buildPhases = (
+				E200000000000000000000A3 /* Sources */,
+				E200000000000000000000A4 /* Frameworks */,
+				E200000000000000000000A5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				E200000000000000000000A9 /* touchtimeCaptureExtension */,
+			);
+			name = touchtimeCaptureExtension;
+			packageProductDependencies = (
+			);
+			productName = touchtimeCaptureExtension;
+			productReference = E200000000000000000000A1 /* touchtimeCaptureExtension.appex */;
+			productType = "com.apple.product-type.extensionkit-extension";
+		};
+		E300000000000000000000A2 /* touchtimeWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E300000000000000000000A6 /* Build configuration list for PBXNativeTarget "touchtimeWatch" */;
+			buildPhases = (
+				E300000000000000000000A3 /* Sources */,
+				E300000000000000000000A4 /* Frameworks */,
+				E300000000000000000000A5 /* Resources */,
+				E400000000000000000000AC /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E400000000000000000000AF /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				E300000000000000000000A9 /* touchtimeWatch */,
+			);
+			name = touchtimeWatch;
+			packageProductDependencies = (
+			);
+			productName = touchtimeWatch;
+			productReference = E300000000000000000000A1 /* touchtimeWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		E400000000000000000000A2 /* touchtimeWatchWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E400000000000000000000A6 /* Build configuration list for PBXNativeTarget "touchtimeWatchWidgetExtension" */;
+			buildPhases = (
+				E400000000000000000000A3 /* Sources */,
+				E400000000000000000000A4 /* Frameworks */,
+				E400000000000000000000A5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				E400000000000000000000A9 /* touchtimeWatchWidgetExtension */,
+			);
+			name = touchtimeWatchWidgetExtension;
+			packageProductDependencies = (
+			);
+			productName = touchtimeWatchWidgetExtension;
+			productReference = E400000000000000000000A1 /* touchtimeWatchWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -202,6 +496,15 @@
 					E100000000000000000000A2 = {
 						CreatedOnToolsVersion = 26.0;
 					};
+					E200000000000000000000A2 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					E300000000000000000000A2 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					E400000000000000000000A2 = {
+						CreatedOnToolsVersion = 26.0;
+					};
 				};
 			};
 			buildConfigurationList = 5A42D3732E82CDCE0048963E /* Build configuration list for PBXProject "touchtime" */;
@@ -212,13 +515,11 @@
 				Base,
 				"zh-Hans",
 				"zh-Hant",
+				ja,
+				ko,
 			);
 			mainGroup = 5A42D36F2E82CDCE0048963E;
 			minimizedProjectReferenceProxies = 1;
-			packageReferences = (
-				5AD93C232EB62099001DF8F4 /* XCRemoteSwiftPackageReference "SwiftUI-Shimmer" */,
-				5A58809F2EC78BEE00344D1D /* XCRemoteSwiftPackageReference "VariableBlur" */,
-			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5A42D3792E82CDCE0048963E /* Products */;
 			projectDirPath = "";
@@ -226,6 +527,9 @@
 			targets = (
 				5A42D3772E82CDCE0048963E /* touchtime */,
 				E100000000000000000000A2 /* touchtimeWidgetExtension */,
+				E200000000000000000000A2 /* touchtimeCaptureExtension */,
+				E300000000000000000000A2 /* touchtimeWatch */,
+				E400000000000000000000A2 /* touchtimeWatchWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -239,6 +543,27 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		E100000000000000000000A5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E200000000000000000000A5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E300000000000000000000A5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E400000000000000000000A5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -262,6 +587,27 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E200000000000000000000A3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E300000000000000000000A3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E400000000000000000000A3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -269,6 +615,21 @@
 			isa = PBXTargetDependency;
 			target = E100000000000000000000A2 /* touchtimeWidgetExtension */;
 			targetProxy = E100000000000000000000AE /* PBXContainerItemProxy */;
+		};
+		E200000000000000000000AF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E200000000000000000000A2 /* touchtimeCaptureExtension */;
+			targetProxy = E200000000000000000000AE /* PBXContainerItemProxy */;
+		};
+		E300000000000000000000AF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E300000000000000000000A2 /* touchtimeWatch */;
+			targetProxy = E300000000000000000000AE /* PBXContainerItemProxy */;
+		};
+		E400000000000000000000AF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E400000000000000000000A2 /* touchtimeWatchWidgetExtension */;
+			targetProxy = E400000000000000000000AE /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -408,9 +769,10 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = touchtime/touchtime.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 178;
+				CURRENT_PROJECT_VERSION = 279;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_ONLY_ACTIVE_RESOURCES = NO;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_RESOURCE_ACCESS_CALENDARS = YES;
@@ -418,7 +780,12 @@
 				INFOPLIST_FILE = touchtime/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Touch Time";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "This app needs calendar access to add events with adjusted times.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Allow camera access to show live camera background.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Allow location access to point the sun compass at true north.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save card images to your Photo Library.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -428,7 +795,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.1.1;
+				MARKETING_VERSION = 2.1.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.time.touchtime;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -454,9 +821,10 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = touchtime/touchtime.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 178;
+				CURRENT_PROJECT_VERSION = 279;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_ONLY_ACTIVE_RESOURCES = NO;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_RESOURCE_ACCESS_CALENDARS = YES;
@@ -464,7 +832,12 @@
 				INFOPLIST_FILE = touchtime/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Touch Time";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "This app needs calendar access to add events with adjusted times.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Allow camera access to show live camera background.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Allow location access to point the sun compass at true north.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save card images to your Photo Library.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -474,7 +847,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.1.1;
+				MARKETING_VERSION = 2.1.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.time.touchtime;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -498,7 +871,8 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = touchtimeWidgetExtension/touchtimeWidgetExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 178;
+				CURRENT_PROJECT_VERSION = 279;
+				ENABLE_ONLY_ACTIVE_RESOURCES = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = touchtimeWidgetExtension/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Touch Time";
@@ -509,7 +883,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2.1.1;
+				MARKETING_VERSION = 2.1.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.time.touchtime.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -530,7 +904,8 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = touchtimeWidgetExtension/touchtimeWidgetExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 178;
+				CURRENT_PROJECT_VERSION = 279;
+				ENABLE_ONLY_ACTIVE_RESOURCES = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = touchtimeWidgetExtension/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Touch Time";
@@ -541,7 +916,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2.1.1;
+				MARKETING_VERSION = 2.1.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.time.touchtime.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -553,6 +928,206 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		E200000000000000000000A7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 279;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = touchtimeCaptureExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Touch Time";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Allow camera access to show live camera background.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save card images to your Photo Library.";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.1.8;
+				PRODUCT_BUNDLE_IDENTIFIER = com.time.touchtime.capture;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		E200000000000000000000A8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 279;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = touchtimeCaptureExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Touch Time";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Allow camera access to show live camera background.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save card images to your Photo Library.";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.1.8;
+				PRODUCT_BUNDLE_IDENTIFIER = com.time.touchtime.capture;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		E300000000000000000000A7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = TouchTimeApp;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = touchtimeWatch/touchtimeWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 279;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Touch Time";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Allow location access to show your coordinates, and the sun's position and the wind where you are.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Allow motion access to show the air pressure and elevation where you are.";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.time.touchtime;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.1.8;
+				PRODUCT_BUNDLE_IDENTIFIER = com.time.touchtime.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		E300000000000000000000A8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = TouchTimeApp;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = touchtimeWatch/touchtimeWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 279;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Touch Time";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Allow location access to show your coordinates, and the sun's position and the wind where you are.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Allow motion access to show the air pressure and elevation where you are.";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.time.touchtime;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.1.8;
+				PRODUCT_BUNDLE_IDENTIFIER = com.time.touchtime.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
+		E400000000000000000000A7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = touchtimeWatchWidgetExtension/touchtimeWatchWidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 279;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = touchtimeWatchWidgetExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Touch Time";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.1.8;
+				PRODUCT_BUNDLE_IDENTIFIER = com.time.touchtime.watchkitapp.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		E400000000000000000000A8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = touchtimeWatchWidgetExtension/touchtimeWatchWidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 279;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = touchtimeWatchWidgetExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Touch Time";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.1.8;
+				PRODUCT_BUNDLE_IDENTIFIER = com.time.touchtime.watchkitapp.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
 			};
 			name = Release;
 		};
@@ -586,39 +1161,34 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		E200000000000000000000A6 /* Build configuration list for PBXNativeTarget "touchtimeCaptureExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E200000000000000000000A7 /* Debug */,
+				E200000000000000000000A8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E300000000000000000000A6 /* Build configuration list for PBXNativeTarget "touchtimeWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E300000000000000000000A7 /* Debug */,
+				E300000000000000000000A8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E400000000000000000000A6 /* Build configuration list for PBXNativeTarget "touchtimeWatchWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E400000000000000000000A7 /* Debug */,
+				E400000000000000000000A8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
-
-/* Begin XCRemoteSwiftPackageReference section */
-		5A58809F2EC78BEE00344D1D /* XCRemoteSwiftPackageReference "VariableBlur" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/nikstar/VariableBlur.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.0.0;
-			};
-		};
-		5AD93C232EB62099001DF8F4 /* XCRemoteSwiftPackageReference "SwiftUI-Shimmer" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/markiv/SwiftUI-Shimmer.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.5.1;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		5A5880A02EC78BEE00344D1D /* VariableBlur */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5A58809F2EC78BEE00344D1D /* XCRemoteSwiftPackageReference "VariableBlur" */;
-			productName = VariableBlur;
-		};
-		5AD93C242EB62099001DF8F4 /* Shimmer */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5AD93C232EB62099001DF8F4 /* XCRemoteSwiftPackageReference "SwiftUI-Shimmer" */;
-			productName = Shimmer;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 5A42D3702E82CDCE0048963E /* Project object */;
 }

@@ -17,22 +17,36 @@ private struct CountdownUnitOptions {
     var days: Bool
 }
 
-/// List filter: upcoming countdowns (today or later) vs. past ones.
-/// `nil` means no filter, showing everything.
-private enum CountdownFilter {
+/// List filter: upcoming countdowns (today or later), past ones,
+/// repeating ones or paused ones. `nil` means no filter, showing
+/// everything.
+private enum CountdownFilter: CaseIterable {
     case happening
     case happened
+    case repeating
+    case paused
+
+    var title: String {
+        switch self {
+        case .happening: String(localized: "Happening")
+        case .happened: String(localized: "Happened")
+        case .repeating: String(localized: "Repeat")
+        case .paused: String(localized: "Paused")
+        }
+    }
+
+    /// Blank state description when no countdown passes the filter.
+    var emptyMessage: String {
+        switch self {
+        case .happening: String(localized: "No upcoming countdowns.")
+        case .happened: String(localized: "No past countdowns.")
+        case .repeating: String(localized: "No repeating countdowns.")
+        case .paused: String(localized: "No paused countdowns.")
+        }
+    }
 }
 
 struct CountdownSheet: View {
-    private enum CountdownSortOrder: String, CaseIterable {
-        case newestFirst
-        case oldestFirst
-    }
-
-    /// Free users can keep up to this many countdowns; more requires lifetime access.
-    private static let freeCountdownLimit = 3
-
     @Environment(\.dismiss) private var dismiss
     @Environment(CountdownStore.self) private var countdownStore
     @AppStorage("hapticEnabled") private var hapticEnabled = true
@@ -40,7 +54,7 @@ struct CountdownSheet: View {
     @AppStorage("countdownShowYears") private var showYears = false
     @AppStorage("countdownShowMonths") private var showMonths = false
     @AppStorage("countdownShowDays") private var showDays = true
-    @AppStorage("countdownSortOrder") private var countdownSortOrderRawValue = CountdownSortOrder.newestFirst.rawValue
+    @AppStorage(CountdownSortOrder.storageKey) private var countdownSortOrderRawValue = CountdownSortOrder.newestFirst.rawValue
     /// Show as Preview: each countdown as the editor's preview card
     /// instead of the compact alarm-style row.
     @AppStorage("countdownShowAsPreview") private var showAsPreview = false
@@ -58,7 +72,7 @@ struct CountdownSheet: View {
     }
 
     private var hasReachedFreeLimit: Bool {
-        !hasLifetimeAccess && countdowns.count >= Self.freeCountdownLimit
+        !hasLifetimeAccess && countdowns.count >= CountdownStore.freeCountdownLimit
     }
 
     private var unitOptions: CountdownUnitOptions {
@@ -142,6 +156,7 @@ struct CountdownSheet: View {
             countdownsPage
                 .navigationTitle(String(localized: "Countdowns"))
                 .navigationBarTitleDisplayMode(.inline)
+                .scrollEdgeEffectStyle(.soft, for: .top)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Button {
@@ -162,22 +177,15 @@ struct CountdownSheet: View {
                                 }
 
                                 Section(String(localized: "Filter")) {
-                                    Button {
-                                        triggerHaptic()
-                                        withAnimation(.spring()) {
-                                            filter = filter == .happening ? nil : .happening
+                                    ForEach(CountdownFilter.allCases, id: \.self) { option in
+                                        Button {
+                                            triggerHaptic()
+                                            withAnimation(.spring()) {
+                                                filter = filter == option ? nil : option
+                                            }
+                                        } label: {
+                                            Label(option.title, systemImage: filter == option ? "checkmark.circle" : "")
                                         }
-                                    } label: {
-                                        Label(String(localized: "Happening"), systemImage: filter == .happening ? "checkmark.circle" : "")
-                                    }
-
-                                    Button {
-                                        triggerHaptic()
-                                        withAnimation(.spring()) {
-                                            filter = filter == .happened ? nil : .happened
-                                        }
-                                    } label: {
-                                        Label(String(localized: "Happened"), systemImage: filter == .happened ? "checkmark.circle" : "")
                                     }
                                 }
 
@@ -251,15 +259,15 @@ struct CountdownSheet: View {
                 }
         }
         .sheet(isPresented: $showEditorSheet) {
-            CountdownDetailsView { title, targetDate, emoji, photoData, photoCrop, isPinned, repeatFrequency, reminderTime, reminderLeadDays, reminderKind, contact, scheduledMessage in
-                addCountdown(title: title, targetDate: targetDate, emoji: emoji, photoData: photoData, photoCrop: photoCrop, isPinned: isPinned, repeatFrequency: repeatFrequency, reminderTime: reminderTime, reminderLeadDays: reminderLeadDays, reminderKind: reminderKind, contact: contact, scheduledMessage: scheduledMessage)
+            CountdownDetailsView { title, targetDate, emoji, photoData, photoCrop, isPinned, repeatFrequency, reminderTime, reminderCity, reminderLeadDays, reminderKind, contact, scheduledMessage, pausedAt in
+                addCountdown(title: title, targetDate: targetDate, emoji: emoji, photoData: photoData, photoCrop: photoCrop, isPinned: isPinned, repeatFrequency: repeatFrequency, reminderTime: reminderTime, reminderCity: reminderCity, reminderLeadDays: reminderLeadDays, reminderKind: reminderKind, contact: contact, scheduledMessage: scheduledMessage, pausedAt: pausedAt)
             }
         }
         .sheet(item: $editingCountdown) { item in
             CountdownDetailsView(countdown: item, onDelete: {
                 deleteCountdown(item)
-            }) { title, targetDate, emoji, photoData, photoCrop, isPinned, repeatFrequency, reminderTime, reminderLeadDays, reminderKind, contact, scheduledMessage in
-                updateCountdown(item, title: title, targetDate: targetDate, emoji: emoji, photoData: photoData, photoCrop: photoCrop, isPinned: isPinned, repeatFrequency: repeatFrequency, reminderTime: reminderTime, reminderLeadDays: reminderLeadDays, reminderKind: reminderKind, contact: contact, scheduledMessage: scheduledMessage)
+            }) { title, targetDate, emoji, photoData, photoCrop, isPinned, repeatFrequency, reminderTime, reminderCity, reminderLeadDays, reminderKind, contact, scheduledMessage, pausedAt in
+                updateCountdown(item, title: title, targetDate: targetDate, emoji: emoji, photoData: photoData, photoCrop: photoCrop, isPinned: isPinned, repeatFrequency: repeatFrequency, reminderTime: reminderTime, reminderCity: reminderCity, reminderLeadDays: reminderLeadDays, reminderKind: reminderKind, contact: contact, scheduledMessage: scheduledMessage, pausedAt: pausedAt)
             }
             // Force a fresh view identity per item, otherwise SwiftUI reuses
             // the sheet content and @State keeps the previous item's values.
@@ -276,7 +284,8 @@ struct CountdownSheet: View {
                 photoData: item.photoData,
                 photoCrop: item.photoCrop,
                 isRepeating: item.repeatFrequency != .never,
-                now: now
+                now: now,
+                pausedAt: item.pausedAt
             )
         }
         .fullScreenCover(isPresented: $showLifetimeStore) {
@@ -306,9 +315,9 @@ struct CountdownSheet: View {
                         ContentUnavailableView {
                             Label("No Countdowns", systemImage: "hourglass")
                         } description: {
-                            Text(filter == .happened
-                                ? String(localized: "No past countdowns.")
-                                : String(localized: "No upcoming countdowns."))
+                            if let filter {
+                                Text(filter.emptyMessage)
+                            }
                         }
                         .frame(maxHeight: .infinity)
                         .transition(.blurReplace)
@@ -438,6 +447,7 @@ struct CountdownSheet: View {
                 photoCrop: item.photoCrop,
                 now: now,
                 isRepeating: item.repeatFrequency != .never,
+                pausedAt: item.pausedAt,
                 isPinned: item.isPinned
             )
             // The card brings its own glass background and corners, so
@@ -462,7 +472,7 @@ struct CountdownSheet: View {
                 UIPasteboard.general.string = CountdownShare.copyText(
                     title: item.title,
                     targetDate: item.effectiveTargetDate(at: now),
-                    now: now,
+                    now: item.pausedAt ?? now,
                     showYears: showYears,
                     showMonths: showMonths,
                     showDays: showDays
@@ -497,6 +507,10 @@ struct CountdownSheet: View {
             return sorted.filter { !isPast($0, at: now) }
         case .happened:
             return sorted.filter { isPast($0, at: now) }
+        case .repeating:
+            return sorted.filter { $0.repeatFrequency != .never }
+        case .paused:
+            return sorted.filter { $0.pausedAt != nil }
         case nil:
             return sorted
         }
@@ -505,21 +519,11 @@ struct CountdownSheet: View {
     /// Pinned countdowns first, then by creation date according to the
     /// selected sort order.
     private var sortedCountdowns: [CountdownItem] {
-        countdowns.sorted { lhs, rhs in
-            if lhs.isPinned != rhs.isPinned {
-                return lhs.isPinned
-            }
-            switch countdownSortOrder {
-            case .newestFirst:
-                return lhs.createdAt > rhs.createdAt
-            case .oldestFirst:
-                return lhs.createdAt < rhs.createdAt
-            }
-        }
+        countdownSortOrder.sorted(countdowns)
     }
 
-    private func addCountdown(title: String, targetDate: Date, emoji: String?, photoData: Data?, photoCrop: CountdownItem.PhotoCrop?, isPinned: Bool, repeatFrequency: CountdownItem.RepeatFrequency, reminderTime: Date?, reminderLeadDays: Int, reminderKind: CountdownItem.ReminderKind, contact: CountdownItem.LinkedContact?, scheduledMessage: String?) {
-        let item = CountdownItem(id: UUID(), title: title, targetDate: targetDate, createdAt: Date(), isPinned: isPinned, repeatFrequency: repeatFrequency, emoji: emoji, photoData: photoData, photoCrop: photoCrop, reminderTime: reminderTime, reminderLeadDays: reminderLeadDays, reminderKind: reminderKind, contact: contact, scheduledMessage: scheduledMessage)
+    private func addCountdown(title: String, targetDate: Date, emoji: String?, photoData: Data?, photoCrop: CountdownItem.PhotoCrop?, isPinned: Bool, repeatFrequency: CountdownItem.RepeatFrequency, reminderTime: Date?, reminderCity: WorldClock?, reminderLeadDays: Int, reminderKind: CountdownItem.ReminderKind, contact: CountdownItem.LinkedContact?, scheduledMessage: String?, pausedAt: Date?) {
+        let item = CountdownItem(id: UUID(), title: title, targetDate: targetDate, createdAt: Date(), isPinned: isPinned, repeatFrequency: repeatFrequency, emoji: emoji, photoData: photoData, photoCrop: photoCrop, reminderTime: reminderTime, reminderCity: reminderCity, reminderLeadDays: reminderLeadDays, reminderKind: reminderKind, contact: contact, scheduledMessage: scheduledMessage, pausedAt: pausedAt)
         withAnimation(.spring()) {
             countdownStore.countdowns.append(item)
         }
@@ -534,7 +538,7 @@ struct CountdownSheet: View {
         triggerHaptic()
     }
 
-    private func updateCountdown(_ item: CountdownItem, title: String, targetDate: Date, emoji: String?, photoData: Data?, photoCrop: CountdownItem.PhotoCrop?, isPinned: Bool, repeatFrequency: CountdownItem.RepeatFrequency, reminderTime: Date?, reminderLeadDays: Int, reminderKind: CountdownItem.ReminderKind, contact: CountdownItem.LinkedContact?, scheduledMessage: String?) {
+    private func updateCountdown(_ item: CountdownItem, title: String, targetDate: Date, emoji: String?, photoData: Data?, photoCrop: CountdownItem.PhotoCrop?, isPinned: Bool, repeatFrequency: CountdownItem.RepeatFrequency, reminderTime: Date?, reminderCity: WorldClock?, reminderLeadDays: Int, reminderKind: CountdownItem.ReminderKind, contact: CountdownItem.LinkedContact?, scheduledMessage: String?, pausedAt: Date?) {
         guard let index = countdownStore.countdowns.firstIndex(where: { $0.id == item.id }) else { return }
         // Assemble the edited item first so the store (and UserDefaults)
         // sees a single mutation instead of one per field.
@@ -547,10 +551,12 @@ struct CountdownSheet: View {
         updated.isPinned = isPinned
         updated.repeatFrequency = repeatFrequency
         updated.reminderTime = reminderTime
+        updated.reminderCity = reminderCity
         updated.reminderLeadDays = reminderLeadDays
         updated.reminderKind = reminderKind
         updated.contact = contact
         updated.scheduledMessage = scheduledMessage
+        updated.pausedAt = pausedAt
         withAnimation(.spring()) {
             countdownStore.countdowns[index] = updated
         }
@@ -602,11 +608,18 @@ private struct CountdownRow: View {
         item.effectiveTargetDate(at: now)
     }
 
-    /// Whole calendar days from today to the target date; negative for past dates.
+    /// The date the count is measured from: `now`, or the pause date while
+    /// the countdown is paused, which holds the count where it stopped.
+    private var countingDate: Date {
+        item.pausedAt ?? now
+    }
+
+    /// Whole calendar days from the counting date to the target date;
+    /// negative for past dates.
     private var dayDifference: Int {
         calendar.dateComponents(
             [.day],
-            from: calendar.startOfDay(for: now),
+            from: calendar.startOfDay(for: countingDate),
             to: calendar.startOfDay(for: effectiveTargetDate)
         ).day ?? 0
     }
@@ -626,27 +639,29 @@ private struct CountdownRow: View {
 
         let difference = calendar.dateComponents(
             unitSet,
-            from: calendar.startOfDay(for: now),
+            from: calendar.startOfDay(for: countingDate),
             to: calendar.startOfDay(for: effectiveTargetDate)
         )
 
+        // Count and unit go through the catalog ("%lld %@") so languages
+        // that set them solid, like Japanese ("3日"), can drop the space.
         var parts: [String] = []
         if let years = difference.year, years != 0 {
             let unit = abs(years) == 1 ? String(localized: "year") : String(localized: "years")
-            parts.append("\(abs(years)) \(unit)")
+            parts.append(String(localized: "\(abs(years)) \(unit)"))
         }
         if let months = difference.month, months != 0 {
             let unit = abs(months) == 1 ? String(localized: "month") : String(localized: "months")
-            parts.append("\(abs(months)) \(unit)")
+            parts.append(String(localized: "\(abs(months)) \(unit)"))
         }
         if let days = difference.day, days != 0 {
             let unit = abs(days) == 1 ? String(localized: "day") : String(localized: "days")
-            parts.append("\(abs(days)) \(unit)")
+            parts.append(String(localized: "\(abs(days)) \(unit)"))
         }
 
         if parts.isEmpty {
             let unit = abs(dayDifference) == 1 ? String(localized: "day") : String(localized: "days")
-            parts.append("\(abs(dayDifference)) \(unit)")
+            parts.append(String(localized: "\(abs(dayDifference)) \(unit)"))
         }
 
         let joined = parts.joined(separator: " ")
@@ -686,10 +701,15 @@ private struct CountdownRow: View {
                 .foregroundStyle(.primary)
                 .contentTransition(.numericText())
 
-            // Repeat symbol ahead of the date for repeating countdowns
+            // Repeat symbol ahead of the date for repeating countdowns,
+            // pause symbol for paused ones
             HStack(spacing: 4) {
                 if item.repeatFrequency != .never {
                     Image(systemName: "repeat")
+                        .font(.footnote.weight(.semibold))
+                        .transition(.blurReplace)
+                } else if item.pausedAt != nil {
+                    Image(systemName: "pause")
                         .font(.footnote.weight(.semibold))
                         .transition(.blurReplace)
                 }

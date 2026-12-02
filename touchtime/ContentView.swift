@@ -14,20 +14,48 @@ struct ContentView: View {
         case search
     }
 
+    @Environment(CountdownStore.self) private var countdownStore
     @State private var selectedTab: MainTab = .list
     @State private var worldClocks: [WorldClock] = []
     @State private var hasCompletedOnboarding = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
-    @StateObject private var weatherManager = WeatherManager()
+    private let weatherManager = WeatherManager.shared
     
     // Shared time offset state for HomeView and AnalogClockFullView
     @State private var timeOffset: TimeInterval = 0
     @State private var listShowScrollTimeButtons = false
     @State private var clockShowScrollTimeButtons = false
+    // Asks the Clock tab to open its camera, for the Camera Control; the tab clears it
+    @State private var clockOpensCamera = false
+    // Where the clouds over the top of the open iPhone Duo's sky give out in
+    // portrait: the bottom of the List tab's details time card, which the
+    // Clock tab's clouds stop at too
+    @State private var duoCloudsBottom: CGFloat?
     
     @AppStorage("hapticEnabled") private var hapticEnabled = true
+    @AppStorage("dateStyle") private var dateStyle = "Relative"
+    @AppStorage("firstWeekday") private var firstWeekday = 2
+    @AppStorage("useCelsius") private var useCelsius = true
+    @AppStorage(WindSpeedUnit.storageKey) private var windSpeedUnit = WindSpeedUnit.kilometersPerHour
+    @AppStorage(PressureUnit.storageKey) private var pressureUnit = PressureUnit.millibars
+    @AppStorage(CountdownSortOrder.storageKey) private var countdownSortOrder = CountdownSortOrder.newestFirst
+    @AppStorage("countdownShowYears") private var countdownShowYears = false
+    @AppStorage("countdownShowMonths") private var countdownShowMonths = false
+    // Written straight to UserDefaults by every screen that edits collections
+    @AppStorage(CollectionsStore.collectionsKey) private var collectionsData = Data()
     
     // UserDefaults key for storing world clocks
     private let worldClocksKey = "savedWorldClocks"
+
+    private var searchTab: some View {
+        SearchTabView(worldClocks: $worldClocks)
+            .onAppear {
+                if hapticEnabled {
+                    let impactFeedback = UIImpactFeedbackGenerator(style: .soft)
+                    impactFeedback.prepare()
+                    impactFeedback.impactOccurred()
+                }
+            }
+    }
     
     var body: some View {
         if hasCompletedOnboarding {
@@ -37,7 +65,8 @@ struct ContentView: View {
                     worldClocks: $worldClocks,
                     timeOffset: $timeOffset,
                     showScrollTimeButtons: $listShowScrollTimeButtons,
-                    weatherManager: weatherManager
+                    weatherManager: weatherManager,
+                    detailPaneTimeCardBottom: $duoCloudsBottom
                 )
             }
             
@@ -46,34 +75,79 @@ struct ContentView: View {
                     worldClocks: $worldClocks,
                     timeOffset: $timeOffset,
                     showScrollTimeButtons: $clockShowScrollTimeButtons,
-                    weatherManager: weatherManager
+                    opensCamera: $clockOpensCamera,
+                    weatherManager: weatherManager,
+                    cloudsBottom: duoCloudsBottom
                 )
             }
             
-                Tab(value: MainTab.search, role: .search) {
-                SearchTabView(worldClocks: $worldClocks)
-                    .onAppear {
-                        if hapticEnabled {
-                            let impactFeedback = UIImpactFeedbackGenerator(style: .soft)
-                            impactFeedback.prepare()
-                            impactFeedback.impactOccurred()
-                        }
-                    }
-            } label: {
-                Label(String(localized: "Search"), systemImage: "plus")
+            if #available(iOS 27.0, *) {
+                Tab(String(localized: "Search"), systemImage: "plus", value: MainTab.search, role: .prominent) {
+                    searchTab
+                }
+            } else {
+                Tab(String(localized: "Search"), systemImage: "plus", value: MainTab.search, role: .search) {
+                    searchTab
+                }
             }
             }
             .tabViewStyle(.automatic)
             .onAppear {
                 loadWorldClocks()
             }
+            .task(priority: .utility) {
+                // Let the first Home frame settle before preparing the optional
+                // watch preview off the main thread, ahead of either menu entry.
+                do {
+                    try await Task.sleep(for: .seconds(1))
+                } catch {
+                    return
+                }
+                await AppleWatchMockupView.preload()
+            }
+            // The Apple Watch app shows the same cities and collections, in the
+            // same date style, with temperatures, wind speeds and pressures in
+            // the same units, starts its moon calendar's weeks on the same day,
+            // and lists the countdowns in the same order, counted in the same
+            // unit
+            .onChange(of: worldClocks) { _, clocks in
+                WatchSyncManager.shared.sync(clocks: clocks)
+            }
+            .onChange(of: collectionsData) {
+                WatchSyncManager.shared.sync()
+            }
+            .onChange(of: dateStyle) {
+                WatchSyncManager.shared.sync()
+            }
+            .onChange(of: firstWeekday) {
+                WatchSyncManager.shared.sync()
+            }
+            .onChange(of: useCelsius) {
+                WatchSyncManager.shared.sync()
+            }
+            .onChange(of: windSpeedUnit) {
+                WatchSyncManager.shared.sync()
+            }
+            .onChange(of: pressureUnit) {
+                WatchSyncManager.shared.sync()
+            }
+            .onChange(of: countdownSortOrder) {
+                WatchSyncManager.shared.sync()
+            }
+            .onChange(of: countdownShowYears) {
+                WatchSyncManager.shared.sync()
+            }
+            .onChange(of: countdownShowMonths) {
+                WatchSyncManager.shared.sync()
+            }
             // Quick actions (Home Screen icon menu / Spotlight App Shortcuts)
-            // land on the List tab, where HomeView presents the matching sheet.
+            // land on the List tab, where HomeView presents the matching sheet;
+            // the Camera Control lands on the Clock tab, which opens its camera.
             // The publisher also delivers the pending value on subscription,
             // which covers cold launches.
             .onReceive(QuickActionsManager.shared.$pendingAction) { action in
                 guard let action else { return }
-                selectedTab = .list
+                selectedTab = action == .camera ? .clock : .list
                 DispatchQueue.main.async {
                     QuickActionsManager.shared.pendingAction = nil
                     switch action {
@@ -83,14 +157,28 @@ struct ContentView: View {
                         NotificationCenter.default.post(name: .quickActionSetTimer, object: nil)
                     case .countdown:
                         NotificationCenter.default.post(name: .quickActionCountdown, object: nil)
+                    case .camera:
+                        clockOpensCamera = true
                     }
                 }
             }
+            // A countdown shared from another phone opens in the New
+            // Countdown editor, over whatever is on screen. Delivered on
+            // subscription too, for a file that opened the app.
+            .onReceive(SharedCountdownInbox.shared.$received) { received in
+                guard let received else { return }
+                DispatchQueue.main.async {
+                    SharedCountdownInbox.shared.received = nil
+                    SharedCountdownInbox.present(received, addingTo: countdownStore)
+                }
+            }
         } else {
-            OnboardingView(
-                hasCompletedOnboarding: $hasCompletedOnboarding,
-                weatherManager: weatherManager
-            )
+            NavigationStack {
+                OnboardingView(
+                    hasCompletedOnboarding: $hasCompletedOnboarding,
+                    weatherManager: weatherManager
+                )
+            }
         }
     }
     

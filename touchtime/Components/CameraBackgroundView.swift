@@ -8,23 +8,37 @@
 import SwiftUI
 import Combine
 import AVFoundation
-import Photos
 
-struct CameraBackgroundView: UIViewRepresentable {
-    let session: AVCaptureSession
+struct CameraBackgroundView: View {
+    let controller: CameraSessionController
+
+    var body: some View {
+        if CameraSessionController.simulatesCamera {
+            // Only fills the space it's given, as the preview does
+            Color.clear
+                .overlay {
+                    Image(uiImage: CameraSessionController.simulatedFrame)
+                        .resizable()
+                        .scaledToFill()
+                }
+                .clipped()
+        } else {
+            CameraPreview(controller: controller)
+        }
+    }
+}
+
+private struct CameraPreview: UIViewRepresentable {
+    let controller: CameraSessionController
 
     func makeUIView(context: Context) -> CameraPreviewContainerView {
         let view = CameraPreviewContainerView()
         view.previewLayer.videoGravity = .resizeAspectFill
-        view.previewLayer.session = session
+        controller.attachPreview(view)
         return view
     }
 
-    func updateUIView(_ uiView: CameraPreviewContainerView, context: Context) {
-        if uiView.previewLayer.session !== session {
-            uiView.previewLayer.session = session
-        }
-    }
+    func updateUIView(_ uiView: CameraPreviewContainerView, context: Context) {}
 }
 
 final class CameraPreviewContainerView: UIView {
@@ -32,6 +46,21 @@ final class CameraPreviewContainerView: UIView {
 
     var previewLayer: AVCaptureVideoPreviewLayer {
         layer as! AVCaptureVideoPreviewLayer
+    }
+
+    /// The camera the preview shows, once the session has one
+    var camera: AVCaptureDevice? {
+        (previewLayer.connection?.inputPorts.first?.input as? AVCaptureDeviceInput)?.device
+    }
+
+    /// Called each time the view goes into a window
+    var onMoveToWindow: (() -> Void)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            onMoveToWindow?()
+        }
     }
 }
 
@@ -51,14 +80,58 @@ final class CameraSessionController: NSObject, ObservableObject {
     @Published private(set) var cameraPosition: AVCaptureDevice.Position = .back
 
     let session = AVCaptureSession()
-    private let photoOutput = AVCapturePhotoOutput()
     private let videoDataOutput = AVCaptureVideoDataOutput()
     private let videoOutputQueue = DispatchQueue(label: "com.touchtime.camera.videoOutput", qos: .userInteractive)
     private let videoFrameDelegate = VideoFrameDelegate()
-    @Published var didCapturePhoto = false
+    /// The video output has sent a frame since the session started, so there
+    /// is one to capture. It starts a little after the preview.
+    @Published private(set) var hasVideoFrame = false
+    /// The zoom as the Camera app counts it: 1x on the main camera, 0.5x on
+    /// the ultra wide
+    @Published var zoomFactor: Double = 1 {
+        didSet { applyZoomFactor(zoomFactor) }
+    }
+    /// How far the current camera zooms out and in, counted the same way
+    @Published private(set) var zoomFactorRange: ClosedRange<Double> = 1...CameraSessionController.maximumZoomFactor
+
+    /// Past this the digital zoom is too soft for a background
+    nonisolated private static let maximumZoomFactor: Double = 5
+
+    /// The simulator has no camera, so there the controller stands in for
+    /// one: it configures and starts without touching the session, and
+    /// `simulatedFrame` is what the camera sees, on screen and in captures
+    #if targetEnvironment(simulator)
+    static let simulatesCamera = true
+    #else
+    static let simulatesCamera = false
+    #endif
+
+    /// What the simulator's stand-in camera sees
+    static let simulatedFrame = ImageRenderer(
+        content: LinearGradient(
+            colors: [
+                Color(red: 136 / 255, green: 164 / 255, blue: 186 / 255),
+                Color(red: 112 / 255, green: 124 / 255, blue: 110 / 255)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        // Wider than any screen's shape, so filling one only crops the sides
+        .frame(width: 1920, height: 1080)
+    ).uiImage ?? UIImage()
 
     private let sessionQueue = DispatchQueue(label: "com.touchtime.camera.session")
     private var didConfigureSession = false
+    /// How far the video output turns its frames: as far as the preview, so
+    /// a captured frame lines up with the preview it covers. On the session
+    /// queue
+    private var videoOutputRotationAngle: CGFloat = 90
+
+    /// Where the session shows, and what keeps it upright for whichever way
+    /// the preview's window faces; on the main queue
+    private weak var previewView: CameraPreviewContainerView?
+    private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
+    private var rotationCancellable: AnyCancellable?
 
     func requestAccess() async -> Bool {
         let currentStatus = AVCaptureDevice.authorizationStatus(for: .video)
@@ -101,6 +174,13 @@ final class CameraSessionController: NSObject, ObservableObject {
             return false
         }
 
+        if Self.simulatesCamera {
+            await MainActor.run {
+                self.isCameraAvailable = true
+            }
+            return true
+        }
+
         await MainActor.run {
             if self.sessionState == .idle {
                 self.sessionState = .configuring
@@ -122,7 +202,7 @@ final class CameraSessionController: NSObject, ObservableObject {
                     self.session.sessionPreset = .high
                     defer { self.session.commitConfiguration() }
 
-                    guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+                    guard let camera = Self.camera(at: .back),
                           let input = try? AVCaptureDeviceInput(device: camera),
                           self.session.canAddInput(input) else {
                         cameraAvailable = false
@@ -134,17 +214,15 @@ final class CameraSessionController: NSObject, ObservableObject {
                     }
 
                     self.session.addInput(input)
-                    if self.session.canAddOutput(self.photoOutput) {
-                        self.session.addOutput(self.photoOutput)
-                    }
 
                     if self.session.canAddOutput(self.videoDataOutput) {
                         self.session.addOutput(self.videoDataOutput)
-                        if let connection = self.videoDataOutput.connection(with: .video) {
-                            if connection.isVideoRotationAngleSupported(90) {
-                                connection.videoRotationAngle = 90
-                            }
+                        // Only capturing reads its frames, so the preview
+                        // shouldn't wait for it to start
+                        if self.videoDataOutput.isDeferredStartSupported {
+                            self.videoDataOutput.isDeferredStartEnabled = true
                         }
+                        self.applyVideoOutputRotationAngle()
                     }
 
                     self.didConfigureSession = true
@@ -152,13 +230,22 @@ final class CameraSessionController: NSObject, ObservableObject {
                 }
 
                 let available = cameraAvailable && didConfigure
+                let zoomFactorRange = self.videoDevice.map(Self.zoomFactorRange(of:))
                 DispatchQueue.main.async {
                     self.isCameraAvailable = available
+                    if let zoomFactorRange {
+                        self.zoomFactorRange = zoomFactorRange
+                        // A camera with an ultra wide starts out on it, below 1x
+                        self.applyZoomFactor(self.zoomFactor)
+                    }
                     if self.session.isRunning {
                         self.sessionState = .running
                     } else {
                         self.sessionState = .idle
                     }
+                    // Only now does the preview have a camera to turn, and
+                    // the video output turns with it before the session starts
+                    self.updateRotationCoordinator()
                     continuation.resume(returning: available)
                 }
             }
@@ -166,8 +253,17 @@ final class CameraSessionController: NSObject, ObservableObject {
     }
 
     func startRunning() async -> Bool {
-        await withCheckedContinuation { continuation in
-            sessionQueue.async {
+        if Self.simulatesCamera {
+            await MainActor.run {
+                self.isSessionRunning = true
+                self.hasVideoFrame = true
+                self.sessionState = .running
+            }
+            return true
+        }
+
+        return await withCheckedContinuation { continuation in
+            sessionQueue.async { [self] in
                 if self.session.isRunning {
                     DispatchQueue.main.async {
                         self.isSessionRunning = true
@@ -187,7 +283,15 @@ final class CameraSessionController: NSObject, ObservableObject {
                     return
                 }
 
+                // Capturing waits for this run's first frame rather than
+                // saving the last run's
+                self.videoFrameDelegate.reset { [weak self] in
+                    DispatchQueue.main.async {
+                        self?.hasVideoFrame = true
+                    }
+                }
                 DispatchQueue.main.async {
+                    self.hasVideoFrame = false
                     self.sessionState = .starting
                 }
 
@@ -210,6 +314,7 @@ final class CameraSessionController: NSObject, ObservableObject {
             if !self.session.isRunning {
                 DispatchQueue.main.async {
                     self.isSessionRunning = false
+                    self.hasVideoFrame = false
                     self.sessionState = .idle
                 }
                 return
@@ -225,6 +330,7 @@ final class CameraSessionController: NSObject, ObservableObject {
 
             DispatchQueue.main.async {
                 self.isSessionRunning = false
+                self.hasVideoFrame = false
                 self.sessionState = .idle
             }
         }
@@ -235,7 +341,7 @@ final class CameraSessionController: NSObject, ObservableObject {
             guard self.didConfigureSession else { return }
 
             let newPosition: AVCaptureDevice.Position = self.cameraPosition == .back ? .front : .back
-            guard let newCamera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: newPosition),
+            guard let newCamera = Self.camera(at: newPosition),
                   let newInput = try? AVCaptureDeviceInput(device: newCamera) else { return }
 
             self.session.beginConfiguration()
@@ -245,19 +351,19 @@ final class CameraSessionController: NSObject, ObservableObject {
                 .filter { $0.device.hasMediaType(.video) }
             currentVideoInputs.forEach { self.session.removeInput($0) }
 
+            var appliedCamera = newCamera
             var appliedPosition = newPosition
             if self.session.canAddInput(newInput) {
                 self.session.addInput(newInput)
             } else if let previousInput = currentVideoInputs.first, self.session.canAddInput(previousInput) {
                 // Restore the previous camera if the new one can't be added.
                 self.session.addInput(previousInput)
+                appliedCamera = previousInput.device
                 appliedPosition = previousInput.device.position
             }
 
+            self.applyVideoOutputRotationAngle()
             if let connection = self.videoDataOutput.connection(with: .video) {
-                if connection.isVideoRotationAngleSupported(90) {
-                    connection.videoRotationAngle = 90
-                }
                 // Mirror captured frames from the front camera to match the preview.
                 if connection.isVideoMirroringSupported {
                     connection.automaticallyAdjustsVideoMirroring = false
@@ -267,27 +373,113 @@ final class CameraSessionController: NSObject, ObservableObject {
 
             self.session.commitConfiguration()
 
+            // The other camera starts back at 1x
+            Self.setZoomFactor(1, on: appliedCamera)
+            let zoomFactorRange = Self.zoomFactorRange(of: appliedCamera)
+
             DispatchQueue.main.async {
                 self.cameraPosition = appliedPosition
+                self.zoomFactorRange = zoomFactorRange
+                self.zoomFactor = 1
+                // Each camera can sit at its own angle to the screen
+                self.updateRotationCoordinator()
             }
         }
     }
 
-    func capturePhoto() {
-        guard session.isRunning else { return }
-        let handler = PhotoCaptureHandler { [weak self] in
-            DispatchQueue.main.async {
-                self?.didCapturePhoto = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    self?.didCapturePhoto = false
-                }
-            }
+    /// Shows the session in `preview`, upright for whichever way its window
+    /// faces
+    func attachPreview(_ preview: CameraPreviewContainerView) {
+        preview.previewLayer.session = session
+        preview.onMoveToWindow = { [weak self] in
+            self?.updateRotationCoordinator()
         }
-        photoOutput.capturePhoto(with: AVCapturePhotoSettings(), delegate: handler)
+        previewView = preview
+    }
+
+    /// Made again for each camera, and each time the preview goes into a
+    /// window, as only there can the coordinator tell which way it faces
+    private func updateRotationCoordinator() {
+        guard let previewView, previewView.window != nil,
+              let camera = previewView.camera else { return }
+        let coordinator = AVCaptureDevice.RotationCoordinator(device: camera, previewLayer: previewView.previewLayer)
+        rotationCoordinator = coordinator
+        rotationCancellable = coordinator.publisher(for: \.videoRotationAngleForHorizonLevelPreview)
+            .sink { [weak self] angle in
+                self?.applyPreviewRotationAngle(angle)
+            }
+    }
+
+    private func applyPreviewRotationAngle(_ angle: CGFloat) {
+        // Out of a window the coordinator gives 0°, whichever way it faces
+        guard let previewView, previewView.window != nil else { return }
+        if let connection = previewView.previewLayer.connection,
+           connection.isVideoRotationAngleSupported(angle) {
+            connection.videoRotationAngle = angle
+        }
+        sessionQueue.async {
+            self.videoOutputRotationAngle = angle
+            self.applyVideoOutputRotationAngle()
+        }
+    }
+
+    /// On the session queue
+    private func applyVideoOutputRotationAngle() {
+        // Turning the frames takes a lengthy reconfiguration, so only on a change
+        guard let connection = videoDataOutput.connection(with: .video),
+              connection.videoRotationAngle != videoOutputRotationAngle,
+              connection.isVideoRotationAngleSupported(videoOutputRotationAngle) else { return }
+        connection.videoRotationAngle = videoOutputRotationAngle
+    }
+
+    /// The camera at `position` with the most lenses, so the back one zooms
+    /// out to its ultra wide where it has one
+    nonisolated private static func camera(at position: AVCaptureDevice.Position) -> AVCaptureDevice? {
+        let deviceTypes: [AVCaptureDevice.DeviceType] = [.builtInTripleCamera, .builtInDualWideCamera, .builtInWideAngleCamera]
+        return deviceTypes.lazy
+            .compactMap { AVCaptureDevice.default($0, for: .video, position: position) }
+            .first
+    }
+
+    /// The camera the session is using; on the session queue
+    private var videoDevice: AVCaptureDevice? {
+        session.inputs
+            .compactMap { $0 as? AVCaptureDeviceInput }
+            .first { $0.device.hasMediaType(.video) }?
+            .device
+    }
+
+    private func applyZoomFactor(_ zoomFactor: Double) {
+        sessionQueue.async {
+            guard let device = self.videoDevice else { return }
+            Self.setZoomFactor(zoomFactor, on: device)
+        }
+    }
+
+    /// On the session queue
+    nonisolated private static func setZoomFactor(_ zoomFactor: Double, on device: AVCaptureDevice) {
+        guard (try? device.lockForConfiguration()) != nil else { return }
+        // Assigning out of range throws, and during a flip the zoom can still
+        // be the other camera's
+        let videoZoomFactor = CGFloat(zoomFactor) / device.displayVideoZoomFactorMultiplier
+        device.videoZoomFactor = min(max(videoZoomFactor, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
+        device.unlockForConfiguration()
+    }
+
+    /// How far `device` zooms out and in as the Camera app counts it, up to
+    /// `maximumZoomFactor`
+    nonisolated private static func zoomFactorRange(of device: AVCaptureDevice) -> ClosedRange<Double> {
+        let multiplier = Double(device.displayVideoZoomFactorMultiplier)
+        let widest = Double(device.minAvailableVideoZoomFactor) * multiplier
+        let closest = min(Double(device.maxAvailableVideoZoomFactor) * multiplier, maximumZoomFactor)
+        return widest...max(widest, closest)
     }
 
     func getLatestFrameAsImage() -> UIImage? {
-        videoFrameDelegate.getLatestFrameAsImage()
+        if Self.simulatesCamera {
+            return Self.simulatedFrame
+        }
+        return videoFrameDelegate.getLatestFrameAsImage()
     }
 }
 
@@ -296,12 +488,25 @@ final class CameraSessionController: NSObject, ObservableObject {
 private final class VideoFrameDelegate: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private let lock = NSLock()
     private var _pixelBuffer: CVPixelBuffer?
+    private var onNextFrame: (@Sendable () -> Void)?
     private let ciContext = CIContext()
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lock.lock()
         _pixelBuffer = pixelBuffer
+        let onFrame = onNextFrame
+        onNextFrame = nil
+        lock.unlock()
+        onFrame?()
+    }
+
+    /// Drops the latest frame, and calls `onNextFrame` on the video output
+    /// queue once the next one arrives
+    func reset(onNextFrame: @escaping @Sendable () -> Void) {
+        lock.lock()
+        _pixelBuffer = nil
+        self.onNextFrame = onNextFrame
         lock.unlock()
     }
 
@@ -313,24 +518,5 @@ private final class VideoFrameDelegate: NSObject, AVCaptureVideoDataOutputSample
         let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
         guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return nil }
         return UIImage(cgImage: cgImage)
-    }
-}
-
-// MARK: - Photo Capture Handler
-
-private final class PhotoCaptureHandler: NSObject, AVCapturePhotoCaptureDelegate {
-    private let onCapture: @Sendable () -> Void
-
-    init(onCapture: @escaping @Sendable () -> Void) {
-        self.onCapture = onCapture
-        super.init()
-    }
-
-    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        guard error == nil,
-              let imageData = photo.fileDataRepresentation(),
-              let image = UIImage(data: imageData) else { return }
-        UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-        onCapture()
     }
 }

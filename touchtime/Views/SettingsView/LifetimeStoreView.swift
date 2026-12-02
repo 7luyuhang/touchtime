@@ -8,31 +8,40 @@
 import SwiftUI
 import StoreKit
 import UIKit
-import Shimmer
 import Combine
 import WeatherKit
-import VariableBlur
 
 struct LifetimeStoreView: View {
-    private static let productID = "com.time.lifetime"
+    /// The widest iPhone's width, for the store's column on wider screens.
+    private static let maximumColumnWidth: CGFloat = 440
+
+    /// Closes the store as soon as Lifetime is unlocked. Off when an owner
+    /// opens it from About, so it stays and thanks them instead.
+    private let dismissesWhenUnlocked: Bool
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @AppStorage("hasLifetimeAccess") private var hasLifetimeAccess = false
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("analogClockShowScale") private var analogClockShowScale = false
     @AppStorage("showWeather") private var showWeather = false
-    @StateObject private var weatherManager = WeatherManager()
-    @State private var product: Product?
-    @State private var purchaseState: PurchaseState = .loading
-    @State private var isRestoring = false
+    @ObservedObject private var weatherManager = WeatherManager.shared
     @State private var currentDate = Date()
+    /// Runs from 0 to 1 as the app icon emblem comes in.
+    @State private var emblemEntrance: Double = 0
+    /// The top of the showcase in the store's scrolling content, which
+    /// scrolling doesn't change. Nil until the showcase is first laid out.
+    @State private var showcaseOffset: CGFloat?
+    /// The top of the store's scroll view, in global coordinates: below the
+    /// navigation bar, where its content rests.
+    @State private var scrollViewTop: CGFloat?
+
+    nonisolated private static let scrollContentCoordinateSpaceName = "lifetime-store-scroll-content"
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    enum PurchaseState: Equatable {
-        case idle
-        case loading
-        case purchasing
+    init(dismissesWhenUnlocked: Bool = true) {
+        self.dismissesWhenUnlocked = dismissesWhenUnlocked
     }
 
     private enum ShowcaseComplication: Int, CaseIterable, Identifiable {
@@ -46,8 +55,11 @@ struct LifetimeStoreView: View {
         case moonSunAzimuth
         case weatherCondition
         case temperature
+        case temperatureRange
         case uvIndex
         case windDirection
+        case windSpeed
+        case pressure
 
         var id: Int { rawValue }
 
@@ -63,10 +75,19 @@ struct LifetimeStoreView: View {
             case .moonSunAzimuth: return String(localized: "Moon & Sun Azimuth")
             case .weatherCondition: return String(localized: "Weather Condition")
             case .temperature: return String(localized: "Temperature Indicator")
+            case .temperatureRange: return String(localized: "Temperature Range")
             case .uvIndex: return String(localized: "UV Index")
             case .windDirection: return String(localized: "Wind Direction")
+            case .windSpeed: return String(localized: "Wind Speed")
+            case .pressure: return String(localized: "Pressure")
             }
         }
+    }
+
+    /// On a wide screen (the unfolded iPhone Duo, either way up) the store
+    /// keeps to a phone-wide column.
+    private var usesPhoneColumn: Bool {
+        horizontalSizeClass == .regular
     }
 
     var body: some View {
@@ -79,6 +100,10 @@ struct LifetimeStoreView: View {
                 .blendMode(.plusLighter)
 
             GeometryReader { geometry in
+                let columnWidth = usesPhoneColumn
+                    ? min(geometry.size.width, Self.maximumColumnWidth)
+                    : geometry.size.width
+
                 ScrollView {
                     VStack(spacing: 24) {
                         // Optically centered in the space between the navigation
@@ -87,7 +112,7 @@ struct LifetimeStoreView: View {
                             .frame(maxHeight: .infinity, alignment: .opticalCenter)
 
                         VStack(spacing: 24) {
-                            complicationShowcaseRow(cardWidth: geometry.size.width - 48)
+                            complicationShowcaseRow(cardWidth: columnWidth - 48)
 
                             Text("And more features")
                                 .font(.subheadline.weight(.semibold))
@@ -96,16 +121,43 @@ struct LifetimeStoreView: View {
                                 .multilineTextAlignment(.center)
                                 .frame(maxWidth: .infinity)
                         }
+                        .onGeometryChange(for: CGFloat.self) { proxy in
+                            proxy.frame(in: .named(Self.scrollContentCoordinateSpaceName)).minY
+                        } action: { offset in
+                            showcaseOffset = offset
+                        }
                     }
                     .padding(24)
+                    .frame(maxWidth: usesPhoneColumn ? Self.maximumColumnWidth : nil)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: geometry.size.height, alignment: .bottom)
+                    .coordinateSpace(name: Self.scrollContentCoordinateSpaceName)
                 }
+                .scrollIndicators(.hidden)
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.frame(in: .global).minY
+                } action: { top in
+                    scrollViewTop = top
+                }
+            }
+
+            // Square darkening gradient at the top of the screen
+            GeometryReader { geometry in
+                LinearGradient(
+                    colors: [.black.opacity(0.10), .black.opacity(0)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .blendMode(.plusDarker)
+                .frame(height: geometry.size.width)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
             }
 
             // Progressive blur behind the bottom actions
             GeometryReader { geometry in
-                VariableBlurView(maxBlurRadius: 10, direction: .blurredBottomClearTop)
+                VariableBlurView(maxRadius: 10, edge: .bottom)
                     .frame(height: geometry.safeAreaInsets.bottom)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .ignoresSafeArea()
@@ -120,9 +172,14 @@ struct LifetimeStoreView: View {
                 SkyBackgroundView(
                     date: skyBackgroundDate,
                     timeZoneIdentifier: TimeZone.current.identifier,
-                    weatherCondition: showWeather
-                        ? weatherManager.weatherData[TimeZone.current.identifier]?.condition
-                        : nil,
+                    weatherCondition: weatherConditionForSky,
+                    showClouds: cloudsBottom != nil,
+                    // Local's clouds, as over its details
+                    cloudVariation: String(localized: "Local"),
+                    cloudScale: SunriseSunsetSheet.cloudScale,
+                    // Over the top of the store, around the emblem, and clear
+                    // over the showcase below it
+                    cloudsBottom: cloudsBottom,
                     appliesCardChrome: false
                 )
             }
@@ -132,39 +189,13 @@ struct LifetimeStoreView: View {
         .onReceive(timer) { _ in
             currentDate = Date()
         }
-        .task {
-            await refreshLifetimeStatus()
-            guard !hasLifetimeAccess else {
-                dismiss()
-                return
-            }
-            await loadProduct()
-        }
-        .task {
-            for await result in Transaction.updates {
-                do {
-                    let transaction = try checkVerified(result)
-
-                    if transaction.productID == Self.productID {
-                        await refreshLifetimeStatus()
-                    }
-
-                    await transaction.finish()
-                } catch {
-                    print("Failed to process transaction update: \(error)")
-                }
-            }
-        }
-        .onChange(of: hasLifetimeAccess) { _, newValue in
-            if newValue {
-                dismiss()
-            }
-        }
         .safeAreaInset(edge: .bottom) {
             bottomActions
         }
         .navigationTitle("Lifetime")
         .navigationBarTitleDisplayMode(.inline)
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .keepsSafeAreaAsNavigationBarMinimizes()
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button {
@@ -179,38 +210,46 @@ struct LifetimeStoreView: View {
             }
 
             // Redeem Code
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    if hapticEnabled {
-                        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            if !hasLifetimeAccess {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        if hapticEnabled {
+                            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                        }
+                        Task { @MainActor in
+                            await presentOfferCodeRedeemSheet()
+                        }
+                    } label: {
+                        Image(systemName: "infinity")
+                            .fontWeight(.semibold)
                     }
-                    Task { @MainActor in
-                        await presentOfferCodeRedeemSheet()
-                    }
-                } label: {
-                    Image(systemName: "infinity")
-                        .fontWeight(.semibold)
+                    .accessibilityLabel(Text("Redeem Code"))
                 }
-                .accessibilityLabel(Text("Redeem Code"))
             }
         }
     }
 
     // MARK: - App Icon Emblem
 
-    /// Liquid Glass plate in the app icon's shape: the rounded square (same
-    /// 100 pt / 26 pt-corner metrics as the icon in `AboutView`) with the
-    /// icon's circle subtracted from it (~77% of the side: the 0.8125 circle
-    /// layer at 0.95 scale in `TouchTimeApp.icon`), so the sky glow shows
-    /// through the cut-out.
+    /// Before purchase the emblem enters as the store opens. Lifetime owners
+    /// get the continuous chromatic orbit used by AboutView instead.
+    @ViewBuilder
     private var appIconEmblem: some View {
-        let plate = RoundedRectangle(cornerRadius: 26, style: .continuous)
-            .subtracting(Circle().scale(0.8125 * 0.95))
-
-        return plate
-            .fill(Color.white.opacity(0.05))
-            .glassEffect(.clear, in: plate)
-            .frame(width: 100, height: 100)
+        if hasLifetimeAccess {
+            AppIconEmblem()
+                .chromaticOrbit(rim: AppIconEmblem.plate)
+                .accessibilityElement()
+                .accessibilityLabel(Text("Lifetime"))
+        } else {
+            AppIconEmblem()
+                .chromaticEntrance(progress: emblemEntrance, rim: AppIconEmblem.plate)
+                .onAppear {
+                    // As the store finishes sliding up
+                    withAnimation(.smooth(duration: 1.0).delay(0.25)) {
+                        emblemEntrance = 1
+                    }
+                }
+        }
     }
 
     // MARK: - Complication Showcase
@@ -286,10 +325,14 @@ struct LifetimeStoreView: View {
             .frame(maxWidth: .infinity)
             .frame(height: showcaseHeight)
             .overlay(alignment: .leading) {
-                LocalAvailableTimePreview(date: previewDate, skyDate: currentDate)
-                    .frame(width: cardWidth, alignment: .leading)
-                    .padding(.leading, 24)
-                    .padding(.bottom, 56)
+                LocalAvailableTimePreview(
+                    date: previewDate,
+                    skyDate: currentDate,
+                    skyWeatherCondition: weatherConditionForSky
+                )
+                .frame(width: cardWidth, alignment: .leading)
+                .padding(.leading, 24)
+                .padding(.bottom, 56)
             }
             .skyBackgroundCardChrome(cornerRadius: 20)
     }
@@ -305,6 +348,21 @@ struct LifetimeStoreView: View {
     private var skyBackgroundDate: Date {
         let interval = currentDate.timeIntervalSinceReferenceDate
         return Date(timeIntervalSinceReferenceDate: (interval / 60).rounded(.down) * 60)
+    }
+
+    /// Where the sky's clouds give out: the top of the showcase as it rests,
+    /// in global coordinates, from measurements that scrolling doesn't
+    /// change. The clouds hold still as the store scrolls over them, as the
+    /// sky does: moved, the edge would reshape them, as they break up toward
+    /// it.
+    private var cloudsBottom: CGFloat? {
+        guard let showcaseOffset, let scrollViewTop else { return nil }
+        return scrollViewTop + showcaseOffset
+    }
+
+    private var weatherConditionForSky: WeatherCondition? {
+        guard showWeather else { return nil }
+        return weatherManager.weatherData[TimeZone.current.identifier]?.condition
     }
 
     private var complicationShowcase: some View {
@@ -416,6 +474,13 @@ struct LifetimeStoreView: View {
                 size: size,
                 useMaterialBackground: false
             )
+        case .temperatureRange:
+            TemperatureRangeIndicator(
+                date: currentDate,
+                timeZone: .current,
+                size: size,
+                useMaterialBackground: false
+            )
         case .uvIndex:
             UVIndexIndicator(
                 timeZone: .current,
@@ -428,162 +493,29 @@ struct LifetimeStoreView: View {
                 size: size,
                 useMaterialBackground: false
             )
+        case .windSpeed:
+            WindSpeedIndicator(
+                timeZone: .current,
+                size: size,
+                useMaterialBackground: false
+            )
+        case .pressure:
+            PressureIndicator(
+                timeZone: .current,
+                size: size,
+                useMaterialBackground: false
+            )
         }
     }
 
     private var bottomActions: some View {
-        VStack(spacing: 16) {
-            purchaseButton
-            footerActions
+        LifetimePurchaseActions {
+            if dismissesWhenUnlocked {
+                dismiss()
+            }
         }
         .padding(.horizontal, 24)
-    }
-
-    private var purchaseButton: some View {
-        Group {
-            if purchaseState == .purchasing || purchaseState == .loading {
-                ProgressView() // Purchasing / Loading Button
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical)
-                    .glassEffect(.clear.tint(.white.opacity(0.10)), in: Capsule(style: .continuous))
-                
-            } else if let product {
-                Button {
-                    if hapticEnabled {
-                        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-                    }
-                    
-                    Task {
-                        await purchase(product)
-                    }
-                } label: {
-                    Text("Continue for \(product.displayPrice)")
-                        .font(.headline)
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical)
-                        .contentShape(Capsule(style: .continuous))
-                        .glassEffect(.clear.interactive().tint(.white), in: Capsule(style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .disabled(purchaseState == .purchasing)
-            }
-        }
-    }
-
-    // Footer Actions
-    private var footerActions: some View {
-        HStack(spacing: 6) {
-            Link(String(localized: "Privacy Policy"), destination: URL(string: "https://www.handstime.app/privacy")!)
-                .buttonStyle(.plain)
-
-            Text("·")
-                .foregroundStyle(.secondary)
-
-            Button {
-                if hapticEnabled {
-                    UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-                }
-
-                Task {
-                    await restorePurchases()
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(String(localized: "Restore Purchases"))
-
-                    if isRestoring {
-                        ProgressView()
-                            .controlSize(.small)
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            .disabled(isRestoring)
-        }
-        .font(.caption.weight(.medium))
-        .foregroundStyle(.secondary)
-        .blendMode(.plusLighter)
-    }
-
-    @MainActor
-    private func loadProduct() async {
-        purchaseState = .loading
-
-        do {
-            let products = try await Product.products(for: [Self.productID])
-            product = products.first
-            purchaseState = product == nil
-            ? .idle
-            : .idle
-            if product == nil {
-                print("Unable to load lifetime option.")
-            }
-        } catch {
-            print("Failed to load lifetime product: \(error)")
-            print("Unable to load lifetime option.")
-            purchaseState = .idle
-        }
-    }
-
-    @MainActor
-    private func purchase(_ product: Product) async {
-        guard purchaseState != .purchasing else { return }
-
-        purchaseState = .purchasing
-
-        do {
-            let result = try await product.purchase()
-
-            switch result {
-            case .success(let verification):
-                do {
-                    let transaction = try checkVerified(verification)
-                    await transaction.finish()
-                    await refreshLifetimeStatus()
-                    purchaseState = .idle
-                } catch {
-                    print("Transaction verification failed: \(error)")
-                    print("Transaction couldn't be verified.")
-                    purchaseState = .idle
-                }
-
-            case .pending:
-                print("Purchase is pending approval.")
-                purchaseState = .idle
-
-            case .userCancelled:
-                purchaseState = .idle
-
-            @unknown default:
-                purchaseState = .idle
-            }
-        } catch {
-            print("Purchase error: \(error)")
-            print("Purchase failed. Please try again.")
-            purchaseState = .idle
-        }
-    }
-
-    @MainActor
-    private func restorePurchases() async {
-        guard !isRestoring else { return }
-
-        isRestoring = true
-
-        do {
-            try await AppStore.sync()
-            await refreshLifetimeStatus()
-            if hasLifetimeAccess {
-                dismiss()
-                return
-            }
-            print("No lifetime purchase found.")
-        } catch {
-            print("Failed to restore purchases: \(error)")
-        }
-
-        isRestoring = false
+        .frame(maxWidth: usesPhoneColumn ? Self.maximumColumnWidth : nil)
     }
 
     // MARK: - Offer Code Redemption
@@ -596,8 +528,8 @@ struct LifetimeStoreView: View {
         return scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
     }
 
-    // Redeemed transactions arrive through `Transaction.updates`, which then
-    // refreshes the lifetime status and dismisses the store.
+    // Redeemed transactions arrive through `Transaction.updates`, which the
+    // bottom actions watch to refresh the lifetime status and dismiss the store.
     @MainActor
     private func presentOfferCodeRedeemSheet() async {
         guard let windowScene = activeWindowScene else {
@@ -609,36 +541,6 @@ struct LifetimeStoreView: View {
             try await AppStore.presentOfferCodeRedeemSheet(in: windowScene)
         } catch {
             print("Failed to present offer code redemption sheet: \(error)")
-        }
-    }
-
-    @MainActor
-    private func refreshLifetimeStatus() async {
-        var isUnlocked = false
-
-        for await result in Transaction.currentEntitlements {
-            do {
-                let transaction = try checkVerified(result)
-                guard transaction.revocationDate == nil else { continue }
-
-                if transaction.productID == Self.productID {
-                    isUnlocked = true
-                    break
-                }
-            } catch {
-                print("Failed to verify lifetime entitlement: \(error)")
-            }
-        }
-
-        hasLifetimeAccess = isUnlocked
-    }
-
-    private func checkVerified<T>(_ result: VerificationResult<T>) throws -> T {
-        switch result {
-        case .unverified(_, let error):
-            throw error
-        case .verified(let safe):
-            return safe
         }
     }
 }
@@ -661,6 +563,22 @@ private extension Alignment {
         horizontal: .center,
         vertical: VerticalAlignment(OpticalCenterAlignment.self)
     )
+}
+
+// MARK: - Navigation Bar Minimization
+
+private extension View {
+    /// From iOS 27 the navigation bar can minimize as the store is scrolled,
+    /// and the safe area would shrink with it, moving where the store's
+    /// content rests, and with it where the sky's clouds give out.
+    @ViewBuilder
+    func keepsSafeAreaAsNavigationBarMinimizes() -> some View {
+        if #available(iOS 27.0, *) {
+            toolbarMinimizationSafeAreaAdjustment(.disabled, for: .navigationBar)
+        } else {
+            self
+        }
+    }
 }
 
 // MARK: - Centered Complication Scroll Behavior
@@ -724,6 +642,8 @@ private struct LocalAvailableTimePreview: View {
     let date: Date
     /// Drives only the sky gradient so it can follow the real current time.
     let skyDate: Date
+    /// The local weather the sky shows; nil keeps it clear.
+    let skyWeatherCondition: WeatherCondition?
 
     @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("dateStyle") private var dateStyle = "Relative"
@@ -797,7 +717,9 @@ private struct LocalAvailableTimePreview: View {
                         Color.black
                         SkyBackgroundView(
                             date: skyDate,
-                            timeZoneIdentifier: TimeZone.current.identifier
+                            timeZoneIdentifier: TimeZone.current.identifier,
+                            weatherCondition: skyWeatherCondition,
+                            showWeatherEffects: true
                         )
                     }
                 )

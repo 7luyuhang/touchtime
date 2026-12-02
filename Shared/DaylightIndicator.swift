@@ -14,6 +14,9 @@ import SwiftUI
 struct DaylightIndicator: View {
     let date: Date
     let timeZone: TimeZone
+    /// What the city's place is looked up by: `timeZone`'s identifier,
+    /// unless the city is another one in that zone.
+    let cityIdentifier: String
     let size: CGFloat
     let useMaterialBackground: Bool
     @State private var displayedSunDaylightBlend: Double = 0
@@ -34,9 +37,10 @@ struct DaylightIndicator: View {
         return cache
     }()
 
-    init(date: Date, timeZone: TimeZone, size: CGFloat, useMaterialBackground: Bool = false) {
+    init(date: Date, timeZone: TimeZone, size: CGFloat, useMaterialBackground: Bool = false, cityIdentifier: String? = nil) {
         self.date = date
         self.timeZone = timeZone
+        self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground
     }
@@ -45,14 +49,14 @@ struct DaylightIndicator: View {
         var calendar = Calendar.current
         calendar.timeZone = timeZone
         let components = calendar.dateComponents([.year, .month, .day], from: date)
-        let cacheKey = "\(timeZone.identifier)_daylight_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
+        let cacheKey = "\(cityIdentifier)_daylight_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
 
         if let cached = Self.sunTimesCache.object(forKey: cacheKey) {
             return cached.times
         }
 
         let times: SunTimes
-        if let coords = TimeZoneCoordinates.getCoordinate(for: timeZone.identifier) {
+        if let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) {
             let events = SolarCalculator.events(latitude: coords.latitude, longitude: coords.longitude, date: date, timeZone: timeZone)
             times = SunTimes(sunrise: events.sunrise, sunset: events.sunset)
         } else {

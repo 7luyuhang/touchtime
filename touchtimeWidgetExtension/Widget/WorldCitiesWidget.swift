@@ -29,11 +29,14 @@ struct WorldCityItem: Identifiable {
     let id: String
     let cityName: String
     let timeZoneIdentifier: String
+    /// What the city's weather, sky and sun are looked up by.
+    let cityIdentifier: String
 
-    init(id: String, cityName: String, timeZoneIdentifier: String) {
+    init(id: String, cityName: String, timeZoneIdentifier: String, cityIdentifier: String) {
         self.id = id
         self.cityName = cityName
         self.timeZoneIdentifier = timeZoneIdentifier
+        self.cityIdentifier = cityIdentifier
     }
 
     // Same stable id scheme as CityEntity: "<cityName>|<timeZoneIdentifier>"
@@ -41,7 +44,8 @@ struct WorldCityItem: Identifiable {
         self.init(
             id: "\(clock.cityName)|\(clock.timeZoneIdentifier)",
             cityName: clock.localizedCityName,
-            timeZoneIdentifier: clock.timeZoneIdentifier
+            timeZoneIdentifier: clock.timeZoneIdentifier,
+            cityIdentifier: clock.cityIdentifier
         )
     }
 }
@@ -111,7 +115,7 @@ struct WorldCitiesProvider: AppIntentTimelineProvider {
     func snapshot(for configuration: WorldCitiesIntent, in context: Context) async -> WorldCitiesEntry {
         // Snapshots must render fast: use the stored condition, no fetching.
         let resolved = resolveCities()
-        let condition = resolved.selected.flatMap { SharedWidgetStore.weatherCondition(for: $0.timeZoneIdentifier) }
+        let condition = resolved.selected.flatMap { SharedWidgetStore.weatherCondition(for: $0.cityIdentifier) }
         return makeEntry(for: configuration, resolved: resolved, date: Date(), weatherCondition: condition)
     }
 
@@ -121,8 +125,8 @@ struct WorldCitiesProvider: AppIntentTimelineProvider {
         // Refresh all four cities per reload (not just the selected one) so a
         // tap on any city finds a fresh cached condition and repaints its
         // weather sky instantly, without waiting on WeatherKit.
-        let conditions = await WidgetWeatherFetcher.conditions(for: resolved.cities.map(\.timeZoneIdentifier))
-        let condition = resolved.selected.flatMap { conditions[$0.timeZoneIdentifier] }
+        let conditions = await WidgetWeatherFetcher.conditions(for: resolved.cities.map(\.cityIdentifier))
+        let condition = resolved.selected.flatMap { conditions[$0.cityIdentifier] }
 
         var calendar = Calendar.current
         calendar.timeZone = TimeZone.current
@@ -175,7 +179,7 @@ struct WorldCitiesWidgetView: View {
             // Sky of the selected city.
             WidgetSkyBackground(
                 date: entry.date,
-                timeZoneIdentifier: entry.selectedCity?.timeZoneIdentifier ?? "Europe/London",
+                timeZoneIdentifier: entry.selectedCity?.cityIdentifier ?? "Europe/London",
                 weatherCondition: entry.weatherCondition
             )
         }
@@ -257,13 +261,13 @@ private struct WorldCityColumn: View {
                 showUTCHand: analogClockShowUTCHand
             )
         case .sunPosition:
-            SunPositionIndicator(date: date, timeZone: timeZone, size: size)
+            SunPositionIndicator(date: date, timeZone: timeZone, size: size, cityIdentifier: city.cityIdentifier)
         case .sunriseSunset:
-            SunriseSunsetIndicator(date: date, timeZone: timeZone, size: size)
+            SunriseSunsetIndicator(date: date, timeZone: timeZone, size: size, cityIdentifier: city.cityIdentifier)
         case .sunAzimuth:
-            SunAzimuthIndicator(date: date, timeZone: timeZone, size: size)
+            SunAzimuthIndicator(date: date, timeZone: timeZone, size: size, cityIdentifier: city.cityIdentifier)
         case .solarCurve:
-            SolarCurve(date: date, timeZone: timeZone, size: size, showSun: solarCurveShowSun)
+            SolarCurve(date: date, timeZone: timeZone, size: size, showSun: solarCurveShowSun, cityIdentifier: city.cityIdentifier)
         }
     }
 }

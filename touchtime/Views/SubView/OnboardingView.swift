@@ -7,7 +7,6 @@
 
 import SwiftUI
 import CoreHaptics
-import VariableBlur
 import Combine
 import WeatherKit
 
@@ -61,15 +60,17 @@ struct DotMatrixOverlay: View {
 
 struct OnboardingView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Binding var hasCompletedOnboarding: Bool
     @ObservedObject var weatherManager: WeatherManager
-    var isReviewing: Bool = false  // True when showing from Settings
+    var isReviewing: Bool = false  // True when showing from Settings, inside a NavigationStack for its close button
     @State private var animateIcon = false
     @State private var animateText = false
     @State private var animateButton = false
     @State private var currentPage = 1  // 1 intro, 2 features, 3 time format, 4 complication selection
     @State private var animateFeatures = false
     @State private var currentDate = Date()
+    @State private var containerWidth: CGFloat = 0
     @Namespace private var timeFormatNamespace
     @State private var hapticEngine: CHHapticEngine?
     @AppStorage("hapticEnabled") private var hapticEnabled = true
@@ -90,6 +91,8 @@ struct OnboardingView: View {
     @AppStorage("showTemperatureRange") private var showTemperatureRange = false
     @AppStorage("showUVIndex") private var showUVIndex = false
     @AppStorage("showWindDirection") private var showWindDirection = false
+    @AppStorage("showWindSpeed") private var showWindSpeed = false
+    @AppStorage("showPressure") private var showPressure = false
     @AppStorage("showDaylight") private var showDaylight = false
     @AppStorage("showTimeOverlay") private var showTimeOverlay = false
     @AppStorage("showSolarCurve") private var showSolarCurve = false
@@ -99,6 +102,9 @@ struct OnboardingView: View {
     @AppStorage("hasLifetimeAccess") private var hasLifetimeAccess = false
     
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    /// The widest iPhone's width, for the onboarding's column on wider screens.
+    private static let maximumColumnWidth: CGFloat = 440
     
     private enum OnboardingComplicationType: CaseIterable {
         case analogClock
@@ -112,6 +118,8 @@ struct OnboardingView: View {
         case temperatureRange
         case uvIndex
         case windDirection
+        case windSpeed
+        case pressure
         case daylight
         case timeOverlay
         case solarCurve
@@ -129,6 +137,8 @@ struct OnboardingView: View {
             case .temperatureRange: return String(localized: "Temperature Range")
             case .uvIndex: return String(localized: "UV Index")
             case .windDirection: return String(localized: "Wind Direction")
+            case .windSpeed: return String(localized: "Wind Speed")
+            case .pressure: return String(localized: "Pressure")
             case .daylight: return String(localized: "Daylight Curve")
             case .timeOverlay: return String(localized: "Time Overlay")
             case .solarCurve: return String(localized: "Solar Curve")
@@ -173,7 +183,35 @@ struct OnboardingView: View {
         showAnalogClock || showSunPosition || showSunAzimuth || effectiveShowMoonAzimuth
             || effectiveShowMoonSunAzimuth || showSunriseSunset || showWeatherCondition
             || showTemperatureIndicator || showTemperatureRange || showUVIndex || showWindDirection
-            || effectiveShowDaylight || effectiveShowTimeOverlay || showSolarCurve
+            || showWindSpeed || showPressure || effectiveShowDaylight || effectiveShowTimeOverlay || showSolarCurve
+    }
+
+    private var useMaterialComplicationBackground: Bool {
+        if #available(iOS 27.0, *) {
+            return false
+        } else {
+            return true
+        }
+    }
+
+    private var pageTitle: String {
+        switch currentPage {
+        case 3: return String(localized: "Time Format")
+        case 4: return String(localized: "Complications")
+        default: return ""
+        }
+    }
+
+    /// On a wide screen (the unfolded iPhone Duo, either way up) the
+    /// onboarding keeps to a phone-wide column.
+    private var usesPhoneColumn: Bool {
+        horizontalSizeClass == .regular
+    }
+
+    /// Space between the phone-wide column and each side of the screen.
+    private var columnInset: CGFloat {
+        guard usesPhoneColumn else { return 0 }
+        return max(0, (containerWidth - Self.maximumColumnWidth) / 2)
     }
     
     // Prepare haptic engine
@@ -241,6 +279,8 @@ struct OnboardingView: View {
             showTemperatureRange = selectedType == .temperatureRange
             showUVIndex = selectedType == .uvIndex
             showWindDirection = selectedType == .windDirection
+            showWindSpeed = selectedType == .windSpeed
+            showPressure = selectedType == .pressure
             showDaylight = selectedType == .daylight
             showTimeOverlay = selectedType == .timeOverlay
             showSolarCurve = selectedType == .solarCurve
@@ -255,6 +295,8 @@ struct OnboardingView: View {
             showTemperatureRange,
             showUVIndex,
             showWindDirection,
+            showWindSpeed,
+            showPressure,
             showDaylight,
             showTimeOverlay
         ].contains(true)
@@ -323,7 +365,7 @@ struct OnboardingView: View {
             
             // VariableBlur
             GeometryReader { geom in
-                VariableBlurView(maxBlurRadius: 10, direction: .blurredBottomClearTop)
+                VariableBlurView(maxRadius: 10, edge: .bottom)
                     .frame(height: geom.safeAreaInsets.bottom + 100)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .ignoresSafeArea()
@@ -344,12 +386,12 @@ struct OnboardingView: View {
                                 .frame(width: 100, height: 100)
                                 .blur(radius: 100)
                                 .blendMode(.plusLighter)
-                                .scaleEffect(animateIcon ? 1.0 : 0.85)
-                                .opacity(animateIcon ? 1.0 : 0.0)
-                                .offset(y: animateText ? 0 : 50)
-                                .animation(
-                                    .bouncy(duration: 2.5), value: animateIcon
-                                )
+                                .animation(.bouncy(duration: 2.5)) { content in
+                                    content
+                                        .scaleEffect(animateIcon ? 1.0 : 0.85)
+                                        .opacity(animateIcon ? 1.0 : 0.0)
+                                        .offset(y: animateText ? 0 : 50)
+                                }
                             Image("TouchTimeAppIcon")
                                 .resizable()
                                 .scaledToFit()
@@ -357,14 +399,14 @@ struct OnboardingView: View {
                                                 RoundedRectangle(cornerRadius: 28, style: .continuous)
                                 )
                                 .frame(width: 100, height: 100)
-                                .brightness(animateIcon ? 0 : 1.0)
-                                .blur(radius: animateIcon ? 0 : 25)
-                                .scaleEffect(animateIcon ? 1.0 : 0.5)
-                                .opacity(animateIcon ? 1.0 : 0.0)
-                                .offset(y: animateText ? 0 : 50)
-                                .animation(
-                                    .bouncy(duration: 1.0), value: animateIcon
-                                )
+                                .animation(.bouncy(duration: 1.0)) { content in
+                                    content
+                                        .brightness(animateIcon ? 0 : 1.0)
+                                        .blur(radius: animateIcon ? 0 : 25)
+                                        .scaleEffect(animateIcon ? 1.0 : 0.5)
+                                        .opacity(animateIcon ? 1.0 : 0.0)
+                                        .offset(y: animateText ? 0 : 50)
+                                }
                                 .onTapGesture {
                                     if hapticEnabled {
                                         let impactFeedback = UIImpactFeedbackGenerator(style: .soft)
@@ -377,24 +419,24 @@ struct OnboardingView: View {
                             // App Name
                             Text("Touch Time")
                                 .font(.system(size: 24).weight(.semibold))
-                                .blur(radius: animateText ? 0 : 10)
-                                .opacity(animateText ? 1.0 : 0.0)
-                                .offset(y: animateText ? 0 : 75)
-                                .animation(
-                                    .smooth(duration: 1.0),value: animateText
-                                )
+                                .animation(.smooth(duration: 1.0)) { content in
+                                    content
+                                        .blur(radius: animateText ? 0 : 10)
+                                        .opacity(animateText ? 1.0 : 0.0)
+                                        .offset(y: animateText ? 0 : 75)
+                                }
                             // Description
                             Text("The world time flows within the delicate sky")
                                 .foregroundStyle(.secondary)
                                 .blendMode(.plusLighter)
                                 .multilineTextAlignment(.center)
                                 .padding(.horizontal, 40)
-                                .blur(radius: animateText ? 0 : 10)
-                                .opacity(animateText ? 1.0 : 0.0)
-                                .offset(y: animateText ? 0 : 75)
-                                .animation(
-                                    .smooth(duration: 1.0),value: animateText
-                                )
+                                .animation(.smooth(duration: 1.0)) { content in
+                                    content
+                                        .blur(radius: animateText ? 0 : 10)
+                                        .opacity(animateText ? 1.0 : 0.0)
+                                        .offset(y: animateText ? 0 : 75)
+                                }
                         }
                     }
                     .transition(.blurReplace())
@@ -403,7 +445,7 @@ struct OnboardingView: View {
                     VStack(spacing: 16) {
                         FeatureRow(
                             icon: "clock",
-                            title: String(localized: "400+ cities worldwide"),
+                            title: String(localized: "700+ cities worldwide"),
                             isAnimated: animateFeatures
                         )
                         
@@ -445,13 +487,6 @@ struct OnboardingView: View {
                     
                     // Time Format (3) & Complications (4) — share one stable city card
                         VStack(spacing: 24) {
-
-                            Text(currentPage == 3 ? String(localized: "Time Format") : String(localized: "Complications"))
-                                .font(.headline)
-                                .foregroundStyle(.primary)
-                                .id(currentPage == 3 ? "onbHeaderTitleFormat" : "onbHeaderTitleComplication")
-                                .transition(.blurReplace())
-
                             Spacer()
 
                             Text(currentPage == 3 ? String(localized: "Choose your preferred time format") : String(localized: "Choose a complication to display more"))
@@ -471,7 +506,7 @@ struct OnboardingView: View {
                                         date: currentDate,
                                         size: 64,
                                         timeZone: TimeZone.current,
-                                        useMaterialBackground: true,
+                                        useMaterialBackground: useMaterialComplicationBackground,
                                         showScale: analogClockShowScale
                                     )
                                     .overlay(
@@ -486,7 +521,7 @@ struct OnboardingView: View {
                                         date: currentDate,
                                         timeZone: TimeZone.current,
                                         size: 64,
-                                        useMaterialBackground: true
+                                        useMaterialBackground: useMaterialComplicationBackground
                                     )
                                     .overlay(
                                         Circle()
@@ -500,7 +535,7 @@ struct OnboardingView: View {
                                         date: currentDate,
                                         timeZone: TimeZone.current,
                                         size: 64,
-                                        useMaterialBackground: true
+                                        useMaterialBackground: useMaterialComplicationBackground
                                     )
                                     .overlay(
                                         Circle()
@@ -514,7 +549,7 @@ struct OnboardingView: View {
                                         date: currentDate,
                                         timeZone: TimeZone.current,
                                         size: 64,
-                                        useMaterialBackground: true
+                                        useMaterialBackground: useMaterialComplicationBackground
                                     )
                                     .overlay(
                                         Circle()
@@ -528,7 +563,7 @@ struct OnboardingView: View {
                                         date: currentDate,
                                         timeZone: TimeZone.current,
                                         size: 64,
-                                        useMaterialBackground: true
+                                        useMaterialBackground: useMaterialComplicationBackground
                                     )
                                     .overlay(
                                         Circle()
@@ -542,7 +577,7 @@ struct OnboardingView: View {
                                         date: currentDate,
                                         timeZone: TimeZone.current,
                                         size: 64,
-                                        useMaterialBackground: true
+                                        useMaterialBackground: useMaterialComplicationBackground
                                     )
                                     .overlay(
                                         Circle()
@@ -556,7 +591,7 @@ struct OnboardingView: View {
                                         date: currentDate,
                                         timeZone: TimeZone.current,
                                         size: 64,
-                                        useMaterialBackground: true,
+                                        useMaterialBackground: useMaterialComplicationBackground,
                                         showSun: solarCurveShowSun
                                     )
                                     .overlay(
@@ -571,7 +606,7 @@ struct OnboardingView: View {
                                         date: currentDate,
                                         timeZone: TimeZone.current,
                                         size: 64,
-                                        useMaterialBackground: true
+                                        useMaterialBackground: useMaterialComplicationBackground
                                     )
                                     .overlay(
                                         Circle()
@@ -585,7 +620,7 @@ struct OnboardingView: View {
                                         date: currentDate,
                                         timeZone: TimeZone.current,
                                         size: 64,
-                                        useMaterialBackground: true
+                                        useMaterialBackground: useMaterialComplicationBackground
                                     )
                                     .overlay(
                                         Circle()
@@ -598,7 +633,7 @@ struct OnboardingView: View {
                                     WeatherConditionView(
                                         timeZone: TimeZone.current,
                                         size: 64,
-                                        useMaterialBackground: true
+                                        useMaterialBackground: useMaterialComplicationBackground
                                     )
                                     .environmentObject(weatherManager)
                                     .overlay(
@@ -612,7 +647,7 @@ struct OnboardingView: View {
                                     TemperatureIndicator(
                                         timeZone: TimeZone.current,
                                         size: 64,
-                                        useMaterialBackground: true
+                                        useMaterialBackground: useMaterialComplicationBackground
                                     )
                                     .environmentObject(weatherManager)
                                     .overlay(
@@ -627,7 +662,7 @@ struct OnboardingView: View {
                                         date: currentDate,
                                         timeZone: TimeZone.current,
                                         size: 64,
-                                        useMaterialBackground: true
+                                        useMaterialBackground: useMaterialComplicationBackground
                                     )
                                     .overlay(
                                         Circle()
@@ -640,7 +675,7 @@ struct OnboardingView: View {
                                     UVIndexIndicator(
                                         timeZone: TimeZone.current,
                                         size: 64,
-                                        useMaterialBackground: true
+                                        useMaterialBackground: useMaterialComplicationBackground
                                     )
                                     .environmentObject(weatherManager)
                                     .overlay(
@@ -654,7 +689,35 @@ struct OnboardingView: View {
                                     WindDirectionIndicator(
                                         timeZone: TimeZone.current,
                                         size: 64,
-                                        useMaterialBackground: true
+                                        useMaterialBackground: useMaterialComplicationBackground
+                                    )
+                                    .environmentObject(weatherManager)
+                                    .overlay(
+                                        Circle()
+                                            .stroke(Color.white.opacity(0.25), lineWidth: 0.5)
+                                            .blendMode(.plusLighter)
+                                    )
+                                }
+
+                                if canShowLifetimeWeatherComplications && showWindSpeed {
+                                    WindSpeedIndicator(
+                                        timeZone: TimeZone.current,
+                                        size: 64,
+                                        useMaterialBackground: useMaterialComplicationBackground
+                                    )
+                                    .environmentObject(weatherManager)
+                                    .overlay(
+                                        Circle()
+                                            .stroke(Color.white.opacity(0.25), lineWidth: 0.5)
+                                            .blendMode(.plusLighter)
+                                    )
+                                }
+
+                                if canShowLifetimeWeatherComplications && showPressure {
+                                    PressureIndicator(
+                                        timeZone: TimeZone.current,
+                                        size: 64,
+                                        useMaterialBackground: useMaterialComplicationBackground
                                     )
                                     .environmentObject(weatherManager)
                                     .overlay(
@@ -811,11 +874,33 @@ struct OnboardingView: View {
                                             )
                                             .environmentObject(weatherManager)
                                         }
+
+                                        complicationOption(type: .windSpeed, isSelected: showWindSpeed) {
+                                            WindSpeedIndicator(
+                                                timeZone: TimeZone.current,
+                                                size: 64,
+                                                useMaterialBackground: false
+                                            )
+                                            .environmentObject(weatherManager)
+                                        }
+
+                                        complicationOption(type: .pressure, isSelected: showPressure) {
+                                            PressureIndicator(
+                                                timeZone: TimeZone.current,
+                                                size: 64,
+                                                useMaterialBackground: false
+                                            )
+                                            .environmentObject(weatherManager)
+                                        }
                                     }
                                 }
                                 .padding(.horizontal, 24)
                                 .padding(.top, 8)
                             }
+                            // Scrolls out to the screen's edges, with its
+                            // options starting in line with the column
+                            .contentMargins(.horizontal, columnInset, for: .scrollContent)
+                            .padding(.horizontal, -columnInset)
                             .transition(.blurReplace())
                             }
 
@@ -913,32 +998,43 @@ struct OnboardingView: View {
                 }
                 .padding(.horizontal, 32)
                 .padding(.bottom, currentPage == 2 ? 0 : 16)
-                .scaleEffect(animateButton ? 1.0 : 0.85)
-                .opacity(animateButton ? 1.0 : 0.0)
-                .animation(
-                    .spring(duration: 1.0), value: animateButton
-                )
+                .animation(.spring(duration: 1.0)) { content in
+                    content
+                        .scaleEffect(animateButton ? 1.0 : 0.85)
+                        .opacity(animateButton ? 1.0 : 0.0)
+                }
   
             }
+            .frame(maxWidth: usesPhoneColumn ? Self.maximumColumnWidth : nil)
         }
-        .overlay(alignment: .topLeading) {
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { width in
+            containerWidth = width
+        }
+        .navigationTitle(pageTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(isReviewing || currentPage >= 3 ? .visible : .hidden, for: .navigationBar)
+        .toolbar {
             if isReviewing {
-                Button(action: {
-                    dismiss()
-                }) {
-                    Image(systemName: "xmark")
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
-                        .glassEffect(.clear.interactive())
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        if hapticEnabled {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        }
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
                 }
-                .padding(.leading)
             }
         }
         .onAppear {
             prepareHaptics()
             enforceComplicationAvailability()
             
+            // Their animations are scoped to the appear effects, not layout:
+            // in About's NavigationStack this runs before the page has its frame
             animateIcon = true
             animateText = true
             animateButton = true
@@ -958,6 +1054,8 @@ struct OnboardingView: View {
                 showTemperatureRange = false
                 showUVIndex = false
                 showWindDirection = false
+                showWindSpeed = false
+                showPressure = false
             }
         }
         .onChange(of: hasLifetimeAccess) { _, _ in
@@ -1114,9 +1212,11 @@ struct FeatureRow: View {
 }
 
 #Preview {
-    OnboardingView(
-        hasCompletedOnboarding: .constant(false),
-        weatherManager: WeatherManager()
-    )
-        .preferredColorScheme(.dark)
+    NavigationStack {
+        OnboardingView(
+            hasCompletedOnboarding: .constant(false),
+            weatherManager: WeatherManager.shared
+        )
+    }
+    .preferredColorScheme(.dark)
 }

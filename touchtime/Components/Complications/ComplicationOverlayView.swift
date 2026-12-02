@@ -16,6 +16,8 @@ struct ComplicationDisplayOptions: Equatable {
     let showTemperatureRange: Bool
     let showUVIndex: Bool
     let showWindDirection: Bool
+    let showWindSpeed: Bool
+    let showPressure: Bool
     let showSunAzimuth: Bool
     let showMoonAzimuth: Bool
     let showMoonSunAzimuth: Bool
@@ -33,6 +35,8 @@ struct ComplicationDisplayOptions: Equatable {
         showTemperatureRange ||
         showUVIndex ||
         showWindDirection ||
+        showWindSpeed ||
+        showPressure ||
         showSunAzimuth ||
         showMoonAzimuth ||
         showMoonSunAzimuth ||
@@ -46,6 +50,9 @@ struct ComplicationDisplayOptions: Equatable {
 struct ComplicationOverlayView: View {
     let date: Date
     let timeZone: TimeZone
+    /// The city's identifier when it isn't the one `timeZone` is named
+    /// after, for the sun, the moon and the weather where the city is.
+    var cityIdentifier: String? = nil
     let options: ComplicationDisplayOptions
     var size: CGFloat = 64
     var bottomPadding: CGFloat = 0
@@ -68,7 +75,8 @@ struct ComplicationOverlayView: View {
                 SunPositionIndicator(
                     date: date,
                     timeZone: timeZone,
-                    size: size
+                    size: size,
+                    cityIdentifier: cityIdentifier
                 )
                 .complicationOverlayStyle(bottomPadding: bottomPadding)
             }
@@ -76,7 +84,8 @@ struct ComplicationOverlayView: View {
             if options.showWeatherCondition {
                 WeatherConditionView(
                     timeZone: timeZone,
-                    size: size
+                    size: size,
+                    cityIdentifier: cityIdentifier
                 )
                 .environmentObject(weatherManager)
                 .complicationOverlayStyle(bottomPadding: bottomPadding)
@@ -85,7 +94,8 @@ struct ComplicationOverlayView: View {
             if options.showTemperatureIndicator {
                 TemperatureIndicator(
                     timeZone: timeZone,
-                    size: size
+                    size: size,
+                    cityIdentifier: cityIdentifier
                 )
                 .environmentObject(weatherManager)
                 .complicationOverlayStyle(bottomPadding: bottomPadding)
@@ -95,7 +105,8 @@ struct ComplicationOverlayView: View {
                 TemperatureRangeIndicator(
                     date: date,
                     timeZone: timeZone,
-                    size: size
+                    size: size,
+                    cityIdentifier: cityIdentifier
                 )
                 .complicationOverlayStyle(bottomPadding: bottomPadding)
             }
@@ -103,7 +114,8 @@ struct ComplicationOverlayView: View {
             if options.showUVIndex {
                 UVIndexIndicator(
                     timeZone: timeZone,
-                    size: size
+                    size: size,
+                    cityIdentifier: cityIdentifier
                 )
                 .environmentObject(weatherManager)
                 .complicationOverlayStyle(bottomPadding: bottomPadding)
@@ -112,7 +124,28 @@ struct ComplicationOverlayView: View {
             if options.showWindDirection {
                 WindDirectionIndicator(
                     timeZone: timeZone,
-                    size: size
+                    size: size,
+                    cityIdentifier: cityIdentifier
+                )
+                .environmentObject(weatherManager)
+                .complicationOverlayStyle(bottomPadding: bottomPadding)
+            }
+
+            if options.showWindSpeed {
+                WindSpeedIndicator(
+                    timeZone: timeZone,
+                    size: size,
+                    cityIdentifier: cityIdentifier
+                )
+                .environmentObject(weatherManager)
+                .complicationOverlayStyle(bottomPadding: bottomPadding)
+            }
+
+            if options.showPressure {
+                PressureIndicator(
+                    timeZone: timeZone,
+                    size: size,
+                    cityIdentifier: cityIdentifier
                 )
                 .environmentObject(weatherManager)
                 .complicationOverlayStyle(bottomPadding: bottomPadding)
@@ -122,7 +155,8 @@ struct ComplicationOverlayView: View {
                 SunAzimuthIndicator(
                     date: date,
                     timeZone: timeZone,
-                    size: size
+                    size: size,
+                    cityIdentifier: cityIdentifier
                 )
                 .complicationOverlayStyle(bottomPadding: bottomPadding)
             }
@@ -131,7 +165,8 @@ struct ComplicationOverlayView: View {
                 MoonAzimuthIndicator(
                     date: date,
                     timeZone: timeZone,
-                    size: size
+                    size: size,
+                    cityIdentifier: cityIdentifier
                 )
                 .complicationOverlayStyle(bottomPadding: bottomPadding)
             }
@@ -140,7 +175,8 @@ struct ComplicationOverlayView: View {
                 MoonSunAzimuthIndicator(
                     date: date,
                     timeZone: timeZone,
-                    size: size
+                    size: size,
+                    cityIdentifier: cityIdentifier
                 )
                 .complicationOverlayStyle(bottomPadding: bottomPadding)
             }
@@ -149,7 +185,8 @@ struct ComplicationOverlayView: View {
                 SunriseSunsetIndicator(
                     date: date,
                     timeZone: timeZone,
-                    size: size
+                    size: size,
+                    cityIdentifier: cityIdentifier
                 )
                 .complicationOverlayStyle(bottomPadding: bottomPadding)
             }
@@ -158,7 +195,8 @@ struct ComplicationOverlayView: View {
                 DaylightIndicator(
                     date: date,
                     timeZone: timeZone,
-                    size: size
+                    size: size,
+                    cityIdentifier: cityIdentifier
                 )
                 .complicationOverlayStyle(bottomPadding: bottomPadding)
             }
@@ -177,7 +215,8 @@ struct ComplicationOverlayView: View {
                     date: date,
                     timeZone: timeZone,
                     size: size,
-                    showSun: options.solarCurveShowSun
+                    showSun: options.solarCurveShowSun,
+                    cityIdentifier: cityIdentifier
                 )
                 .complicationOverlayStyle(bottomPadding: bottomPadding)
             }

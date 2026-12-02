@@ -10,7 +10,13 @@ import SwiftUI
 struct SolarCurve: View {
     let date: Date
     let timeZone: TimeZone
+    /// What the city's place is looked up by: `timeZone`'s identifier,
+    /// unless the city is another one in that zone.
+    let cityIdentifier: String
     let size: CGFloat
+    let height: CGFloat
+    let sunDiameter: CGFloat
+    private let clipsToCircle: Bool
     let useMaterialBackground: Bool
     let showBackground: Bool
     let showSun: Bool
@@ -21,7 +27,10 @@ struct SolarCurve: View {
     
     // Cache the Path to avoid recreating it on every body update
     @State private var cachedPath: Path?
-    @State private var cachedDayKey: String = ""
+    private struct PathKey: Equatable {
+        let day: String
+        let size: CGSize
+    }
     
     // Cache daily sun times per timezone to avoid repeated calculations
     private struct SunTimes {
@@ -63,10 +72,16 @@ struct SolarCurve: View {
         return cache
     }()
     
-    init(date: Date, timeZone: TimeZone, size: CGFloat, useMaterialBackground: Bool = false, showBackground: Bool = true, showSun: Bool = false) {
+    /// Omit `height` for the circular complication, or supply it for a
+    /// rectangular chart. Both layouts use the same curve and sun position.
+    init(date: Date, timeZone: TimeZone, size: CGFloat, height: CGFloat? = nil, useMaterialBackground: Bool = false, showBackground: Bool = true, showSun: Bool = false, sunDiameter: CGFloat? = nil, cityIdentifier: String? = nil) {
         self.date = date
         self.timeZone = timeZone
+        self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
+        self.height = height ?? size
+        self.sunDiameter = sunDiameter ?? size * 0.15
+        self.clipsToCircle = height == nil
         self.useMaterialBackground = useMaterialBackground
         self.showBackground = showBackground
         self.showSun = showSun
@@ -77,7 +92,7 @@ struct SolarCurve: View {
         var calendar = Calendar.current
         calendar.timeZone = timeZone
         let components = calendar.dateComponents([.year, .month, .day], from: date)
-        return "\(timeZone.identifier)_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)"
+        return "\(cityIdentifier)_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)"
     }
     
     // Create Path from normalized curve data using a Catmull-Rom spline converted to
@@ -86,7 +101,7 @@ struct SolarCurve: View {
     // with continuous tangents, avoiding visible kinks at the hourly sample points.
     private func createPath(from curveData: CurveData) -> Path {
         var path = Path()
-        let points = curveData.curvePoints.map { CGPoint(x: $0.x * size, y: $0.y * size) }
+        let points = curveData.curvePoints.map { CGPoint(x: $0.x * size, y: $0.y * height) }
         guard points.count > 1 else { return path }
         
         path.move(to: points[0])
@@ -119,7 +134,7 @@ struct SolarCurve: View {
         var calendar = Calendar.current
         calendar.timeZone = timeZone
         let components = calendar.dateComponents([.year, .month, .day], from: date)
-        let cacheKey = "\(timeZone.identifier)_solarcurve_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
+        let cacheKey = "\(cityIdentifier)_solarcurve_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
         
         // Lock-free read from NSCache (thread-safe without blocking)
         if let cached = SolarCurve.sunTimesCache.object(forKey: cacheKey) {
@@ -127,7 +142,7 @@ struct SolarCurve: View {
         }
         
         let times: SunTimes
-        if let coords = TimeZoneCoordinates.getCoordinate(for: timeZone.identifier) {
+        if let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) {
             let events = SolarCalculator.events(latitude: coords.latitude, longitude: coords.longitude, date: date, timeZone: timeZone)
             times = SunTimes(sunrise: events.sunrise, sunset: events.sunset, solarNoon: events.solarNoon)
         } else {
@@ -151,7 +166,7 @@ struct SolarCurve: View {
         var calendar = Calendar.current
         calendar.timeZone = timeZone
         let components = calendar.dateComponents([.year, .month, .day], from: date)
-        let cacheKey = "\(timeZone.identifier)_curve_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
+        let cacheKey = "\(cityIdentifier)_curve_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
         
         // Lock-free read from NSCache
         if let cached = SolarCurve.curveDataCache.object(forKey: cacheKey) {
@@ -179,7 +194,7 @@ struct SolarCurve: View {
         let amplitude = Self.amplitude
         
         // Calculate points every hour (24 points total: 0, 1, 2, ..., 24) - cached per day
-        guard let coords = TimeZoneCoordinates.getCoordinate(for: timeZone.identifier) else {
+        guard let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) else {
             // Fallback: use simple cosine approximation
             for hour in 0...24 {
                 let hours = Double(hour)
@@ -216,7 +231,7 @@ struct SolarCurve: View {
     
     // Sun position at a given time in unit space (0...1). Uses the same
     // altitude mapping as the curve points so the dot always sits on the curve.
-    fileprivate static func sunUnitPosition(for date: Date, timeZone: TimeZone) -> CGPoint {
+    fileprivate static func sunUnitPosition(for date: Date, timeZone: TimeZone, cityIdentifier: String) -> CGPoint {
         var calendar = Calendar.current
         calendar.timeZone = timeZone
         let startOfDay = calendar.startOfDay(for: date)
@@ -225,7 +240,7 @@ struct SolarCurve: View {
         let x = min(max(elapsed / dayInSeconds, 0), 1)
         
         let sunAltitude: Double
-        if let coords = TimeZoneCoordinates.getCoordinate(for: timeZone.identifier) {
+        if let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) {
             sunAltitude = SolarCalculator.position(latitude: coords.latitude, longitude: coords.longitude, date: date).altitude
         } else {
             // Fallback: same cosine approximation as the curve
@@ -237,6 +252,24 @@ struct SolarCurve: View {
         let normalizedAltitude = max(-90, min(90, sunAltitude))
         let y = horizonY - (normalizedAltitude / 90.0) * amplitude
         return CGPoint(x: x, y: y)
+    }
+
+    private var sunCutoutMask: some View {
+        Rectangle()
+            .fill(.white)
+            .overlay {
+                if showSun {
+                    // Cut out to the stroke's outer edge: its 1.5-point
+                    // width adds 0.75 points to the radius. The lines
+                    // meet the ring without adding light beneath it.
+                    Circle()
+                        .fill(.white)
+                        .frame(width: sunDiameter + 1.5, height: sunDiameter + 1.5)
+                        .modifier(SunAlongCurveModifier(date: date, timeZone: timeZone, cityIdentifier: cityIdentifier, size: size, height: height))
+                        .blendMode(.destinationOut)
+                }
+            }
+            .compositingGroup()
     }
     
     var body: some View {
@@ -261,51 +294,50 @@ struct SolarCurve: View {
                 }
             }
             
-            // Curve above horizon (opacity 1.0)
+            // Blend the white daylight stroke normally so its antialiased
+            // edge does not saturate against a bright sky.
             curvePath
-                .stroke(Color.white.opacity(1.0), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-                .blendMode(.plusLighter)
+                .stroke(Color.white, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
                 .mask {
                     Rectangle()
-                        .frame(width: size * 2, height: size / 2)
-                        .offset(y: -size / 4)
+                        .frame(width: size * 2, height: height / 2)
+                        .offset(y: -height / 4)
                 }
-            
-            // Curve below horizon (opacity 0.3)
-            // blendMode must come after drawingGroup: the offscreen Metal texture
-            // flattens any blend applied inside it, so applying plusLighter outside
-            // keeps the additive blend against the background.
-            curvePath
-                .stroke(Color.white.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-                .mask {
-                    Rectangle()
-                        .frame(width: size * 2, height: size / 2)
-                        .offset(y: size / 4)
-                }
-                .drawingGroup() // Optimize rendering with Metal
-                .blendMode(.plusLighter)
-            
-            // Horizon line (horizontal line at center)
-            Capsule()
-                .fill(.white.opacity(0.25))
-                .frame(width: size, height: 1)
-                .offset(y: 0)
-                .blendMode(.plusLighter)
+                .mask { sunCutoutMask }
+
+            ZStack {
+                // Curve below horizon (opacity 0.3)
+                curvePath
+                    .stroke(Color.white.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                    .mask {
+                        Rectangle()
+                            .frame(width: size * 2, height: height / 2)
+                            .offset(y: height / 4)
+                    }
+
+                // Horizon line (horizontal line at center)
+                Capsule()
+                    .fill(.white.opacity(0.25))
+                    .frame(width: size, height: 1)
+            }
+            .mask { sunCutoutMask }
+            // Keep the additive blend outside the offscreen texture so it
+            // still blends against the sky after the cutout is rendered.
+            .drawingGroup()
+            .blendMode(.plusLighter)
             
             // Sun indicator at the current time position on the curve:
             // filled above the horizon, outlined below (like SunriseSunsetIndicator)
             if showSun {
-                let sunDiameter = size * 0.15
-                
                 // Filled portion (above horizon) - masked by the day half
                 Circle()
                     .fill(.white)
                     .frame(width: sunDiameter + 1.5, height: sunDiameter + 1.5)
-                    .modifier(SunAlongCurveModifier(date: date, timeZone: timeZone, size: size))
+                    .modifier(SunAlongCurveModifier(date: date, timeZone: timeZone, cityIdentifier: cityIdentifier, size: size, height: height))
                     .mask {
                         Rectangle()
-                            .frame(width: size * 2, height: size / 2)
-                            .offset(y: -size / 4)
+                            .frame(width: size * 2, height: height / 2)
+                            .offset(y: -height / 4)
                     }
                     .blendMode(.plusLighter)
                 
@@ -313,36 +345,21 @@ struct SolarCurve: View {
                 Circle()
                     .stroke(.white, lineWidth: 1.5)
                     .frame(width: sunDiameter, height: sunDiameter)
-                    .modifier(SunAlongCurveModifier(date: date, timeZone: timeZone, size: size))
+                    .modifier(SunAlongCurveModifier(date: date, timeZone: timeZone, cityIdentifier: cityIdentifier, size: size, height: height))
                     .mask {
                         Rectangle()
-                            .frame(width: size * 2, height: size / 2)
-                            .offset(y: size / 4)
+                            .frame(width: size * 2, height: height / 2)
+                            .offset(y: height / 4)
                     }
                     .opacity(0.5)
                     .blendMode(.plusLighter)
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(Circle()) // Ensure all content is clipped to circle boundary
-        .onChange(of: date) { oldDate, newDate in
-            // Only update path when day actually changes (not just time)
-            let oldDayKey = dayKey(for: oldDate)
-            let newDayKey = dayKey(for: newDate)
-            if oldDayKey != newDayKey {
-                let curveData = cachedCurveData(for: newDate)
-                cachedPath = createPath(from: curveData)
-                cachedDayKey = newDayKey
-            }
-        }
-        .onAppear {
-            // Initialize cached path on first appearance
-            let currentDayKey = dayKey(for: date)
-            if cachedPath == nil || cachedDayKey != currentDayKey {
-                let curveData = cachedCurveData(for: date)
-                cachedPath = createPath(from: curveData)
-                cachedDayKey = currentDayKey
-            }
+        .frame(width: size, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: clipsToCircle ? size / 2 : 0))
+        .onChange(of: PathKey(day: dayKey(for: date), size: CGSize(width: size, height: height)), initial: true) { _, _ in
+            // Rebuild only for a new local day, timezone, or layout size.
+            cachedPath = createPath(from: cachedCurveData(for: date))
         }
     }
 }
@@ -361,11 +378,13 @@ private struct SunAlongCurveModifier: ViewModifier, Animatable {
     var angle: AnimatablePair<Double, Double>
     let startOfDay: Date
     let timeZone: TimeZone
+    let cityIdentifier: String
     let size: CGFloat
+    let height: CGFloat
     
     private static let dayInSeconds: Double = 24 * 60 * 60
     
-    init(date: Date, timeZone: TimeZone, size: CGFloat) {
+    init(date: Date, timeZone: TimeZone, cityIdentifier: String, size: CGFloat, height: CGFloat) {
         var calendar = Calendar.current
         calendar.timeZone = timeZone
         let startOfDay = calendar.startOfDay(for: date)
@@ -373,7 +392,9 @@ private struct SunAlongCurveModifier: ViewModifier, Animatable {
         self.angle = AnimatablePair(cos(radians), sin(radians))
         self.startOfDay = startOfDay
         self.timeZone = timeZone
+        self.cityIdentifier = cityIdentifier
         self.size = size
+        self.height = height
     }
     
     var animatableData: AnimatablePair<Double, Double> {
@@ -387,12 +408,12 @@ private struct SunAlongCurveModifier: ViewModifier, Animatable {
         var radians = atan2(angle.second, angle.first)
         if radians < 0 { radians += 2 * .pi }
         let date = startOfDay.addingTimeInterval(radians / (2 * .pi) * Self.dayInSeconds)
-        return SolarCurve.sunUnitPosition(for: date, timeZone: timeZone)
+        return SolarCurve.sunUnitPosition(for: date, timeZone: timeZone, cityIdentifier: cityIdentifier)
     }
     
     func body(content: Content) -> some View {
         let point = sunPoint
-        content.position(x: point.x * size, y: point.y * size)
+        content.position(x: point.x * size, y: point.y * height)
     }
 }
 

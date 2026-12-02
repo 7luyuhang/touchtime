@@ -15,6 +15,10 @@ struct SetAlarmSheet: View {
         case oldestFirst
     }
 
+    /// The widest iPhone's width: a sheet wider than this is on the unfolded
+    /// iPhone Duo.
+    private static let maximumPhoneWidth: CGFloat = 440
+
     @Environment(\.dismiss) private var dismiss
     @State private var alarmRecords: [AlarmRecord] = []
     @State private var authorizationState: AlarmManager.AuthorizationState = AlarmManager.shared.authorizationState
@@ -28,6 +32,9 @@ struct SetAlarmSheet: View {
     @State private var showLocalCityTimeAdjustmentSheet = false
     @State private var localCityTimeOffset: TimeInterval = 0
     @State private var localShowScrollTimeButtons = false
+    // Unfolded iPhone Duo: the repeat days are capsules sharing the row's
+    // width, instead of circles spread across it
+    @State private var usesCapsuleWeekdays = false
 
     @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("hapticEnabled") private var hapticEnabled = true
@@ -78,6 +85,7 @@ struct SetAlarmSheet: View {
             alarmsPage
             .navigationTitle(String(localized: "Alarms"))
             .navigationBarTitleDisplayMode(.inline)
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -164,6 +172,11 @@ struct SetAlarmSheet: View {
                     .tint(.blue)
                 }
             }
+        }
+        .onGeometryChange(for: Bool.self) { proxy in
+            proxy.size.width > Self.maximumPhoneWidth
+        } action: { isWiderThanPhone in
+            usesCapsuleWeekdays = isWiderThanPhone
         }
         .sheet(isPresented: $showLocalCityTimeAdjustmentSheet) {
             CityTimeAdjustmentSheet(
@@ -427,15 +440,7 @@ struct SetAlarmSheet: View {
             // Avoid duplicate-ID failures if a system alarm with the same ID still exists.
             try? alarmManager.cancel(id: record.id)
 
-            try await AlarmSupport.scheduleAlarm(
-                id: record.id,
-                hour: record.hour,
-                minute: record.minute,
-                eventTitle: record.eventTitle,
-                repeatRule: record.repeatRule,
-                repeatWeekdays: record.repeatWeekdays,
-                using: alarmManager
-            )
+            try await AlarmSupport.scheduleAlarm(for: record, using: alarmManager)
         } catch {
             if let index = alarmRecords.firstIndex(where: { $0.id == record.id }) {
                 alarmRecords[index].isEnabled = false
@@ -620,15 +625,7 @@ struct SetAlarmSheet: View {
             do {
                 // Avoid duplicate-ID failures if a system alarm with the same ID still exists.
                 try? alarmManager.cancel(id: record.id)
-                try await AlarmSupport.scheduleAlarm(
-                    id: record.id,
-                    hour: record.hour,
-                    minute: record.minute,
-                    eventTitle: record.eventTitle,
-                    repeatRule: record.repeatRule,
-                    repeatWeekdays: record.repeatWeekdays,
-                    using: alarmManager
-                )
+                try await AlarmSupport.scheduleAlarm(for: record, using: alarmManager)
                 alarmRecords[index].isEnabled = true
             } catch {
                 if firstError == nil {
@@ -693,15 +690,9 @@ struct SetAlarmSheet: View {
 
         do {
             try? alarmManager.cancel(id: record.id)
-            try await AlarmSupport.scheduleAlarm(
-                id: record.id,
-                hour: record.hour,
-                minute: record.minute,
-                eventTitle: updatedTitle,
-                repeatRule: record.repeatRule,
-                repeatWeekdays: record.repeatWeekdays,
-                using: alarmManager
-            )
+            var renamedRecord = record
+            renamedRecord.eventTitle = updatedTitle
+            try await AlarmSupport.scheduleAlarm(for: renamedRecord, using: alarmManager)
 
             if let rescheduledIndex = alarmRecords.firstIndex(where: { $0.id == record.id }),
                !alarmRecords[rescheduledIndex].isEnabled {
@@ -716,15 +707,7 @@ struct SetAlarmSheet: View {
                 saveAlarmRecords()
             }
 
-            try? await AlarmSupport.scheduleAlarm(
-                id: record.id,
-                hour: record.hour,
-                minute: record.minute,
-                eventTitle: previousTitle,
-                repeatRule: record.repeatRule,
-                repeatWeekdays: record.repeatWeekdays,
-                using: alarmManager
-            )
+            try? await AlarmSupport.scheduleAlarm(for: record, using: alarmManager)
             synchronizeWithSystemAlarms()
             presentError(error)
         }
@@ -745,9 +728,9 @@ struct SetAlarmSheet: View {
 
     @ViewBuilder
     private func repeatWeekdayRow(for record: AlarmRecord) -> some View {
-        HStack(spacing: 0) {
+        HStack(spacing: usesCapsuleWeekdays ? 8 : 0) {
             ForEach(Array(repeatWeekdayOptions.enumerated()), id: \.element.index) { index, weekday in
-                if index > 0 {
+                if index > 0 && !usesCapsuleWeekdays {
                     Spacer(minLength: 0)
                 }
 
@@ -757,16 +740,23 @@ struct SetAlarmSheet: View {
                     }
                 } label: {
                     let isSelected = record.repeatWeekdays.contains(weekday.index)
+                    let fill = isSelected ? Color.white : Color.black.opacity(0.20)
                     Text(weekday.name)
                         .font(.callout)
                         .fontWeight(.semibold)
                         .fontDesign(.rounded)
                         .foregroundStyle(isSelected ? Color.black : Color.white)
-                        .frame(width: 36, height: 36)
-                        .background(
-                            Circle()
-                                .fill(isSelected ? Color.white : Color.black.opacity(0.20))
-                        )
+                        .frame(minWidth: 36, maxWidth: usesCapsuleWeekdays ? .infinity : 36)
+                        .frame(height: 36)
+                        .background {
+                            if usesCapsuleWeekdays {
+                                Capsule(style: .continuous)
+                                    .fill(fill)
+                            } else {
+                                Circle()
+                                    .fill(fill)
+                            }
+                        }
                 }
                 .buttonStyle(.plain)
             }
@@ -837,7 +827,7 @@ struct SetAlarmSheet: View {
         }
 
         alarmRecords[index].repeatRule = repeatRule
-        alarmRecords[index].repeatWeekdays = normalizedWeekdays
+        alarmRecords[index].setRepeatWeekdays(normalizedWeekdays)
         saveAlarmRecords()
 
         guard baseRecord.isEnabled else {
@@ -849,33 +839,17 @@ struct SetAlarmSheet: View {
 
         do {
             try? alarmManager.cancel(id: updatedRecord.id)
-            try await AlarmSupport.scheduleAlarm(
-                id: updatedRecord.id,
-                hour: updatedRecord.hour,
-                minute: updatedRecord.minute,
-                eventTitle: updatedRecord.eventTitle,
-                repeatRule: updatedRecord.repeatRule,
-                repeatWeekdays: updatedRecord.repeatWeekdays,
-                using: alarmManager
-            )
+            try await AlarmSupport.scheduleAlarm(for: updatedRecord, using: alarmManager)
             synchronizeWithSystemAlarms()
             triggerHaptic()
         } catch {
             if let restoreIndex = alarmRecords.firstIndex(where: { $0.id == recordID }) {
                 alarmRecords[restoreIndex].repeatRule = previousRule
-                alarmRecords[restoreIndex].repeatWeekdays = previousWeekdays
+                alarmRecords[restoreIndex].setRepeatWeekdays(previousWeekdays)
                 saveAlarmRecords()
             }
 
-            try? await AlarmSupport.scheduleAlarm(
-                id: baseRecord.id,
-                hour: baseRecord.hour,
-                minute: baseRecord.minute,
-                eventTitle: baseRecord.eventTitle,
-                repeatRule: previousRule,
-                repeatWeekdays: previousWeekdays,
-                using: alarmManager
-            )
+            try? await AlarmSupport.scheduleAlarm(for: baseRecord, using: alarmManager)
             synchronizeWithSystemAlarms()
             presentError(error)
         }

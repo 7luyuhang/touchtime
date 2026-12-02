@@ -19,21 +19,30 @@ private struct DotsWorldMapSelection: Identifiable, Equatable {
 struct DotsWorldMapView: View {
     let timeZoneIdentifiers: [String]
     let date: Date
+    /// Called for a double tap anywhere on the map, with the latitude and
+    /// longitude under it. Only while it's set does a tap on a city dot wait
+    /// to rule out a double tap.
+    let onDoubleTap: ((_ latitude: Double, _ longitude: Double) -> Void)?
 
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @State private var canvasSize: CGSize = .zero
     @State private var selection: DotsWorldMapSelection?
 
     /// How far (in points) a tap may land from a city dot and still count.
-    private static let tapTolerance: CGFloat = 24
+    static let tapTolerance: CGFloat = 24
 
     init(timeZoneIdentifier: String, date: Date) {
         self.init(timeZoneIdentifiers: [timeZoneIdentifier], date: date)
     }
 
-    init(timeZoneIdentifiers: [String], date: Date) {
+    init(
+        timeZoneIdentifiers: [String],
+        date: Date,
+        onDoubleTap: ((_ latitude: Double, _ longitude: Double) -> Void)? = nil
+    ) {
         self.timeZoneIdentifiers = timeZoneIdentifiers
         self.date = date
+        self.onDoubleTap = onDoubleTap
     }
 
     var body: some View {
@@ -49,6 +58,14 @@ struct DotsWorldMapView: View {
                 } action: { size in
                     canvasSize = size
                 }
+                // Ahead of the single tap, so a double tap isn't also taken as one
+                .gesture(
+                    SpatialTapGesture(count: 2).onEnded { value in
+                        guard let coordinate = coordinate(at: value.location, grid: grid) else { return }
+                        onDoubleTap?(coordinate.latitude, coordinate.longitude)
+                    },
+                    isEnabled: onDoubleTap != nil
+                )
                 .onTapGesture { location in
                     guard let cellIndex = nearestCityCell(to: location, in: citiesByCell.keys, grid: grid) else { return }
                     if hapticEnabled {
@@ -60,30 +77,9 @@ struct DotsWorldMapView: View {
                     item: $selection,
                     attachmentAnchor: .rect(.rect(anchorRect(for: selection, grid: grid)))
                 ) { selected in
-                    let selectedCities = citiesByCell[selected.id] ?? []
-
-                    VStack(alignment: .center, spacing: 10) {
-                        ForEach(Array(selectedCities.enumerated()), id: \.offset) { index, identifier in
-                            Text(Self.cityDisplayName(for: identifier))
-                                .font(.subheadline.weight(.medium))
-
-                            if index < selectedCities.count - 1 {
-                                Divider()
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .presentationCompactAdaptation(.popover)
+                    DotsWorldMapCitiesPopover(identifiers: citiesByCell[selected.id] ?? [])
                 }
         }
-    }
-
-    /// City name for the popover, localized the same way as the city list.
-    private static func cityDisplayName(for identifier: String) -> String {
-        let cityName = identifier.split(separator: "/").last
-            .map { $0.replacingOccurrences(of: "_", with: " ") } ?? identifier
-        return String(localized: String.LocalizationValue(cityName))
     }
 
     /// The city cell nearest to a tap, or nil when none is within tolerance.
@@ -101,10 +97,50 @@ struct DotsWorldMapView: View {
         return nearest?.index
     }
 
+    /// The latitude and longitude under a point on the map, or nil before
+    /// the map is laid out.
+    private func coordinate(at location: CGPoint, grid: DotsWorldMapGrid) -> (latitude: Double, longitude: Double)? {
+        guard canvasSize.width > 0 else { return nil }
+        let artworkFrame = DotsWorldMapLayout(grid: grid, size: canvasSize).artworkFrame
+        return (
+            latitude: grid.latitude(atUnitY: (location.y - artworkFrame.minY) / artworkFrame.height),
+            longitude: grid.longitude(atUnitX: (location.x - artworkFrame.minX) / artworkFrame.width)
+        )
+    }
+
     /// Cell rect in canvas coordinates, used to anchor the popover arrow.
     private func anchorRect(for selection: DotsWorldMapSelection?, grid: DotsWorldMapGrid) -> CGRect {
         guard let selection, canvasSize.width > 0 else { return .zero }
         return DotsWorldMapLayout(grid: grid, size: canvasSize)
             .cellRect(column: selection.id % grid.columns, row: selection.id / grid.columns)
+    }
+}
+
+/// The popover listing the city (or cities) sharing a tapped dot, on the
+/// map and on the globe alike.
+struct DotsWorldMapCitiesPopover: View {
+    let identifiers: [String]
+
+    var body: some View {
+        VStack(alignment: .center, spacing: 10) {
+            ForEach(Array(identifiers.enumerated()), id: \.offset) { index, identifier in
+                Text(Self.cityDisplayName(for: identifier))
+                    .font(.subheadline.weight(.medium))
+
+                if index < identifiers.count - 1 {
+                    Divider()
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .presentationCompactAdaptation(.popover)
+    }
+
+    /// City name, localized the same way as the city list.
+    private static func cityDisplayName(for identifier: String) -> String {
+        let cityName = identifier.split(separator: "/").last
+            .map { $0.replacingOccurrences(of: "_", with: " ") } ?? identifier
+        return String(localized: String.LocalizationValue(cityName))
     }
 }

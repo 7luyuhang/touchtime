@@ -15,6 +15,7 @@ struct ArrangeListView: View {
     @AppStorage("customLocalName") private var customLocalName = ""
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("showWhatsNewLongpressCollection") private var showWhatsNewLongpressCollection = true
+    @AppStorage("hasLifetimeAccess") private var hasLifetimeAccess = false
     
     let currentDate: Date
     let timeOffset: TimeInterval
@@ -32,10 +33,19 @@ struct ArrangeListView: View {
     @State private var showRenameCollectionAlert = false
     @State private var collectionToRename: CityCollection?
     @State private var renameCollectionName = ""
+    @State private var showLifetimeStore = false
     
     // UserDefaults key for storing world clocks
     private let worldClocksKey = "savedWorldClocks"
     private let collectionsKey = "savedCityCollections"
+    
+    // Free users can keep up to this many collections; more requires
+    // lifetime access
+    private static let freeCollectionLimit = 3
+    
+    var hasReachedFreeCollectionLimit: Bool {
+        !hasLifetimeAccess && collections.count >= Self.freeCollectionLimit
+    }
     
     // Get local city name from timezone
     var localCityName: String {
@@ -194,11 +204,10 @@ struct ArrangeListView: View {
         currentDate.addingTimeInterval(timeOffset)
     }
     
-    // Pinned countdowns in the order Home shows them (by target date)
+    // Pinned countdowns in the order Home shows them, as dragged in the
+    // Pinned Countdowns section
     var pinnedCountdowns: [CountdownItem] {
-        countdownStore.countdowns
-            .filter(\.isPinned)
-            .sorted { $0.effectiveTargetDate(at: adjustedNow) < $1.effectiveTargetDate(at: adjustedNow) }
+        countdownStore.pinnedCountdowns(at: adjustedNow)
     }
     
     // Pinned countdowns that were added to the collection
@@ -262,8 +271,8 @@ struct ArrangeListView: View {
     // Sort cities from West to East (by longitude, smallest to largest)
     func sortCitiesWestToEast() {
         worldClocks.sort { clock1, clock2 in
-            let coords1 = TimeZoneCoordinates.getCoordinate(for: clock1.timeZoneIdentifier)
-            let coords2 = TimeZoneCoordinates.getCoordinate(for: clock2.timeZoneIdentifier)
+            let coords1 = TimeZoneCoordinates.getCoordinate(for: clock1.cityIdentifier)
+            let coords2 = TimeZoneCoordinates.getCoordinate(for: clock2.cityIdentifier)
             return (coords1?.longitude ?? 0) < (coords2?.longitude ?? 0)
         }
         saveWorldClocks()
@@ -277,8 +286,8 @@ struct ArrangeListView: View {
     // Sort cities from East to West (by longitude, largest to smallest)
     func sortCitiesEastToWest() {
         worldClocks.sort { clock1, clock2 in
-            let coords1 = TimeZoneCoordinates.getCoordinate(for: clock1.timeZoneIdentifier)
-            let coords2 = TimeZoneCoordinates.getCoordinate(for: clock2.timeZoneIdentifier)
+            let coords1 = TimeZoneCoordinates.getCoordinate(for: clock1.cityIdentifier)
+            let coords2 = TimeZoneCoordinates.getCoordinate(for: clock2.cityIdentifier)
             return (coords1?.longitude ?? 0) > (coords2?.longitude ?? 0)
         }
         saveWorldClocks()
@@ -408,7 +417,8 @@ struct ArrangeListView: View {
                                     }
                                 )
                             ) {
-                                // Pinned Countdowns in Collection (always above the cities, not reorderable)
+                                // Pinned Countdowns in Collection (always above the cities, in the
+                                // Pinned Countdowns section's order, not reorderable on their own)
                                 ForEach(pinnedCountdowns(in: collection)) { countdown in
                                     HStack {
                                         Text(countdown.title)
@@ -510,8 +520,8 @@ struct ArrangeListView: View {
                     }
                 }
                 
-                // Pinned Countdowns Section: same row design as All Cities,
-                // but countdowns keep Home's date order and can't be dragged
+                // Pinned Countdowns Section: same row design as All Cities;
+                // dragging sets the order of the countdown cards on Home
                 if !pinnedCountdowns.isEmpty {
                     Section {
                         ForEach(pinnedCountdowns) { countdown in
@@ -554,9 +564,25 @@ struct ArrangeListView: View {
                                 countdownDateText(for: countdown)
                                     .monospacedDigit()
                                     .foregroundStyle(.secondary)
+                                
+                                // Drag hint, once there's more than one to order
+                                if pinnedCountdowns.count > 1 {
+                                    Image(systemName: "line.3.horizontal")
+                                        .font(.title3)
+                                        .foregroundStyle(.tertiary)
+                                }
                             }
                             .deleteDisabled(true)
-                            .moveDisabled(true)
+                        }
+                        .onMove { source, destination in
+                            var reordered = pinnedCountdowns
+                            reordered.move(fromOffsets: source, toOffset: destination)
+                            countdownStore.pinnedOrder = reordered.map(\.id)
+                            if hapticEnabled {
+                                let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                                impactFeedback.prepare()
+                                impactFeedback.impactOccurred()
+                            }
                         }
                     } header: {
                         Text("Pinned Countdowns")
@@ -729,6 +755,7 @@ struct ArrangeListView: View {
             .listStyle(.insetGrouped)
             .navigationTitle("Arrange")
             .navigationBarTitleDisplayMode(.inline)
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .onAppear {
                 loadCollections()
             }
@@ -736,13 +763,21 @@ struct ArrangeListView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        showAddCollectionAlert = true
-                        if hapticEnabled {
-                            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-                            impactFeedback.impactOccurred()
+                        if hasReachedFreeCollectionLimit {
+                            showLifetimeStore = true
+                            if hapticEnabled {
+                                let notificationFeedback = UINotificationFeedbackGenerator()
+                                notificationFeedback.notificationOccurred(.error)
+                            }
+                        } else {
+                            showAddCollectionAlert = true
+                            if hapticEnabled {
+                                let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                                impactFeedback.impactOccurred()
+                            }
                         }
                     } label: {
-                        Image(systemName: "plus")
+                        Image(systemName: hasReachedFreeCollectionLimit ? "lock.fill" : "plus")
                     }
                 }
                 
@@ -783,6 +818,11 @@ struct ArrangeListView: View {
                 .disabled(renameCollectionName.isEmpty)
             } message: {
                 Text(String(localized: "Enter a new name for your collection"))
+            }
+            .fullScreenCover(isPresented: $showLifetimeStore) {
+                NavigationStack {
+                    LifetimeStoreView()
+                }
             }
         }
         .presentationDragIndicator(.visible)

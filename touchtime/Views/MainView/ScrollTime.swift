@@ -28,6 +28,9 @@ struct ScrollTimeView: View {
 
     private let minuteStep: TimeInterval = 60
     private let controlHeight: CGFloat = 52
+    /// Glass ID of the collapsed pill. One of the expanded quick-action
+    /// capsules shares it so the pill morphs into (and back from) it.
+    private let collapsedControlGlassID = "scrollTimeControl"
 
     @Binding var timeOffset: TimeInterval
     @Binding var showButtons: Bool
@@ -37,6 +40,7 @@ struct ScrollTimeView: View {
     var onAlarmTap: (() -> Void)? = nil
     var onTimerTap: (() -> Void)? = nil
     var onCountdownTap: (() -> Void)? = nil
+    var onStopwatchTap: (() -> Void)? = nil
     var onTimerResetTap: (() -> Void)? = nil
     var onTimerPlayPauseTap: (() -> Void)? = nil
     var timerPlayPauseSymbol: String = "play.fill"
@@ -79,6 +83,8 @@ struct ScrollTimeView: View {
     // Set once the user has double-tapped the pill to open the expanded
     // controls. Until then the idle label advertises the gesture.
     @AppStorage("hasDiscoveredScrollTimeDoubleTap") private var hasDiscoveredScrollTimeDoubleTap = false
+    // Which tools the double-tap reveals, chosen in Settings → Custom Quick Actions
+    @AppStorage(ScrollTimeQuickAction.storageKey) private var quickActionsStorage = ""
     @AppStorage("resetCount") private var resetCount: Int = 0
     @AppStorage("continuousScrollMode") private var continuousScrollMode = true
     @Environment(\.requestReview) private var requestReview
@@ -403,11 +409,16 @@ struct ScrollTimeView: View {
             
             let timeString = formatter.string(from: adjustedDate)
             
-            // Format date - use different format for Chinese locale
+            // Format date - use different formats for Chinese, Japanese and Korean locales
             formatter.locale = Locale.current
-            if Locale.current.language.languageCode?.identifier == "zh" {
+            switch Locale.current.language.languageCode?.identifier {
+            case "zh":
                 formatter.dateFormat = "MMMd日 E"
-            } else {
+            case "ja":
+                formatter.dateFormat = "MMMd日(E)"
+            case "ko":
+                formatter.dateFormat = "MMM d일 (E)"
+            default:
                 formatter.dateFormat = "E, d MMM"
             }
             let dateString = formatter.string(from: adjustedDate)
@@ -658,6 +669,27 @@ struct ScrollTimeView: View {
         }
     }
 
+    private func handleStopwatchAction() {
+        if let onStopwatchTap {
+            onStopwatchTap()
+        } else {
+            NotificationCenter.default.post(name: NSNotification.Name("ShowStopwatchSheet"), object: nil)
+        }
+    }
+
+    private func handleQuickAction(_ action: ScrollTimeQuickAction) {
+        switch action {
+        case .alarm:
+            handleAlarmAction()
+        case .timer:
+            handleTimerAction()
+        case .stopwatch:
+            handleStopwatchAction()
+        case .countdown:
+            handleCountdownAction()
+        }
+    }
+
     private func handleTimerResetAction() {
         onTimerResetTap?()
     }
@@ -734,7 +766,7 @@ struct ScrollTimeView: View {
         .frame(height: controlHeight)
         .contentShape(Rectangle())
         .glassEffect(.regular.interactive())
-        .glassEffectID("timerControl", in: glassNamespace)
+        .glassEffectID(collapsedControlGlassID, in: glassNamespace)
         .glassEffectTransition(.matchedGeometry)
         .gesture(scrollDragGesture)
         .onTapGesture(count: 2) {
@@ -743,26 +775,35 @@ struct ScrollTimeView: View {
         }
     }
 
-    // Double-tap Feature: icon-only capsules for Alarm, Timer and Countdown,
-    // then the close button. The visible titles are gone, so each action
-    // keeps its name as the accessibility label.
+    /// The user's quick actions (Settings → Custom Quick Actions), in their chosen order.
+    private var quickActions: [ScrollTimeQuickAction] {
+        ScrollTimeQuickAction.selection(from: quickActionsStorage)
+    }
+
+    /// The quick action whose capsule the collapsed pill morphs into: the
+    /// second one when there are several (keeps the morph centered), otherwise
+    /// the only one.
+    private var morphAnchorAction: ScrollTimeQuickAction? {
+        let actions = quickActions
+        return actions.count > 1 ? actions[1] : actions.first
+    }
+
+    // Double-tap Feature: icon-only capsules for the user's quick actions
+    // (1–3 of Alarm, Timer, Stopwatch, Countdown), then the close button.
+    // The visible titles are gone, so each action keeps its name as the
+    // accessibility label.
     @ViewBuilder
-    private var alarmTimerCloseButtons: some View {
+    private var quickActionButtons: some View {
         HStack(spacing: 5) {
-            expandedControlButton(systemImage: "alarm", glassID: "alarmControl") {
-                handleAlarmAction()
+            ForEach(quickActions) { action in
+                expandedControlButton(
+                    systemImage: action.systemImage,
+                    glassID: action == morphAnchorAction ? collapsedControlGlassID : "\(action.rawValue)Control"
+                ) {
+                    handleQuickAction(action)
+                }
+                .accessibilityLabel(Text(action.localizedName))
             }
-            .accessibilityLabel(Text("Alarm"))
-
-            expandedControlButton(systemImage: "timer", glassID: "timerControl") {
-                handleTimerAction()
-            }
-            .accessibilityLabel(Text("Timer"))
-
-            expandedControlButton(systemImage: "hourglass", glassID: "countdownControl") {
-                handleCountdownAction()
-            }
-            .accessibilityLabel(Text("Countdown"))
 
             expandedControlButton(systemImage: "xmark", glassID: "closeControl", hapticStyle: .rigid) { }
         }
@@ -783,50 +824,55 @@ struct ScrollTimeView: View {
             action()
             collapseActionButtons()
         } label: {
+            // The content shape has to be on the label: on the Button it
+            // doesn't widen the tap, so only the glyph fired the action while
+            // the interactive glass still reacted to the whole capsule.
             Image(systemName: systemImage)
                 .font(.title3.weight(.medium))
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
         .frame(height: controlHeight)
-        .contentShape(Capsule(style: .continuous))
         .glassEffect(.regular.interactive())
         .glassEffectID(glassID, in: glassNamespace)
         .glassEffectTransition(.matchedGeometry)
     }
 
-    // Timer Controls
+    // Timer Controls: Start → Reset / Pause → Reset / Resume
     @ViewBuilder
     private var timerControlButtons: some View {
         HStack(spacing: 8) {
-            Button {
-                triggerControlHaptic(style: .soft)
-                handleTimerResetAction()
-                collapseActionButtons()
-            } label: {
-                ZStack {
-                    Capsule(style: .continuous)
-                        .fill(.clear)
+            if !isStartTimerPlayPauseAction {
+                Button {
+                    triggerControlHaptic(style: .soft)
+                    handleTimerResetAction()
+                    collapseActionButtons()
+                } label: {
+                    ZStack {
+                        Capsule(style: .continuous)
+                            .fill(.clear)
 
-                    HStack {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.headline)
-                        Text("Reset")
+                        HStack {
+                            Image(systemName: "arrow.counterclockwise")
+                                .font(.headline)
+                            Text("Reset")
+                        }
                     }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Capsule(style: .continuous))
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Capsule(style: .continuous))
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
+                .frame(height: controlHeight)
+                .glassEffect(.regular.interactive())
+                .glassEffectID("timerResetControl", in: glassNamespace)
+                .glassEffectTransition(.materialize)
             }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
-            .frame(height: controlHeight)
-            .glassEffect(.regular.interactive())
-            .glassEffectID("timerResetControl", in: glassNamespace)
-            .glassEffectTransition(.matchedGeometry)
 
             Button {
                 triggerControlHaptic(style: .soft)
@@ -854,7 +900,7 @@ struct ScrollTimeView: View {
                     }
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(isStartTimerPlayPauseAction ? .black : .primary)
+                .foregroundStyle(.black)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Capsule(style: .continuous))
                 .animation(.spring(duration: 0.25), value: timerPlayPauseSymbol)
@@ -862,15 +908,12 @@ struct ScrollTimeView: View {
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity)
             .frame(height: controlHeight)
-            .glassEffect(
-                isStartTimerPlayPauseAction
-                    ? .regular.tint(.white).interactive()
-                    : .regular.interactive()
-            )
+            .glassEffect(.regular.tint(.white).interactive())
             .glassEffectID("timerPlayPauseControl", in: glassNamespace)
             .glassEffectTransition(.materialize)
         }
         .frame(maxWidth: .infinity)
+        .animation(.spring(duration: 0.25), value: resolvedTimerPlayPauseTitle)
     }
 
     // Stopwatch Controls: Start → Lap / Stop → Reset / Start → (at 99:59:59.99) Reset
@@ -882,7 +925,7 @@ struct ScrollTimeView: View {
         HStack(spacing: 8) {
             if stopwatchControlsState != .idle {
                 stopwatchControlButton(
-                    systemImage: isRunning ? "stopwatch" : "arrow.counterclockwise",
+                    systemImage: isRunning ? "forward.frame.fill" : "arrow.counterclockwise",
                     title: isRunning ? String(localized: "Lap") : String(localized: "Reset"),
                     isProminent: false,
                     glassID: "stopwatchLapResetControl",
@@ -957,7 +1000,7 @@ struct ScrollTimeView: View {
     private var splitActionButtons: some View {
         switch expandedControlsMode {
         case .alarmTimerClose:
-            alarmTimerCloseButtons
+            quickActionButtons
         case .timerControls:
             timerControlButtons
         case .stopwatchControls:
@@ -1147,7 +1190,14 @@ struct ScrollTimeView: View {
             }
             showButtons = false
         }
-        .onChange(of: timeOffset) { _, newValue in
+        .onChange(of: quickActionsStorage) { _, _ in
+            // The capsules are rebuilt from the new selection; collapse so the
+            // pill morphs into the updated set on the next double-tap.
+            showButtons = false
+        }
+        // Also on appear: this view can be created while time is already
+        // scrolled, and a drag continues from `accumulatedOffset`
+        .onChange(of: timeOffset, initial: true) { _, newValue in
             if dragOffset == 0,
                !inertiaActive,
                newValue != snappedToWholeMinute(accumulatedOffset) {
@@ -1245,12 +1295,12 @@ struct ScrollTimeDotsIndicator: View, Animatable {
 
     // 2pt ticks every 10pt: the same density as the previous static row of
     // 24 dots with 8pt gaps.
-    private static let tickSpacing: CGFloat = 10
-    private static let tickWidth: CGFloat = 2
-    private static let minorHeight: CGFloat = 8
-    private static let majorHeight: CGFloat = 12
+    static let tickSpacing: CGFloat = 10
+    static let tickWidth: CGFloat = 2
+    static let minorHeight: CGFloat = 8
+    static let majorHeight: CGFloat = 12
     /// Four short ticks between each taller major tick (period of five).
-    private static let majorInterval = 5
+    static let majorInterval = 5
 
     var body: some View {
         Canvas { context, size in

@@ -10,6 +10,9 @@ import SwiftUI
 struct MoonAzimuthIndicator: View {
     let date: Date
     let timeZone: TimeZone
+    /// What the city's place is looked up by: `timeZone`'s identifier,
+    /// unless the city is another one in that zone.
+    let cityIdentifier: String
     let size: CGFloat
     let useMaterialBackground: Bool
     private let previewAzimuthDegrees: Double?
@@ -44,10 +47,12 @@ struct MoonAzimuthIndicator: View {
         useMaterialBackground: Bool = false,
         previewAzimuthDegrees: Double? = nil,
         previewAltitudeDegrees: Double? = nil,
-        previewPhase: MoonPhase? = nil
+        previewPhase: MoonPhase? = nil,
+        cityIdentifier: String? = nil
     ) {
         self.date = date
         self.timeZone = timeZone
+        self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground
         self.previewAzimuthDegrees = previewAzimuthDegrees
@@ -108,7 +113,7 @@ struct MoonAzimuthIndicator: View {
         var calendar = Calendar.current
         calendar.timeZone = timeZone
         let components = calendar.dateComponents([.year, .month, .day], from: date)
-        let cacheKey = "\(timeZone.identifier)_moon_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
+        let cacheKey = "\(cityIdentifier)_moon_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
 
         if let cached = Self.moonDataCache.object(forKey: cacheKey) {
             return cached.data
@@ -119,7 +124,7 @@ struct MoonAzimuthIndicator: View {
         var altitudes: [Double] = []
         let phase: MoonPhase
 
-        if let coords = TimeZoneCoordinates.getCoordinate(for: timeZone.identifier) {
+        if let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) {
             for hour in 0...24 {
                 let hourDate = startOfDay.addingTimeInterval(Double(hour) * 3600)
                 let position = MoonAstronomy.position(latitude: coords.latitude, longitude: coords.longitude, date: hourDate)

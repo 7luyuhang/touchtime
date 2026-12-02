@@ -25,6 +25,8 @@ struct SettingsView: View {
     @AppStorage("dateStyle") private var dateStyle = "Relative"
     @AppStorage("showWeather") private var showWeather = false
     @AppStorage("useCelsius") private var useCelsius = true
+    @AppStorage(WindSpeedUnit.storageKey) private var windSpeedUnit = WindSpeedUnit.kilometersPerHour
+    @AppStorage(PressureUnit.storageKey) private var pressureUnit = PressureUnit.millibars
     @AppStorage("showAnalogClock") private var showAnalogClock = false
     @AppStorage("analogClockShowScale") private var analogClockShowScale = false
     @AppStorage("showSunPosition") private var showSunPosition = false
@@ -33,6 +35,8 @@ struct SettingsView: View {
     @AppStorage("showTemperatureRange") private var showTemperatureRange = false
     @AppStorage("showUVIndex") private var showUVIndex = false
     @AppStorage("showWindDirection") private var showWindDirection = false
+    @AppStorage("showWindSpeed") private var showWindSpeed = false
+    @AppStorage("showPressure") private var showPressure = false
     @AppStorage("showSunAzimuth") private var showSunAzimuth = false
     @AppStorage("showMoonAzimuth") private var showMoonAzimuth = false
     @AppStorage("showMoonSunAzimuth") private var showMoonSunAzimuth = false
@@ -42,7 +46,7 @@ struct SettingsView: View {
     @AppStorage("showSolarCurve") private var showSolarCurve = false
     @AppStorage("solarCurveShowSun") private var solarCurveShowSun = false
     @AppStorage("showArcIndicator") private var showArcIndicator = true // Default turn on
-    @AppStorage("showSunriseSunsetLines") private var showSunriseSunsetLines = false
+    @AppStorage("showSunriseSunsetLines") private var showSunriseSunsetLines = true
     @AppStorage("showGoldenHour") private var showGoldenHour = false
     @AppStorage("showMinuteHand") private var showMinuteHand = true
     @AppStorage("showUTCHand") private var showUTCHand = true
@@ -59,6 +63,7 @@ struct SettingsView: View {
     @State private var showSupportLove = false
     @State private var showComplicationsSheet = false
     @State private var showWidgetSheet = false
+    @State private var showAppleWatchIntroSheet = false
     @State private var touchTimeIconShakes = 0
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var weatherManager: WeatherManager
@@ -101,6 +106,8 @@ struct SettingsView: View {
         case temperatureRange
         case uvIndex
         case windDirection
+        case windSpeed
+        case pressure
         case daylight
         case timeOverlay
         case solarCurve
@@ -129,6 +136,10 @@ struct SettingsView: View {
                 return String(localized: "UV Index")
             case .windDirection:
                 return String(localized: "Wind Direction")
+            case .windSpeed:
+                return String(localized: "Wind Speed")
+            case .pressure:
+                return String(localized: "Pressure")
             case .daylight:
                 return String(localized: "Daylight Curve")
             case .timeOverlay:
@@ -195,6 +206,10 @@ struct SettingsView: View {
             return .uvIndex
         } else if effectiveShowWindDirection {
             return .windDirection
+        } else if effectiveShowWindSpeed {
+            return .windSpeed
+        } else if effectiveShowPressure {
+            return .pressure
         } else if effectiveShowDaylight {
             return .daylight
         } else if effectiveShowTimeOverlay {
@@ -228,6 +243,14 @@ struct SettingsView: View {
 
     private var effectiveShowWindDirection: Bool {
         hasLifetimeAccess && showWeather && showWindDirection
+    }
+
+    private var effectiveShowWindSpeed: Bool {
+        hasLifetimeAccess && showWeather && showWindSpeed
+    }
+
+    private var effectiveShowPressure: Bool {
+        hasLifetimeAccess && showWeather && showPressure
     }
 
     private var effectiveShowMoonAzimuth: Bool {
@@ -300,8 +323,30 @@ struct SettingsView: View {
         )
     }
 
+    // e.g. "Celsius · mph · mbar"
+    private var unitsSummary: String {
+        let temperatureUnit = useCelsius ? String(localized: "Celsius") : String(localized: "Fahrenheit")
+        return "\(temperatureUnit) · \(windSpeedUnit.localizedSymbol) · \(pressureUnit.localizedSymbol)"
+    }
+
+    // On while `option` is selected; tapping it again keeps it selected
+    private func selectionBinding<Value: Equatable>(_ selection: Binding<Value>, option: Value) -> Binding<Bool> {
+        Binding(
+            get: { selection.wrappedValue == option },
+            set: { isOn in
+                if isOn {
+                    selection.wrappedValue = option
+                }
+            }
+        )
+    }
+
     private var hourlyNotificationCitySummary: String {
-        let selected = worldClocks.filter { hourlyNotificationCityIds.contains($0.id) }
+        let selected = HourlyNotificationManager.selectedClocks(
+            for: hourlyNotificationCityIds,
+            in: worldClocks,
+            showLocalTime: showLocalTime
+        )
         switch selected.count {
         case 0:
             return String(localized: "None")
@@ -357,6 +402,13 @@ struct SettingsView: View {
             .transition(.identity)
     }
 
+    /// `false` gives the complication its glass, which the preview only uses
+    /// from iOS 27
+    private var previewComplicationUsesMaterialBackground: Bool {
+        guard #available(iOS 27.0, *) else { return true }
+        return false
+    }
+
     @ViewBuilder
     private func previewComplicationContent(for complication: PreviewComplication) -> some View {
         switch complication {
@@ -365,7 +417,7 @@ struct SettingsView: View {
                 date: currentDate,
                 size: 64,
                 timeZone: TimeZone.current,
-                useMaterialBackground: true,
+                useMaterialBackground: previewComplicationUsesMaterialBackground,
                 showScale: analogClockShowScale
             )
         case .sunElevation:
@@ -373,48 +425,48 @@ struct SettingsView: View {
                 date: currentDate,
                 timeZone: TimeZone.current,
                 size: 64,
-                useMaterialBackground: true
+                useMaterialBackground: previewComplicationUsesMaterialBackground
             )
         case .sunAzimuth:
             SunAzimuthIndicator(
                 date: currentDate,
                 timeZone: TimeZone.current,
                 size: 64,
-                useMaterialBackground: true
+                useMaterialBackground: previewComplicationUsesMaterialBackground
             )
         case .moonAzimuth:
             MoonAzimuthIndicator(
                 date: currentDate,
                 timeZone: TimeZone.current,
                 size: 64,
-                useMaterialBackground: true
+                useMaterialBackground: previewComplicationUsesMaterialBackground
             )
         case .moonSunAzimuth:
             MoonSunAzimuthIndicator(
                 date: currentDate,
                 timeZone: TimeZone.current,
                 size: 64,
-                useMaterialBackground: true
+                useMaterialBackground: previewComplicationUsesMaterialBackground
             )
         case .sunriseSunset:
             SunriseSunsetIndicator(
                 date: currentDate,
                 timeZone: TimeZone.current,
                 size: 64,
-                useMaterialBackground: true
+                useMaterialBackground: previewComplicationUsesMaterialBackground
             )
         case .weatherCondition:
             WeatherConditionView(
                 timeZone: TimeZone.current,
                 size: 64,
-                useMaterialBackground: true
+                useMaterialBackground: previewComplicationUsesMaterialBackground
             )
             .environmentObject(weatherManager)
         case .temperatureIndicator:
             TemperatureIndicator(
                 timeZone: TimeZone.current,
                 size: 64,
-                useMaterialBackground: true
+                useMaterialBackground: previewComplicationUsesMaterialBackground
             )
             .environmentObject(weatherManager)
         case .temperatureRange:
@@ -422,20 +474,34 @@ struct SettingsView: View {
                 date: currentDate,
                 timeZone: TimeZone.current,
                 size: 64,
-                useMaterialBackground: true
+                useMaterialBackground: previewComplicationUsesMaterialBackground
             )
         case .uvIndex:
             UVIndexIndicator(
                 timeZone: TimeZone.current,
                 size: 64,
-                useMaterialBackground: true
+                useMaterialBackground: previewComplicationUsesMaterialBackground
             )
             .environmentObject(weatherManager)
         case .windDirection:
             WindDirectionIndicator(
                 timeZone: TimeZone.current,
                 size: 64,
-                useMaterialBackground: true
+                useMaterialBackground: previewComplicationUsesMaterialBackground
+            )
+            .environmentObject(weatherManager)
+        case .windSpeed:
+            WindSpeedIndicator(
+                timeZone: TimeZone.current,
+                size: 64,
+                useMaterialBackground: previewComplicationUsesMaterialBackground
+            )
+            .environmentObject(weatherManager)
+        case .pressure:
+            PressureIndicator(
+                timeZone: TimeZone.current,
+                size: 64,
+                useMaterialBackground: previewComplicationUsesMaterialBackground
             )
             .environmentObject(weatherManager)
         case .daylight:
@@ -443,21 +509,21 @@ struct SettingsView: View {
                 date: currentDate,
                 timeZone: TimeZone.current,
                 size: 64,
-                useMaterialBackground: true
+                useMaterialBackground: previewComplicationUsesMaterialBackground
             )
         case .timeOverlay:
             TimeOverlayIndicator(
                 date: currentDate,
                 timeZone: TimeZone.current,
                 size: 64,
-                useMaterialBackground: true
+                useMaterialBackground: previewComplicationUsesMaterialBackground
             )
         case .solarCurve:
             SolarCurve(
                 date: currentDate,
                 timeZone: TimeZone.current,
                 size: 64,
-                useMaterialBackground: true,
+                useMaterialBackground: previewComplicationUsesMaterialBackground,
                 showSun: solarCurveShowSun
             )
         }
@@ -489,10 +555,11 @@ struct SettingsView: View {
                             Spacer()
                             
                             Image(systemName: "arrow.right")
-                                .font(.subheadline.weight(.bold))
+                                .symbolEffect(.wiggle.right, options: .repeat(.periodic(delay: 1.0)))
+                                .font(.headline.weight(.bold))
                                 .foregroundStyle(.white)
-                                .padding(.vertical, 8)
-                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .padding(.horizontal, 16)
                                 .glassEffect(.regular.interactive().tint(.pink), in: .capsule(style: .continuous))
                         }
                     }
@@ -557,6 +624,19 @@ struct SettingsView: View {
                         if hapticEnabled {
                             UIImpactFeedbackGenerator(style: .soft).impactOccurred()
                         }
+                        showAppleWatchIntroSheet = true
+                    }) {
+                        HStack(spacing: 12) {
+                            SystemIconImage(systemName: "applewatch", topColor: .gray, bottomColor: .gray, style: .plain)
+                            Text("Apple Watch")
+                        }
+                    }
+                    .foregroundStyle(.primary)
+
+                    Button(action: {
+                        if hapticEnabled {
+                            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                        }
                         hasSeenWidgetIntro = true
                         showWidgetSheet = true
                     }) {
@@ -596,6 +676,8 @@ struct SettingsView: View {
                                 showTemperatureRange = false
                                 showUVIndex = false
                                 showWindDirection = false
+                                showWindSpeed = false
+                                showPressure = false
                             }
                         }
                     )) {
@@ -605,16 +687,47 @@ struct SettingsView: View {
                         }
                     }
                     
-                    // Temperature Unit Picker - only show when weather is enabled
+                    // Units - only show when weather is enabled
                     if showWeather {
-                        Picker(selection: $useCelsius) {
-                            Text("Celsius").tag(true)
-                            Text("Fahrenheit").tag(false)
-                        } label: {
-                            Text("Temperature Units")
+                        HStack {
+                            HStack(spacing: 12) {
+                                SystemIconImage(systemName: "base.unit", topColor: .gray, bottomColor: .gray, style: .plain)
+                                Text("Units")
+                            }
+
+                            Spacer()
+
+                            // A Picker loses its Section header inside a Menu,
+                            // so each option is a Toggle that stays on while selected.
+                            Menu {
+                                Section("Temperature") {
+                                    Toggle("Celsius", isOn: selectionBinding($useCelsius, option: true))
+                                    Toggle("Fahrenheit", isOn: selectionBinding($useCelsius, option: false))
+                                }
+
+                                Section("Speed") {
+                                    ForEach(WindSpeedUnit.allCases) { unit in
+                                        Toggle(unit.localizedSymbol, isOn: selectionBinding($windSpeedUnit, option: unit))
+                                    }
+                                }
+
+                                Section("Pressure") {
+                                    ForEach(PressureUnit.allCases) { unit in
+                                        Toggle(unit.localizedSymbol, isOn: selectionBinding($pressureUnit, option: unit))
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(unitsSummary)
+                                        .contentTransition(.numericText())
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.footnote.weight(.semibold))
+                                }
+                                .animation(.spring(), value: unitsSummary)
+                            }
+                            // The label takes the tint, as the menu picker did.
+                            .tint(.secondary)
                         }
-                        .pickerStyle(.menu)
-                        .tint(.secondary)
                     }} footer: {
                         Text("Data provided by  Weather.")
                     }
@@ -908,6 +1021,14 @@ struct SettingsView: View {
                             Text("Calendar")
                         }
                     }
+
+                    // Custom Quick Actions (double-tap on the time slider)
+                    NavigationLink(destination: ScrollTimeQuickActionsPicker(weatherCondition: weatherConditionForSky)) {
+                        HStack(spacing: 12) {
+                            SystemIconImage(systemName: "hand.tap.fill", topColor: .gray, bottomColor: .gray, style: .plain)
+                            Text("Custom Quick Actions")
+                        }
+                    }
                 }
                 
                 
@@ -966,7 +1087,7 @@ struct SettingsView: View {
                                 Text("Instagram")
                             }
                             
-                            Link(destination: URL(string: "https://x.com/yuhanglu")!) {
+                            Link(destination: URL(string: "https://x.com/luyuhang")!) {
                                 Text("X")
                             }
                             
@@ -1102,6 +1223,9 @@ struct SettingsView: View {
             .onChange(of: use24HourFormat) {
                 HourlyNotificationManager.shared.reschedule()
             }
+            .onChange(of: showLocalTime) {
+                HourlyNotificationManager.shared.reschedule()
+            }
             .alert("Notifications Disabled", isPresented: $showNotificationPermissionAlert) {
                 Button("Open Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -1123,6 +1247,7 @@ struct SettingsView: View {
                 NavigationStack {
                     TipJarView()
                 }
+                .scrollEdgeEffectStyle(.soft, for: .top)
             }
             // Complications Sheet
             .sheet(isPresented: $showComplicationsSheet) {
@@ -1139,6 +1264,8 @@ struct SettingsView: View {
                         showTemperatureRange: $showTemperatureRange,
                         showUVIndex: $showUVIndex,
                         showWindDirection: $showWindDirection,
+                        showWindSpeed: $showWindSpeed,
+                        showPressure: $showPressure,
                         showDaylight: $showDaylight,
                         showTimeOverlay: $showTimeOverlay,
                         showSolarCurve: $showSolarCurve,
@@ -1152,8 +1279,15 @@ struct SettingsView: View {
             // Widget Sheet
             .sheet(isPresented: $showWidgetSheet) {
                 WidgetIntroSheet()
+                    .scrollEdgeEffectStyle(.soft, for: .top)
+            }
+            // Apple Watch Sheet
+            .sheet(isPresented: $showAppleWatchIntroSheet) {
+                AppleWatchIntroSheet(fullHeight: true)
             }
         }
+        // On the stack so the pages pushed from Settings get it too
+        .scrollEdgeEffectStyle(.soft, for: .top)
     }
 
     @MainActor

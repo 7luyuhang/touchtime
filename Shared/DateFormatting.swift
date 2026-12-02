@@ -16,18 +16,23 @@ private enum DateFormatterCache {
     }()
     
     static func dateFormatter(for timeZone: TimeZone, includesWeekday: Bool) -> DateFormatter {
-        let isZh = Locale.current.language.languageCode?.identifier == "zh"
-        let key = "\(timeZone.identifier)_\(isZh)_\(includesWeekday)" as NSString
+        let languageCode = Locale.current.language.languageCode?.identifier ?? ""
+        let key = "\(timeZone.identifier)_\(languageCode)_\(includesWeekday)" as NSString
         if let cached = cache.object(forKey: key) {
             return cached
         }
         let formatter = DateFormatter()
         formatter.locale = Locale.current
         formatter.timeZone = timeZone
-        if includesWeekday {
-            formatter.dateFormat = isZh ? "MMMd日 E" : "E, d MMM"
-        } else {
-            formatter.dateFormat = isZh ? "MMMd日" : "d MMM"
+        switch languageCode {
+        case "zh":
+            formatter.dateFormat = includesWeekday ? "MMMd日 E" : "MMMd日"
+        case "ja":
+            formatter.dateFormat = includesWeekday ? "MMMd日(E)" : "MMMd日"
+        case "ko":
+            formatter.dateFormat = includesWeekday ? "MMM d일 (E)" : "MMM d일"
+        default:
+            formatter.dateFormat = includesWeekday ? "E, d MMM" : "d MMM"
         }
         cache.setObject(formatter, forKey: key)
         return formatter
@@ -40,11 +45,13 @@ extension Date {
     ///   - dateStyle: "Relative", "With Weekday", or "Date Only" style preference
     ///   - timeZone: TimeZone to use for formatting (defaults to current)
     ///   - referenceDate: The reference date to compare against (defaults to Date())
+    ///   - allowsWeekday: Whether the style's weekday may show, rather than just the day and month (defaults to true)
     /// - Returns: Formatted date string
     func formattedDate(
         style dateStyle: String,
         timeZone: TimeZone = TimeZone.current,
-        relativeTo referenceDate: Date = Date()
+        relativeTo referenceDate: Date = Date(),
+        allowsWeekday: Bool = true
     ) -> String {
         // If Relative date style is selected, use Today/Yesterday/Tomorrow
         if dateStyle == "Relative" {
@@ -91,7 +98,7 @@ extension Date {
         }
         
         // Keep supporting the old persisted "Absolute" value as "With Weekday".
-        let includesWeekday = dateStyle != "Date Only"
+        let includesWeekday = allowsWeekday && dateStyle != "Date Only"
         let formatter = DateFormatterCache.dateFormatter(for: timeZone, includesWeekday: includesWeekday)
         return formatter.string(from: self)
     }

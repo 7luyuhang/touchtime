@@ -20,7 +20,24 @@ struct DaylightRing: View {
     // modes draw an opacity-only ring instead.
     let monochrome: Bool
 
+    enum SunAnimation {
+        case timeline
+        case interactive(isAdjusting: Bool)
+    }
+
+    // Widgets follow elapsed time. Interactive views can return to now
+    // along the shortest arc while still following Crown movement normally.
+    var sunAnimation: SunAnimation = .timeline
+    /// The city's identifier when it isn't the one its time zone is named
+    /// after: where the sun rises and sets for it.
+    var cityIdentifier: String? = nil
+    var borderWidth: CGFloat = 1
+    var borderOpacity: Double = 0.025
+    /// The night sun's outline, against the day sun's full white.
+    var nightSunOpacity: Double = 0.35
+
     @Environment(\.colorScheme) private var colorScheme
+    @State private var interactiveSunTurns: Double?
 
     private static let sampleCount = 288 // one sky sample every 5 minutes
     // Gaussian smoothing window (±30 min) applied to the sampled sky colors
@@ -69,7 +86,7 @@ struct DaylightRing: View {
             )
             let stops = SkyColorGradient(
                 date: sampleDate,
-                timeZoneIdentifier: timeZoneIdentifier
+                timeZoneIdentifier: cityIdentifier ?? timeZoneIdentifier
             ).oklabStops
             // Blend the mid-sky and lower-sky stops so daytime stays blue
             // while sunrise/sunset keep their warm horizon glow.
@@ -112,7 +129,7 @@ struct DaylightRing: View {
             )
             let starOpacity = SkyColorGradient(
                 date: sampleDate,
-                timeZoneIdentifier: timeZoneIdentifier
+                timeZoneIdentifier: cityIdentifier ?? timeZoneIdentifier
             ).starOpacity
             return .white.opacity(starOpacity)
         }
@@ -148,10 +165,9 @@ struct DaylightRing: View {
 
     // Outline sun only in the ring's night band, i.e. before civil dawn or
     // past civil dusk; twilight, sunrise/sunset, golden hour and day all
-    // keep the filled disc. Hard switch, no cross-fade: WidgetKit's implicit
-    // entry animation already softens the flip at the boundary minute.
+    // keep the filled disc.
     private var isSunFilled: Bool {
-        guard let coords = TimeZoneCoordinates.getCoordinate(for: timeZoneIdentifier) else {
+        guard let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier ?? timeZoneIdentifier) else {
             let fraction = dayFraction(of: date)
             return fraction >= 0.23 && fraction <= 0.77
         }
@@ -176,7 +192,7 @@ struct DaylightRing: View {
     // night / civil twilight / golden hour / day, split at civil dawn+dusk,
     // sunrise+sunset and the +6-degree golden-hour boundaries.
     private var monochromeStops: [Gradient.Stop] {
-        guard let coords = TimeZoneCoordinates.getCoordinate(for: timeZoneIdentifier) else {
+        guard let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier ?? timeZoneIdentifier) else {
             return Self.monochromeStops(boundaries: [0.23, 0.25, 0.29, 0.71, 0.75, 0.77])
         }
         let events = SolarCalculator.events(
@@ -225,7 +241,11 @@ struct DaylightRing: View {
     var body: some View {
         let ringRadius = (size - ringWidth) / 2
         let sunSize = ringWidth * 0.60
-        let sunAngle = Angle(degrees: sunTurns * 360)
+        let displayedTurns: Double = switch sunAnimation {
+        case .timeline: sunTurns
+        case .interactive: interactiveSunTurns ?? sunTurns
+        }
+        let sunAngle = Angle(degrees: displayedTurns * 360)
 
         ZStack {
             if monochrome {
@@ -240,37 +260,43 @@ struct DaylightRing: View {
             // animation between timeline entries interpolates the angle,
             // sweeping the sun along the ring instead of cutting straight
             // across it (visible when the widget catches up after unlock).
-            let filled = isSunFilled
-            ZStack {
-                Circle()
-                    .fill(.white)
-                    .background {
-                        if !monochrome {
-                            // Shadow lives on its own layer: plusDarker on the
-                            // white disc itself would make it vanish.
-                            Circle()
-                                .fill(.black.opacity(0.05))
-                                .blur(radius: 5)
-                                .offset(y: 2.5)
-                                .blendMode(.plusDarker)
-                        }
+            let fill: CGFloat = isSunFilled ? 1 : 0
+            SunDisc(fill: fill, lineWidth: 2)
+                .fill(.white, style: FillStyle(eoFill: true))
+                .opacity(nightSunOpacity + (1 - nightSunOpacity) * fill)
+                .blendMode(.plusLighter)
+                .background {
+                    if !monochrome {
+                        // Shadow lives on its own layer: plusDarker on the
+                        // white disc itself would make it vanish.
+                        Circle()
+                            .fill(.black.opacity(0.05))
+                            .blur(radius: 5)
+                            .offset(y: 2.5)
+                            .blendMode(.plusDarker)
+                            .opacity(fill)
                     }
-                    .opacity(filled ? 1 : 0)
-
-                Circle()
-                    .stroke(.white, lineWidth: 2.0)
-                    .opacity(filled ? 0 : 0.35)
-                    .blendMode(.plusLighter)
-            }
-            .frame(width: sunSize, height: sunSize)
-            // Counter-spin so the disc's drop shadow keeps pointing down
-            // while the outer rotation carries it around the ring.
-            .rotationEffect(-sunAngle)
-            .offset(y: -ringRadius)
-            .rotationEffect(sunAngle)
-            .position(x: size / 2, y: size / 2)
+                }
+                .animation(.smooth, value: fill)
+                .frame(width: sunSize, height: sunSize)
+                // Counter-spin so the disc's drop shadow keeps pointing down
+                // while the outer rotation carries it around the ring.
+                .rotationEffect(-sunAngle)
+                .offset(y: -ringRadius)
+                .rotationEffect(sunAngle)
+                .position(x: size / 2, y: size / 2)
+                .animation(.smooth, value: interactiveSunTurns)
         }
         .frame(width: size, height: size)
+        .onChange(of: sunTurns, initial: true) { oldTurns, newTurns in
+            guard case let .interactive(isAdjusting) = sunAnimation else { return }
+            let delta = newTurns - oldTurns
+            // Removing the nearest whole turn limits a reset to half a
+            // revolution. Keep the accumulated angle for subsequent updates
+            // so the next Crown step or minute tick cannot reintroduce spins.
+            let step = isAdjusting ? delta : delta - delta.rounded()
+            interactiveSunTurns = (interactiveSunTurns ?? oldTurns) + step
+        }
     }
 
     private var fullColorRing: some View {
@@ -316,17 +342,16 @@ struct DaylightRing: View {
             }
             .blendMode(.plusLighter)
 
-            // Hairline edges, like the bar's subtle border in the sheet:
-            // darkening on light backgrounds, lightening on dark ones.
+            // Edges darken light backgrounds and lighten dark ones.
             let edgeColor: Color = colorScheme == .dark ? .white : .black
             let edgeBlend: BlendMode = colorScheme == .dark ? .plusLighter : .plusDarker
 
             Circle()
-                .strokeBorder(edgeColor.opacity(0.025), lineWidth: 1.0)
+                .strokeBorder(edgeColor.opacity(borderOpacity), lineWidth: borderWidth)
                 .blendMode(edgeBlend)
             Circle()
                 .inset(by: ringWidth)
-                .stroke(edgeColor.opacity(0.025), lineWidth: 1.0)
+                .stroke(edgeColor.opacity(borderOpacity), lineWidth: borderWidth)
                 .blendMode(edgeBlend)
         }
     }
@@ -345,5 +370,35 @@ struct DaylightRing: View {
                 ),
                 lineWidth: ringWidth
             )
+    }
+}
+
+/// The sun as an outline that closes into a disc: `fill` 0 is a `lineWidth`
+/// ring inside the frame, 1 is solid. The outer edge never moves, so night
+/// and day suns are the same size. Fill it even-odd to keep the hole.
+struct SunDisc: Shape {
+    var fill: CGFloat
+    let lineWidth: CGFloat
+
+    var animatableData: CGFloat {
+        get { fill }
+        set { fill = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(ellipseIn: rect)
+        // Shut the hole at 90%: a spring's slow tail would otherwise leave a
+        // pinhole in the disc.
+        let opening = max(0, 1 - fill / 0.9)
+        let hole = (min(rect.width, rect.height) / 2 - lineWidth) * opening
+        if hole > 0 {
+            path.addEllipse(in: CGRect(
+                x: rect.midX - hole,
+                y: rect.midY - hole,
+                width: hole * 2,
+                height: hole * 2
+            ))
+        }
+        return path
     }
 }

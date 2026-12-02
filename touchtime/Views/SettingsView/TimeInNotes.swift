@@ -23,10 +23,15 @@ struct CitySelectionSheet: View {
         
         let dateFormatter = DateFormatter()
         dateFormatter.locale = Locale.current
-        // Use different format for Chinese locale
-        if Locale.current.language.languageCode?.identifier == "zh" {
+        // Use different formats for Chinese, Japanese and Korean locales
+        switch Locale.current.language.languageCode?.identifier {
+        case "zh":
             dateFormatter.dateFormat = "MMMd日 E"
-        } else {
+        case "ja":
+            dateFormatter.dateFormat = "MMMd日(E)"
+        case "ko":
+            dateFormatter.dateFormat = "MMM d일 (E)"
+        default:
             dateFormatter.dateFormat = "EEE, MMM d"
         }
         let date = dateFormatter.string(from: now)

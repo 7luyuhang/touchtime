@@ -8,86 +8,61 @@
 import SwiftUI
 import WeatherKit
 
-// The star particle view (StarParticle) lives in Shared/ so the widget's
-// Daylight ring can render the same stars.
-
-// Container for multiple stars
-struct StarsView: View {
-    var starCount: Int = 25  // Number of stars (configurable)
-    @State private var stars: [(id: Int, x: CGFloat, y: CGFloat, size: CGFloat)] = []
-    
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                ForEach(stars, id: \.id) { star in
-                    StarParticle(size: star.size)
-                        .position(x: star.x, y: star.y)
-                }
-            }
-            .drawingGroup()
-            .onAppear {
-                if geometry.size.width > 0 && geometry.size.height > 0 {
-                    generateStars(in: geometry.size)
-                }
-            }
-            .onChange(of: geometry.size) { oldSize, newSize in
-                // Regenerate stars when size changes from zero to valid size
-                if stars.isEmpty && newSize.width > 0 && newSize.height > 0 {
-                    generateStars(in: newSize)
-                }
-            }
-        }
-    }
-    
-    private func generateStars(in size: CGSize) {
-        var newStars: [(id: Int, x: CGFloat, y: CGFloat, size: CGFloat)] = []
-        
-        for i in 0..<starCount {
-            // Create different star types
-            let starType = Double.random(in: 0...1)
-            let starSize: CGFloat
-            
-            if starType < 0.75 {  // 75% small dim stars
-                starSize = CGFloat.random(in: 0.4...0.8)
-            } else if starType < 0.97 {  // 22% medium stars
-                starSize = CGFloat.random(in: 0.8...1.4)
-            } else {  // 3% bright stars
-                starSize = CGFloat.random(in: 1.5...2.5)
-            }
-            
-            newStars.append((
-                id: i,
-                x: CGFloat.random(in: 0...size.width),
-                y: CGFloat.random(in: 0...size.height),
-                size: starSize
-            ))
-        }
-        stars = newStars
-    }
-}
+// The stars (StarsView, and StarParticle for each star) live in Shared/ so the
+// widget's Daylight ring and the Apple Watch app render the same stars.
 
 struct SkyBackgroundView: View {
     let date: Date
     let timeZoneIdentifier: String
     var weatherCondition: WeatherCondition? = nil
-    /// When true, an animated rainy-glass shader is layered on top of the sky
-    /// background whenever `weatherCondition` represents a rainy condition.
-    var showRainEffect: Bool = false
-    /// When non-nil, the rain shader is rendered as a single static frame at
-    /// the given elapsed time. Used by `ImageRenderer` snapshots since
+    /// When true, the weather shows in the sky: an animated rainy-glass
+    /// shader is layered on top whenever `weatherCondition` is a rainy one.
+    var showWeatherEffects: Bool = false
+    /// When true, clouds drift across the sky whenever `weatherCondition` is
+    /// a cloudy one. Only the sky behind the whole details sheet, or behind
+    /// the iPhone Duo's details pane stacked above the list, shows them;
+    /// cards, Home's rows and the details' time card among them, stay clear.
+    var showClouds: Bool = false
+    /// When non-nil, the weather shaders are rendered as a single static frame
+    /// at the given elapsed time. Used by `ImageRenderer` snapshots since
     /// `TimelineView` animations don't run during rendering.
-    var staticRainElapsed: Float? = nil
+    var staticWeatherElapsed: Float? = nil
+    /// Tells this sky's clouds from another's: skies given the same text show
+    /// the same clouds. Nil goes by the time zone, which cities can share.
+    var cloudVariation: String? = nil
+    /// How big the clouds are, as a share of the size they'd take from the
+    /// sky's height. Below 1 they're smaller, and more of them show.
+    var cloudScale: CGFloat = 1
+    /// Where the clouds give out, in global coordinates, as the bottom edge of
+    /// what sits over the top of the sky. The clouds are only drawn above it,
+    /// thinning out toward it. Nil leaves them to thin out down the top half.
+    var cloudsBottom: CGFloat? = nil
     /// Set to false when the containing card already applies clipping and
     /// border chrome around the complete card.
     var appliesCardChrome: Bool = true
+    /// Draws the sky opaque, as it looks over black.
+    var drawsOverBlack: Bool = false
+    /// How many stars show at night, and how they turn (nil keeps them still).
+    var starCount: Int = 25
+    var starsMotion: StarsView.Motion? = nil
 
-    // Create sky color gradient instance
+    // Create sky color gradient instance. Its colors take in all of the
+    // weather's cloud, with or without clouds drawn over it, so this sky
+    // matches the same city's anywhere else.
     private var skyColorGradient: SkyColorGradient {
-        SkyColorGradient(date: date, timeZoneIdentifier: timeZoneIdentifier, weatherCondition: weatherCondition)
+        SkyColorGradient(
+            date: date,
+            timeZoneIdentifier: timeZoneIdentifier,
+            weatherCondition: weatherCondition
+        )
     }
 
+    /// The sky is drawn this translucent, or as it looks this translucent
+    /// over black.
+    private static let skyOpacity = 0.65
+
     private var rainIntensity: Float {
-        guard showRainEffect, let condition = weatherCondition else { return 0 }
+        guard showWeatherEffects, let condition = weatherCondition else { return 0 }
         return condition.rainIntensity
     }
 
@@ -98,24 +73,41 @@ struct SkyBackgroundView: View {
         // read 5x per body. Reuse a single instance and its derived values.
         let gradient = skyColorGradient
         let starOpacity = gradient.starOpacity
+        let cloudCover = weatherCondition?.cloudCover ?? 0
         return ZStack {
             // Fill the full bounding rectangle so the rain shader never samples
             // transparent pixels (which would show as black refractive halos
             // around drops near the rounded corners).
             Rectangle()
-                .fill(gradient.linearGradient(opacity: 0.65))
+                .fill(drawsOverBlack ? gradient.linearGradientOverBlack(opacity: Self.skyOpacity) : gradient.linearGradient(opacity: Self.skyOpacity))
                 .animation(.easeInOut(duration: 0.5), value: gradient.animationValue)
 
             // Stars overlay for nighttime
             if starOpacity > 0 {
-                StarsView()
+                StarsView(starCount: starCount, motion: starsMotion)
                     .opacity(starOpacity)
                     .blendMode(.plusLighter)
                     .animation(.easeInOut(duration: 0.5), value: starOpacity)
                     .allowsHitTesting(false)
             }
+
+            // Clouds for cloudy weather, over the stars they hide. Kept in
+            // place under a clear sky too, so that they gather and clear
+            // rather than cut in and out as the weather changes.
+            if showClouds {
+                SkyCloudsView(
+                    gradient: gradient,
+                    skyOpacity: Self.skyOpacity,
+                    variation: cloudVariation ?? timeZoneIdentifier,
+                    scale: cloudScale,
+                    bottom: cloudsBottom,
+                    staticElapsed: staticWeatherElapsed
+                )
+                .animation(.easeInOut(duration: 0.5), value: gradient.animationValue)
+                .animation(.easeInOut(duration: 1.0), value: cloudCover)
+            }
         }
-        .rainFallEffect(intensity: rainIntensity, staticElapsed: staticRainElapsed)
+        .rainFallEffect(intensity: rainIntensity, staticElapsed: staticWeatherElapsed)
     }
 
     @ViewBuilder
@@ -127,6 +119,75 @@ struct SkyBackgroundView: View {
         } else {
             skyContent
         }
+    }
+}
+
+/// Clouds drifting over the top of a sky that fills the view, for cloudy
+/// weather. They're sized by the whole sky, so they look as they would drawn
+/// over all of it, but drawn only as far down as they show, so the shader and
+/// its blur cover no more of it than that.
+struct SkyCloudsView: View {
+    /// The sky the clouds drift across: it lights them, and its weather says
+    /// how cloudy it is.
+    let gradient: SkyColorGradient
+    /// Opacity of the sky, which the clouds take on too.
+    let skyOpacity: Double
+    /// Tells this sky's clouds from another's: skies given the same text show
+    /// the same clouds.
+    let variation: String
+    /// How big the clouds are, as a share of the size they'd take from the
+    /// sky's height. Below 1 they're smaller, and more of them show.
+    var scale: CGFloat = 1
+    /// Where the clouds give out, in global coordinates, as the bottom edge of
+    /// what sits over the top of the sky. The clouds are only drawn above it,
+    /// thinning out toward it. Nil leaves them to thin out down the top half.
+    var bottom: CGFloat? = nil
+    /// When non-nil, the clouds hold still as they are this many seconds in.
+    /// Used for `ImageRenderer` snapshots, where animations don't run.
+    var staticElapsed: Float? = nil
+
+    /// How far down the sky the clouds reach, as a share of its height, when
+    /// nothing sets `bottom`.
+    private static let depth: CGFloat = 0.45
+    /// How far up from `bottom` the clouds thin out, as a share of the way
+    /// from the top of the sky.
+    private static let bottomFade: CGFloat = 0.6
+
+    var body: some View {
+        let cover = gradient.weatherCondition?.cloudCover ?? 0
+        let clouds = { (skyHeight: CGFloat, bottomFade: CGFloat) in
+            CloudDriftView(
+                cover: cover,
+                lighting: gradient.cloudLighting(cover: cover),
+                skyOpacity: skyOpacity,
+                variation: variation,
+                scale: scale,
+                skyHeight: skyHeight,
+                bottomFade: bottomFade,
+                staticElapsed: staticElapsed
+            )
+        }
+
+        Group {
+            if let bottom {
+                // Cut off, not resized, as that edge moves
+                GeometryReader { proxy in
+                    let height = max(bottom - proxy.frame(in: .global).minY, 0)
+                    clouds(proxy.size.height, Self.bottomFade)
+                        .frame(height: height)
+                        .clipped()
+                }
+            } else {
+                // Only the top of the sky is cloudy; they thin out and are
+                // gone before what sits further down
+                GeometryReader { proxy in
+                    clouds(proxy.size.height, 1 - 0.15 / Self.depth)
+                        .frame(height: proxy.size.height * Self.depth)
+                        .clipped()
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 

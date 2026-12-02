@@ -114,6 +114,13 @@ struct DotsWorldMapGrid {
     func unitY(latitude: Double) -> Double {
         (Self.latitudeMax - latitude) / Self.latitudeSpan
     }
+
+    /// Wrapped into the artwork's longitude window, like `cell(latitude:longitude:)`.
+    func unitX(longitude: Double) -> Double {
+        var offset = (longitude - Self.longitudeMin).truncatingRemainder(dividingBy: Self.longitudeSpan)
+        if offset < 0 { offset += Self.longitudeSpan }
+        return offset / Self.longitudeSpan
+    }
 }
 
 /// Point geometry of the dot grid inside a canvas of a given size. The
@@ -184,7 +191,7 @@ struct DotsWorldMapLayout {
 /// Drawing only, no interaction, so it renders the same in the app and in
 /// WidgetKit. The view composites additively (plus lighter) over whatever
 /// is behind it, e.g. a sky gradient.
-struct DotsWorldMapCanvas: View {
+struct DotsWorldMapCanvas: View, Animatable {
     /// How the canvas (the artwork's ±80° plus both polar bands, 16:9)
     /// relates to the size it is offered.
     enum Sizing {
@@ -199,8 +206,25 @@ struct DotsWorldMapCanvas: View {
     }
 
     let timeZoneIdentifiers: [String]
-    let date: Date
-    var sizing: Sizing = .fit
+    let sizing: Sizing
+
+    /// Where the sun is overhead at `date`. The map draws from this rather
+    /// than from the date itself so an animated change of date animates the
+    /// terminator and the night side too, e.g. sweeping them back when a
+    /// scrubbed time offset is reset.
+    private var subsolarPoint: SubsolarPoint
+
+    init(timeZoneIdentifiers: [String], date: Date, sizing: Sizing = .fit) {
+        self.timeZoneIdentifiers = timeZoneIdentifiers
+        self.sizing = sizing
+        let subsolar = SolarCalculator.subsolarPoint(date: date)
+        subsolarPoint = SubsolarPoint(latitude: subsolar.latitude, longitude: subsolar.longitude)
+    }
+
+    var animatableData: SubsolarPoint {
+        get { subsolarPoint }
+        set { subsolarPoint = newValue }
+    }
 
     /// The land grid, sampled once per process from this target's copy of
     /// the "WorldMap" asset. Nil when the asset is missing, in which case
@@ -227,7 +251,7 @@ struct DotsWorldMapCanvas: View {
                 // Day/night factors shared by every dot: a point is lit when
                 // sin(altitude) = sinLat*sinDecl + cosLat*cosDecl*cosH > 0,
                 // the same equation whose zero set is the terminator curve.
-                let subsolar = SolarCalculator.subsolarPoint(date: date)
+                let subsolar = subsolarPoint
                 let declinationRad = subsolar.latitude * .pi / 180
                 let sinDeclination = sin(declinationRad)
                 let cosDeclination = cos(declinationRad)
@@ -246,55 +270,25 @@ struct DotsWorldMapCanvas: View {
                         // Coastal cities can fall on an ocean cell; draw their dot anyway.
                         guard isCity || grid.isLand(column: column, row: row) else { continue }
 
-                        // Dots in night are dimmed instead of overlaying a dark
-                        // fill, so the day/night edge stays soft and dotted.
                         let isDay = sinLatFactor + cosLatFactor * cosHourAngleByColumn[column] > 0
-                        let opacity: Double = isCity ? 1.0 : (isDay ? 0.25 : 0.1)
+                        let style = Self.dotStyle(isCity: isCity, isDay: isDay, dotDiameter: dotDiameter)
 
-                        let diameter = isCity ? dotDiameter * 2 : dotDiameter
                         let center = layout.cellCenter(column: column, row: row)
                         let rect = CGRect(
-                            x: center.x - diameter / 2,
-                            y: center.y - diameter / 2,
-                            width: diameter,
-                            height: diameter
+                            x: center.x - style.diameter / 2,
+                            y: center.y - style.diameter / 2,
+                            width: style.diameter,
+                            height: style.diameter
                         )
                         context.fill(
                             Path(ellipseIn: rect),
-                            with: .color(.white.opacity(opacity))
+                            with: .color(.white.opacity(style.opacity))
                         )
                     }
                 }
 
-                // Solar terminator on top of the dots. The canvas reaches
-                // ±90°, so the curve turns around inside the polar bands
-                // instead of being cut at the artwork's edge; a soft mask
-                // fades it out there so it never reaches the poles.
-                // A scoped copy keeps blend mode and mask local to the curve.
-                var curveContext = context
-                curveContext.blendMode = .plusLighter
-                curveContext.clipToLayer { mask in
-                    mask.fill(
-                        Path(CGRect(origin: .zero, size: size)),
-                        with: Self.terminatorLatitudeMask(grid: grid, layout: layout)
-                    )
-                }
-                // Fade the curve out toward the left/right edges so it
-                // doesn't end abruptly at the map bounds.
-                curveContext.stroke(
-                    Self.terminatorPath(subsolar: subsolar, grid: grid, layout: layout),
-                    with: .linearGradient(
-                        Gradient(stops: [
-                            .init(color: .white.opacity(0), location: 0),
-                            .init(color: .white.opacity(0.25), location: 0.15),
-                            .init(color: .white.opacity(0.25), location: 0.85),
-                            .init(color: .white.opacity(0), location: 1)
-                        ]),
-                        startPoint: .zero,
-                        endPoint: CGPoint(x: size.width, y: 0)
-                    ),
-                    style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
-                )
+                // Solar terminator on top of the dots.
+                Self.drawTerminator(in: context, size: size, subsolar: subsolar, grid: grid, layout: layout)
             }
             // View-level blend so the whole canvas layer composites
             // additively with the views behind it (e.g. the sky gradient in
@@ -309,6 +303,55 @@ struct DotsWorldMapCanvas: View {
                 canvas
             }
         }
+    }
+
+    /// Size and brightness of one map dot: a city's dot is twice the size of
+    /// a plain land dot and fully opaque. Land dots are dimmed, more so in
+    /// night than in daylight, instead of overlaying a dark fill, so the
+    /// day/night edge stays soft and dotted.
+    static func dotStyle(isCity: Bool, isDay: Bool, dotDiameter: CGFloat) -> (diameter: CGFloat, opacity: Double) {
+        if isCity {
+            return (dotDiameter * 2, 1)
+        }
+        return (dotDiameter, isDay ? 0.25 : 0.1)
+    }
+
+    /// Strokes the solar terminator for `subsolar` over a map canvas of
+    /// `size`. The canvas reaches ±90°, so the curve turns around inside the
+    /// polar bands instead of being cut at the artwork's edge; a soft mask
+    /// fades it out there so it never reaches the poles.
+    static func drawTerminator(
+        in context: GraphicsContext,
+        size: CGSize,
+        subsolar: SubsolarPoint,
+        grid: DotsWorldMapGrid,
+        layout: DotsWorldMapLayout
+    ) {
+        // A scoped copy keeps blend mode and mask local to the curve.
+        var curveContext = context
+        curveContext.blendMode = .plusLighter
+        curveContext.clipToLayer { mask in
+            mask.fill(
+                Path(CGRect(origin: .zero, size: size)),
+                with: terminatorLatitudeMask(grid: grid, layout: layout)
+            )
+        }
+        // Fade the curve out toward the left/right edges so it
+        // doesn't end abruptly at the map bounds.
+        curveContext.stroke(
+            terminatorPath(subsolar: subsolar, grid: grid, layout: layout),
+            with: .linearGradient(
+                Gradient(stops: [
+                    .init(color: .white.opacity(0), location: 0),
+                    .init(color: .white.opacity(0.25), location: 0.15),
+                    .init(color: .white.opacity(0.25), location: 0.85),
+                    .init(color: .white.opacity(0), location: 1)
+                ]),
+                startPoint: .zero,
+                endPoint: CGPoint(x: size.width, y: 0)
+            ),
+            style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
+        )
     }
 
     /// Timezone identifiers grouped by the row-major index of their map cell.
@@ -356,7 +399,7 @@ struct DotsWorldMapCanvas: View {
     /// each longitude, the sun sits on the horizon at latitude
     /// atan(-cos(hourAngle) / tan(declination)).
     private static func terminatorPath(
-        subsolar: (latitude: Double, longitude: Double),
+        subsolar: SubsolarPoint,
         grid: DotsWorldMapGrid,
         layout: DotsWorldMapLayout
     ) -> Path {
@@ -388,5 +431,42 @@ struct DotsWorldMapCanvas: View {
             }
         }
         return curve
+    }
+}
+
+extension DotsWorldMapCanvas {
+    /// The point where the sun is directly overhead, in degrees. SwiftUI
+    /// animates from one value to another along their difference, and the
+    /// longitude difference wraps into -180..<180, so the sun travels at
+    /// most half a turn, at an even pace, however many days apart the two
+    /// dates are. The latitude (the sun's declination) animates directly.
+    nonisolated struct SubsolarPoint: VectorArithmetic {
+        var latitude: Double
+        var longitude: Double
+
+        static let zero = SubsolarPoint(latitude: 0, longitude: 0)
+
+        static func + (lhs: SubsolarPoint, rhs: SubsolarPoint) -> SubsolarPoint {
+            SubsolarPoint(
+                latitude: lhs.latitude + rhs.latitude,
+                longitude: lhs.longitude + rhs.longitude
+            )
+        }
+
+        static func - (lhs: SubsolarPoint, rhs: SubsolarPoint) -> SubsolarPoint {
+            var longitude = (lhs.longitude - rhs.longitude).truncatingRemainder(dividingBy: 360)
+            if longitude >= 180 { longitude -= 360 }
+            if longitude < -180 { longitude += 360 }
+            return SubsolarPoint(latitude: lhs.latitude - rhs.latitude, longitude: longitude)
+        }
+
+        mutating func scale(by rhs: Double) {
+            latitude *= rhs
+            longitude *= rhs
+        }
+
+        var magnitudeSquared: Double {
+            latitude * latitude + longitude * longitude
+        }
     }
 }

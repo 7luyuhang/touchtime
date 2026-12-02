@@ -10,6 +10,9 @@ import WeatherKit
 
 struct WindDirectionIndicator: View {
     let timeZone: TimeZone
+    /// What the city's place is looked up by: `timeZone`'s identifier,
+    /// unless the city is another one in that zone.
+    let cityIdentifier: String
     let size: CGFloat
     let useMaterialBackground: Bool
     private let previewWindFromDegrees: Double?
@@ -21,9 +24,11 @@ struct WindDirectionIndicator: View {
         timeZone: TimeZone = .current,
         size: CGFloat = 100,
         useMaterialBackground: Bool = false,
-        previewWindFromDegrees: Double? = nil
+        previewWindFromDegrees: Double? = nil,
+        cityIdentifier: String? = nil
     ) {
         self.timeZone = timeZone
+        self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground
         self.previewWindFromDegrees = previewWindFromDegrees
@@ -32,7 +37,7 @@ struct WindDirectionIndicator: View {
     }
 
     private var sourceDirectionDegrees: Double {
-        previewWindFromDegrees ?? weatherManager.windDirectionDegrees(for: timeZone.identifier) ?? 0
+        previewWindFromDegrees ?? weatherManager.windDirectionDegrees(for: cityIdentifier) ?? 0
     }
 
     private var directionDegrees: Double {
@@ -104,7 +109,7 @@ struct WindDirectionIndicator: View {
             }
         }
         .task {
-            await weatherManager.getWeather(for: timeZone.identifier)
+            await weatherManager.getWeather(for: cityIdentifier)
         }
     }
 
@@ -126,6 +131,6 @@ struct WindDirectionIndicator: View {
             size: 64,
             previewWindFromDegrees: 180
         )
-            .environmentObject(WeatherManager())
+            .environmentObject(WeatherManager.shared)
     }
 }

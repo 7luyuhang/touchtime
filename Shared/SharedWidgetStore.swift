@@ -19,11 +19,19 @@ enum SharedWidgetStore {
     static let analogClockShowScaleKey = "analogClockShowScale"
     static let analogClockShowUTCHandKey = "analogClockShowUTCHand"
     static let solarCurveShowSunKey = "solarCurveShowSun"
+    // Calendar weekday numbering (1 = Sunday, 2 = Monday, ...), chosen in the
+    // app's Calendar settings; Monday until the user picks another day.
+    static let firstWeekdayKey = "firstWeekday"
+    static let defaultFirstWeekday = 2
     // Same key the app's CountdownStore uses in standard defaults, mirrored
     // into the App Group for the Countdown widget.
     static let countdownsKey = "savedCountdowns"
     // The Countdown widget's kind, for targeted timeline reloads from the app.
     static let countdownWidgetKind = "CountdownWidget"
+    // The countdown sheet's Time Display, mirrored so the Countdown widget
+    // counts in the same unit as the app's countdown cards.
+    static let countdownShowYearsKey = "countdownShowYears"
+    static let countdownShowMonthsKey = "countdownShowMonths"
 
     // Conditions older than this are ignored by the widget: the app may not
     // have been opened for a long time, and stale "rain" is worse than none.
@@ -32,6 +40,9 @@ enum SharedWidgetStore {
     struct StoredWeatherCondition: Codable {
         let conditionRawValue: String
         let fetchedAt: Date
+        // What the condition's report measured, for the sky's color. Nil in
+        // what a version from before these were kept has stored.
+        var skyMeasurements: SkyColorGradient.Measurements? = nil
     }
 
     static var sharedDefaults: UserDefaults? {
@@ -68,6 +79,15 @@ enum SharedWidgetStore {
         sharedDefaults?.set(data, forKey: countdownsKey)
     }
 
+    // Widget side: the unit the app's countdown cards count in; days until
+    // the app has synced its Time Display.
+    static func countdownUnit() -> CountdownUnit {
+        CountdownUnit(
+            showYears: sharedDefaults?.bool(forKey: countdownShowYearsKey) ?? false,
+            showMonths: sharedDefaults?.bool(forKey: countdownShowMonthsKey) ?? false
+        )
+    }
+
     // Widget side: complication customisations chosen in the app, so widgets
     // always render the same Analog Clock / Solar Curve as the app itself.
     static func analogClockShowScale() -> Bool {
@@ -80,6 +100,14 @@ enum SharedWidgetStore {
 
     static func solarCurveShowSun() -> Bool {
         sharedDefaults?.bool(forKey: solarCurveShowSunKey) ?? false
+    }
+
+    // Widget side: first day of the week, so the Moon Calendar widget lays
+    // out its weeks like the app's moon calendar. Falls back to Monday until
+    // the app has synced a value.
+    static func firstWeekday() -> Int {
+        let weekday = sharedDefaults?.integer(forKey: firstWeekdayKey) ?? 0
+        return (1...7).contains(weekday) ? weekday : defaultFirstWeekday
     }
 
     // Widget side: which city drives the medium widget's sky background.
@@ -118,6 +146,19 @@ enum SharedWidgetStore {
             return nil
         }
         return WeatherCondition(rawValue: stored.conditionRawValue)
+    }
+
+    // Widget side: what the report that gave a city's weather as `condition`
+    // measured, for `SkyColorGradient.measurementsLookup`. Nil once the
+    // stored weather has moved on to another condition, or gone stale.
+    static func skyMeasurements(for timeZoneIdentifier: String, condition: WeatherCondition) -> SkyColorGradient.Measurements? {
+        guard showWeather(),
+              let stored = loadStoredWeatherConditions()[timeZoneIdentifier],
+              stored.conditionRawValue == condition.rawValue,
+              Date().timeIntervalSince(stored.fetchedAt) < weatherConditionMaxAge else {
+            return nil
+        }
+        return stored.skyMeasurements
     }
 
     // App side: merge freshly fetched conditions into the shared container so
@@ -159,5 +200,8 @@ enum SharedWidgetStore {
         shared.set(standard.bool(forKey: analogClockShowScaleKey), forKey: analogClockShowScaleKey)
         shared.set(standard.bool(forKey: analogClockShowUTCHandKey), forKey: analogClockShowUTCHandKey)
         shared.set(standard.bool(forKey: solarCurveShowSunKey), forKey: solarCurveShowSunKey)
+        shared.set(standard.object(forKey: firstWeekdayKey) as? Int ?? defaultFirstWeekday, forKey: firstWeekdayKey)
+        shared.set(standard.bool(forKey: countdownShowYearsKey), forKey: countdownShowYearsKey)
+        shared.set(standard.bool(forKey: countdownShowMonthsKey), forKey: countdownShowMonthsKey)
     }
 }

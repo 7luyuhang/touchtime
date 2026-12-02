@@ -15,19 +15,24 @@ import PhotosUI
 struct CountdownDetailsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(CountdownStore.self) private var countdownStore
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("use24HourFormat") private var use24HourFormat = false
     /// Scheduled messages are a Lifetime feature: without it the row is
-    /// locked and opens the store.
+    /// locked and opens the store. So is adding a countdown past the free
+    /// limit (see `hasReachedFreeLimit`).
     @AppStorage("hasLifetimeAccess") private var hasLifetimeAccess = false
     // Time Display settings from the countdown sheet, used by the Share menu.
     @AppStorage("countdownShowYears") private var showYears = false
     @AppStorage("countdownShowMonths") private var showMonths = false
     @AppStorage("countdownShowDays") private var showDays = true
 
-    let onSave: (String, Date, String?, Data?, CountdownItem.PhotoCrop?, Bool, CountdownItem.RepeatFrequency, Date?, Int, CountdownItem.ReminderKind, CountdownItem.LinkedContact?, String?) -> Void
+    let onSave: (String, Date, String?, Data?, CountdownItem.PhotoCrop?, Bool, CountdownItem.RepeatFrequency, Date?, WorldClock?, Int, CountdownItem.ReminderKind, CountdownItem.LinkedContact?, String?, Date?) -> Void
     let onDelete: (() -> Void)?
     private let original: CountdownItem?
+    /// A countdown shared from another phone, opened to be added here. It
+    /// has no bottom bar: Share, Pause and Pin come once it is added.
+    private let isReceived: Bool
 
     @State private var title: String
     @State private var targetDate: Date
@@ -38,6 +43,8 @@ struct CountdownDetailsView: View {
     @State private var repeatFrequency: CountdownItem.RepeatFrequency
     @State private var reminderEnabled: Bool
     @State private var reminderTime: Date
+    /// The city whose clock the reminder time is set on; nil for local.
+    @State private var reminderCity: WorldClock?
     @State private var reminderLeadDays: Int
     @State private var reminderKind: CountdownItem.ReminderKind
     /// The one contact linked to this countdown; nil until one is picked.
@@ -45,6 +52,10 @@ struct CountdownDetailsView: View {
     /// Message for the contact, typed in the row under theirs; the Message
     /// button opens Messages with it filled in. Cleared with the contact.
     @State private var scheduledMessage: String
+    /// When counting was paused, set from the bottom bar; nil while it
+    /// counts. Kept as is while the date changes, and saved only while it
+    /// still holds (see `draftPausedAt`).
+    @State private var pausedAt: Date?
     @State private var showDiscardDialog = false
     @State private var showCoverPicker = false
     @State private var showContactPicker = false
@@ -52,6 +63,7 @@ struct CountdownDetailsView: View {
     @State private var showShareImageSheet = false
     @State private var showNotificationPermissionAlert = false
     @State private var showAlarmPermissionAlert = false
+    @State private var showReminderTimeSheet = false
     // Custom repeat sheet: the wheels edit these and confirm applies them
     // to `repeatFrequency`, so cancelling leaves the frequency untouched.
     @State private var showCustomRepeatSheet = false
@@ -89,6 +101,13 @@ struct CountdownDetailsView: View {
         original != nil
     }
 
+    /// A new countdown past the free limit, without Lifetime: the add
+    /// button opens the store instead. The countdown sheet doesn't open
+    /// the editor then, but a countdown shared from another phone does.
+    private var hasReachedFreeLimit: Bool {
+        !isEditing && !hasLifetimeAccess && countdownStore.countdowns.count >= CountdownStore.freeCountdownLimit
+    }
+
     private var isShowingSpace: Bool {
         isEditing && selectedTab == .space
     }
@@ -97,35 +116,42 @@ struct CountdownDetailsView: View {
         scrolledTab ?? .detail
     }
 
-    init(countdown: CountdownItem? = nil, onDelete: (() -> Void)? = nil, onSave: @escaping (String, Date, String?, Data?, CountdownItem.PhotoCrop?, Bool, CountdownItem.RepeatFrequency, Date?, Int, CountdownItem.ReminderKind, CountdownItem.LinkedContact?, String?) -> Void) {
+    /// Edits `countdown`, or creates a new countdown when it is nil. A new
+    /// one starts from `draft` when given (a countdown shared from another
+    /// phone), otherwise from the defaults.
+    init(countdown: CountdownItem? = nil, draft: CountdownItem? = nil, onDelete: (() -> Void)? = nil, onSave: @escaping (String, Date, String?, Data?, CountdownItem.PhotoCrop?, Bool, CountdownItem.RepeatFrequency, Date?, WorldClock?, Int, CountdownItem.ReminderKind, CountdownItem.LinkedContact?, String?, Date?) -> Void) {
         self.onSave = onSave
         self.onDelete = onDelete
         self.original = countdown
-        _title = State(initialValue: countdown?.title ?? "")
+        self.isReceived = countdown == nil && draft != nil
+        let initial = countdown ?? draft
+        _title = State(initialValue: initial?.title ?? "")
 
         // New countdowns default to tomorrow at 10:00 AM.
         let calendar = Calendar.current
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: .now) ?? .now
         let defaultDate = calendar.date(bySettingHour: 10, minute: 0, second: 0, of: tomorrow) ?? tomorrow
-        _targetDate = State(initialValue: countdown?.targetDate ?? defaultDate)
+        _targetDate = State(initialValue: initial?.targetDate ?? defaultDate)
 
-        // Every countdown has a cover: a new one starts with a random emoji
-        // from the picker's grid.
-        let hasCover = countdown?.emoji != nil || countdown?.photoData != nil
-        _emoji = State(initialValue: hasCover ? countdown?.emoji : CountdownCoverEmojis.random)
-        _photoData = State(initialValue: countdown?.photoData)
-        _photoCrop = State(initialValue: countdown?.photoCrop)
-        _isPinned = State(initialValue: countdown?.isPinned ?? false)
-        _repeatFrequency = State(initialValue: countdown?.repeatFrequency ?? .never)
+        // Every countdown has a cover: a new one starts with a random common
+        // event emoji.
+        let hasCover = initial?.emoji != nil || initial?.photoData != nil
+        _emoji = State(initialValue: hasCover ? initial?.emoji : CountdownCoverEmojis.random)
+        _photoData = State(initialValue: initial?.photoData)
+        _photoCrop = State(initialValue: initial?.photoCrop)
+        _isPinned = State(initialValue: initial?.isPinned ?? false)
+        _repeatFrequency = State(initialValue: initial?.repeatFrequency ?? .never)
 
         // Reminders default to 9:00 AM on the day of the event.
         let defaultReminderTime = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: .now) ?? .now
-        _reminderEnabled = State(initialValue: countdown?.reminderTime != nil)
-        _reminderTime = State(initialValue: countdown?.reminderTime ?? defaultReminderTime)
-        _reminderLeadDays = State(initialValue: countdown?.reminderLeadDays ?? 0)
-        _reminderKind = State(initialValue: countdown?.reminderKind ?? .notification)
-        _contact = State(initialValue: countdown?.contact)
-        _scheduledMessage = State(initialValue: countdown?.scheduledMessage ?? "")
+        _reminderEnabled = State(initialValue: initial?.reminderTime != nil)
+        _reminderTime = State(initialValue: initial?.reminderTime ?? defaultReminderTime)
+        _reminderCity = State(initialValue: initial?.reminderCity)
+        _reminderLeadDays = State(initialValue: initial?.reminderLeadDays ?? 0)
+        _reminderKind = State(initialValue: initial?.reminderKind ?? .notification)
+        _contact = State(initialValue: initial?.contact)
+        _scheduledMessage = State(initialValue: initial?.scheduledMessage ?? "")
+        _pausedAt = State(initialValue: initial?.pausedAt)
     }
 
     private var trimmedTitle: String {
@@ -135,6 +161,12 @@ struct CountdownDetailsView: View {
     /// The reminder time as currently configured in the form; nil when off.
     private var draftReminderTime: Date? {
         reminderEnabled ? reminderTime : nil
+    }
+
+    /// The reminder city as currently configured; nil (local time) when
+    /// the reminder is off.
+    private var draftReminderCity: WorldClock? {
+        reminderEnabled ? reminderCity : nil
     }
 
     /// Lead days as currently configured; 0 (event day) when the reminder
@@ -197,10 +229,12 @@ struct CountdownDetailsView: View {
             : String(format: String(localized: "%d Days"), days)
     }
 
-    /// Reminder time for the footer, honouring the 24-hour format setting.
-    private var reminderTimeString: String {
+    /// A reminder time as the section writes it, honouring the 24-hour
+    /// format setting.
+    private func formattedReminderTime(_ date: Date, in timeZone: TimeZone) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
         if use24HourFormat {
             formatter.dateFormat = "HH:mm"
         } else {
@@ -208,7 +242,53 @@ struct CountdownDetailsView: View {
             formatter.amSymbol = "am"
             formatter.pmSymbol = "pm"
         }
-        return formatter.string(from: reminderTime)
+        return formatter.string(from: date)
+    }
+
+    /// Reminder time for the footer, on the reminder city's clock.
+    private var reminderTimeString: String {
+        formattedReminderTime(reminderTime, in: CountdownItem.reminderTimeZone(for: reminderCity))
+    }
+
+    /// When the reminder goes off: its time on the reminder city's clock,
+    /// on the reminder day.
+    private var reminderDate: Date {
+        var calendar = Calendar.current
+        calendar.timeZone = CountdownItem.reminderTimeZone(for: reminderCity)
+        let time = calendar.dateComponents([.hour, .minute], from: reminderTime)
+        return CountdownItem.reminderDate(on: reminderDay, hour: time.hour ?? 9, minute: time.minute ?? 0, in: reminderCity) ?? reminderTime
+    }
+
+    /// Reminder time for the Time row, on the device's clock: when a time
+    /// set on another city's clock goes off here on the reminder day.
+    private var reminderLocalTimeString: String {
+        formattedReminderTime(reminderDate, in: .current)
+    }
+
+    /// Days between the reminder day and the day the reminder goes off
+    /// here: -1 when a time set on a clock ahead is the day before, as in
+    /// the reminder time sheet's capsule.
+    private var reminderLocalDayOffset: Int {
+        let calendar = Calendar.current
+        return calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: reminderDay),
+            to: calendar.startOfDay(for: reminderDate)
+        ).day ?? 0
+    }
+
+    /// The reminder time as the footer reads it: "9:00 am", or "9:00 am
+    /// Tokyo time" when it is set on another city's clock.
+    private var reminderFooterTime: String {
+        guard let reminderCity else { return reminderTimeString }
+        return String(format: String(localized: "%@ %@ time"), reminderTimeString, reminderCity.localizedCityName)
+    }
+
+    /// The day the reminder falls on: the (next) event day, less the lead
+    /// days. The Time row and the reminder time sheet work out the local
+    /// time on it.
+    private var reminderDay: Date {
+        Calendar.current.date(byAdding: .day, value: -reminderLeadDays, to: effectiveTargetDate) ?? effectiveTargetDate
     }
 
     /// Reminder section footer: what arrives (notification or alarm), at
@@ -218,19 +298,19 @@ struct CountdownDetailsView: View {
         switch reminderKind {
         case .notification:
             if reminderLeadDays == 0 {
-                Text("Get a notification at \(reminderTimeString) on the day of the event.")
+                Text("Get a notification at \(reminderFooterTime) on the day of the event.")
             } else if reminderLeadDays == 1 {
-                Text("Get a notification at \(reminderTimeString), 1 day before the event.")
+                Text("Get a notification at \(reminderFooterTime), 1 day before the event.")
             } else {
-                Text("Get a notification at \(reminderTimeString), \(reminderLeadDays) days before the event.")
+                Text("Get a notification at \(reminderFooterTime), \(reminderLeadDays) days before the event.")
             }
         case .alarm:
             if reminderLeadDays == 0 {
-                Text("Get an alarm at \(reminderTimeString) on the day of the event.")
+                Text("Get an alarm at \(reminderFooterTime) on the day of the event.")
             } else if reminderLeadDays == 1 {
-                Text("Get an alarm at \(reminderTimeString), 1 day before the event.")
+                Text("Get an alarm at \(reminderFooterTime), 1 day before the event.")
             } else {
-                Text("Get an alarm at \(reminderTimeString), \(reminderLeadDays) days before the event.")
+                Text("Get an alarm at \(reminderFooterTime), \(reminderLeadDays) days before the event.")
             }
         }
     }
@@ -245,10 +325,12 @@ struct CountdownDetailsView: View {
             || isPinned != original.isPinned
             || repeatFrequency != original.repeatFrequency
             || draftReminderTime != original.reminderTime
+            || draftReminderCity != original.reminderCity
             || draftReminderLeadDays != original.reminderLeadDays
             || draftReminderKind != original.reminderKind
             || contact != original.contact
             || draftScheduledMessage != original.scheduledMessage
+            || draftPausedAt != original.pausedAt
     }
 
     /// What the countdown counts to right now: the picked date, rolled
@@ -265,6 +347,42 @@ struct CountdownDetailsView: View {
     /// since nothing is left to be reminded of.
     private var hasHappened: Bool {
         CountdownShare.dayDifference(from: Date(), to: effectiveTargetDate) < 0
+    }
+
+    /// `date` if it can pause the countdown as currently set: one that
+    /// never repeats and whose day was already behind the pause day. Nil
+    /// otherwise, so a pause drops away while the date is moved past it
+    /// (or the countdown is set to repeat) and comes back if that change
+    /// is undone, like the Reminder settings.
+    private func validPause(_ date: Date?) -> Date? {
+        guard let date, repeatFrequency == .never,
+              CountdownShare.dayDifference(from: date, to: targetDate) < 0 else { return nil }
+        return date
+    }
+
+    /// The pause as it will be saved, and as the preview card, the Pause
+    /// menu and the Share menu show it.
+    private var draftPausedAt: Date? {
+        validPause(pausedAt)
+    }
+
+    /// Paused state behind the bottom bar's Pause button, which pauses,
+    /// and the toggle in the menu it opens once paused, which resumes.
+    /// Pausing again before the editor closes resumes the saved pause, so
+    /// switching it off and on again keeps the count it was frozen at
+    /// instead of freezing today's.
+    private var pauseBinding: Binding<Bool> {
+        Binding(
+            get: {
+                draftPausedAt != nil
+            },
+            set: { isPaused in
+                triggerHaptic()
+                withAnimation(.spring()) {
+                    pausedAt = isPaused ? (validPause(original?.pausedAt) ?? Date()) : nil
+                }
+            }
+        )
     }
 
     /// Selectable range: a century either side of today keeps the year
@@ -304,19 +422,28 @@ struct CountdownDetailsView: View {
 
             Section {
                 DatePicker(
-                    String(localized: "Date"),
                     selection: $targetDate,
                     in: targetDateRange,
                     displayedComponents: [.date]
-                )
+                ) {
+                    HStack(spacing: 12) {
+                        SystemIconImage(systemName: "calendar", topColor: .gray, bottomColor: .gray, style: .plain)
+                        Text(String(localized: "Date"))
+                    }
+                }
                 .datePickerStyle(.compact)
+            }
 
-                // Repeat: the presets, then Custom below a divider, which
-                // opens the interval sheet. A Menu rather than a menu-style
-                // Picker so the list can end in an action; the label copies
-                // the picker's value-plus-chevron look.
+            // Repeat: the presets, then Custom below a divider, which
+            // opens the interval sheet. A Menu rather than a menu-style
+            // Picker so the list can end in an action; the label copies
+            // the picker's value-plus-chevron look.
+            Section {
                 HStack {
-                    Text(String(localized: "Repeat"))
+                    HStack(spacing: 12) {
+                        SystemIconImage(systemName: "repeat", topColor: .gray, bottomColor: .gray, style: .plain)
+                        Text(String(localized: "Repeat"))
+                    }
 
                     Spacer()
 
@@ -370,7 +497,10 @@ struct CountdownDetailsView: View {
             if !hasHappened {
                 Section {
                     TouchTimeToggle(isOn: $reminderEnabled) {
-                        Text(String(localized: "Reminder"))
+                        HStack(spacing: 12) {
+                            SystemIconImage(systemName: "bell.fill", topColor: .gray, bottomColor: .gray, style: .plain)
+                            Text(String(localized: "Reminder"))
+                        }
                     }
 
                     if reminderEnabled {
@@ -414,13 +544,7 @@ struct CountdownDetailsView: View {
                                     .contentShape(Circle())
                             }
 
-                            DatePicker(
-                                "",
-                                selection: $reminderTime,
-                                displayedComponents: [.hourAndMinute]
-                            )
-                            .datePickerStyle(.compact)
-                            .labelsHidden()
+                            reminderTimeButton
                         }
 
                         // How the reminder arrives: a notification, or an
@@ -458,8 +582,11 @@ struct CountdownDetailsView: View {
                     Button {
                         presentContactPicker()
                     } label: {
-                        Text(String(localized: "Select Contact..."))
-                            .foregroundStyle(.white)
+                        HStack(spacing: 12) {
+                            SystemIconImage(systemName: "person.fill", topColor: .gray, bottomColor: .gray, style: .plain)
+                            Text(String(localized: "Select Contact..."))
+                                .foregroundStyle(.white)
+                        }
                     }
                 }
             } footer: {
@@ -470,18 +597,13 @@ struct CountdownDetailsView: View {
                 }
             }
             .animation(.spring(), value: contact)
-
-            Section {
-                TouchTimeToggle(isOn: $isPinned) {
-                    Text(String(localized: "Pin Countdown"))
-                }
-            } footer: {
-                Text(String(localized: "Pinned countdowns will also appear on the Home screen."))
-            }
         }
         // The Reminder section slides in and out as the date picker
         // crosses today, rather than snapping.
         .animation(.spring(), value: hasHappened)
+        // Same margins as the preview card's padding
+        .formRowMargins(16)
+        .verticalBarFormTopMargin(20)
         // Live preview of this countdown, sticky above the form like the
         // time card in DetailsSheet: the rows scroll under its glass. The
         // spacing keeps the first section header off the card's edge.
@@ -493,6 +615,8 @@ struct CountdownDetailsView: View {
                 photoData: photoData,
                 photoCrop: photoCrop,
                 isRepeating: repeatFrequency != .never,
+                pausedAt: draftPausedAt,
+                isPinned: isPinned,
                 emojiParticleBurst: emojiParticleBurst
             ) {
                 triggerHaptic()
@@ -500,7 +624,7 @@ struct CountdownDetailsView: View {
                 focusedField = nil
                 showCoverPicker = true
             }
-            .padding(.horizontal, 16)
+            .formRowWidthPadding(16)
             .padding(.top, 8)
         }
         // Dismiss-keyboard button floating above the keyboard while the
@@ -519,6 +643,50 @@ struct CountdownDetailsView: View {
             }
         }
         .animation(.spring(), value: focusedField == .scheduledMessage)
+    }
+
+    /// The reminder time in the Time row, as tall as the lead-day button
+    /// beside it: the local time, after a location arrow when it is set
+    /// on another city's clock (the footer names the city), and before
+    /// the day shift ("-1d") when it goes off here on another day. Opens
+    /// the reminder time sheet, whose title switches cities.
+    private var reminderTimeButton: some View {
+        Button {
+            presentReminderTimeSheet()
+        } label: {
+            HStack(spacing: 4) {
+                if reminderCity != nil {
+                    Image(systemName: "location.fill")
+                        .font(.footnote.weight(.semibold))
+                        .transition(.blurReplace)
+                }
+
+                // The smaller day shift sits on the time's baseline, while
+                // the arrow stays centred on the time.
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(reminderLocalTimeString)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+
+                    if reminderLocalDayOffset != 0 {
+                        Text(String(format: "%+d", reminderLocalDayOffset) + String(localized: "d"))
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .contentTransition(.numericText())
+                            .transition(.blurReplace)
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .background(Capsule().fill(Color(UIColor.tertiarySystemFill)))
+            .contentShape(Capsule())
+            .animation(.spring(), value: reminderLocalTimeString)
+            .animation(.spring(), value: reminderCity != nil)
+            .animation(.spring(), value: reminderLocalDayOffset)
+        }
+        .buttonStyle(.plain)
     }
 
     /// Round blue glass button that drops the keyboard, tinted like the
@@ -588,7 +756,8 @@ struct CountdownDetailsView: View {
     /// when the contact has a phone number. The whole row is a button
     /// that opens the picker again to link someone else; the plain-styled
     /// Message / Call buttons inside take their own taps. Swiping the row
-    /// unlinks the contact; a long press offers both in a context menu.
+    /// unlinks the contact; a long press offers both in a context menu,
+    /// along with making the contact's photo the cover when they have one.
     private func contactRow(_ contact: CountdownItem.LinkedContact) -> some View {
         Button {
             presentContactPicker()
@@ -644,6 +813,16 @@ struct CountdownDetailsView: View {
                 Label(String(localized: "Change Contact"), systemImage: "person.crop.circle.badge.plus")
             }
 
+            // Hidden while the photo already is the cover: using it again
+            // would only throw away the framing set in the cover sheet.
+            if let avatar = contact.thumbnailImageData, avatar != photoData {
+                Button {
+                    useAvatarAsCover(avatar)
+                } label: {
+                    Label(String(localized: "Use Avatar as Cover"), systemImage: "person.crop.circle")
+                }
+            }
+
             Divider()
 
             Menu {
@@ -664,6 +843,15 @@ struct CountdownDetailsView: View {
         triggerHaptic()
         contact = nil
         scheduledMessage = ""
+    }
+
+    /// Makes the contact's photo the cover, as a photo picked in the cover
+    /// sheet would be: unframed, with the emoji kept underneath, so
+    /// removing the photo there brings the emoji back.
+    private func useAvatarAsCover(_ avatar: Data) {
+        triggerHaptic()
+        photoData = avatar
+        photoCrop = nil
     }
 
     /// Round Message / Call button; `title` is its accessibility label.
@@ -695,6 +883,20 @@ struct CountdownDetailsView: View {
                     // pager pins its pages inside the safe area, so the form
                     // got clipped at the bars instead of scrolling under them.
                     GeometryReader { viewport in
+                        // `viewport` sits inside the bars (and the keyboard), so
+                        // its insets are what the pager below, which spans them,
+                        // hands each page back as safe area. A page's background
+                        // then runs under the bars while its rows clear them, as
+                        // the form does when it is the root. Left to itself the
+                        // horizontal scroll view keeps its content inside the
+                        // safe area, so every page started at the bar's edge and
+                        // drew a hard seam against the sheet background behind it.
+                        // Pages span the side insets too (the folded iPhone Duo's
+                        // vertical bar): a page only as wide as the space beside
+                        // the bar leaves the next page showing under it.
+                        let insets = viewport.safeAreaInsets
+                        let pageWidth = viewport.size.width + insets.leading + insets.trailing
+                        let pageHeight = viewport.size.height + insets.top + insets.bottom
                         ScrollView(.horizontal) {
                             // Keep both pages alive in a regular HStack. A lazy
                             // stack can cache the sheet's narrower source size
@@ -703,27 +905,42 @@ struct CountdownDetailsView: View {
                             // sheet has expanded to fill the screen.
                             HStack(alignment: .top, spacing: 0) {
                                 detailsForm
-                                    .frame(width: viewport.size.width, height: viewport.size.height)
+                                    .safeAreaPadding(insets)
+                                    .frame(width: pageWidth, height: pageHeight)
                                     .id(EditorTab.detail)
 
                                 CountdownSpaceView(countdownID: original.id)
-                                    .frame(width: viewport.size.width, height: viewport.size.height)
+                                    .safeAreaPadding(insets)
+                                    .frame(width: pageWidth, height: pageHeight)
                                     .id(EditorTab.space)
                             }
                             .frame(
-                                width: viewport.size.width * CGFloat(EditorTab.allCases.count),
-                                height: viewport.size.height,
+                                width: pageWidth * CGFloat(EditorTab.allCases.count),
+                                height: pageHeight,
                                 alignment: .leading
                             )
                             .scrollTargetLayout()
+                            .scrollEdgeEffectHidden(false)
                         }
                         .scrollTargetBehavior(.paging)
                         .scrollIndicators(.hidden)
                         .defaultScrollAnchor(.topLeading)
                         .scrollPosition(id: $scrolledTab, anchor: .topLeading)
+                        // Under the bars and the keyboard alike: with the keyboard
+                        // in the bottom inset, the form keeps the focused field
+                        // above it the same way it does as the root.
+                        .ignoresSafeArea()
+                        // The pager has no vertical content of its own, yet with
+                        // its pages spanning the bar it painted its own top edge
+                        // effect: a lighter band ending in a hard line at the
+                        // bar's edge. Each page keeps its own edge effects (the
+                        // HStack turns them back on) so rows still blur under
+                        // the bar and the preview card.
+                        .scrollEdgeEffectHidden(true, for: .vertical)
                     }
                 } else {
                     detailsForm
+                        .scrollEdgeEffectStyle(.soft, for: .top)
                 }
             }
             // Landing on a page: haptic tick, and drop the keyboard so it
@@ -762,7 +979,8 @@ struct CountdownDetailsView: View {
                     emoji: emoji,
                     photoData: photoData,
                     photoCrop: photoCrop,
-                    isRepeating: repeatFrequency != .never
+                    isRepeating: repeatFrequency != .never,
+                    pausedAt: draftPausedAt
                 )
             }
             .sheet(isPresented: $showCustomRepeatSheet) {
@@ -779,6 +997,12 @@ struct CountdownDetailsView: View {
                         showCustomRepeatSheet = false
                     }
                 )
+            }
+            .sheet(isPresented: $showReminderTimeSheet) {
+                ReminderTimeSheet(time: reminderTime, city: reminderCity, reminderDay: reminderDay) { time, city in
+                    reminderTime = time
+                    reminderCity = city
+                }
             }
             .photosPicker(
                 isPresented: $showSpacePhotoPicker,
@@ -829,7 +1053,7 @@ struct CountdownDetailsView: View {
             .onDisappear {
                 // No explicit save button when editing: commit changes on dismiss.
                 guard isEditing, hasChanges, !trimmedTitle.isEmpty else { return }
-                onSave(trimmedTitle, targetDate, emoji, photoData, photoCrop, isPinned, repeatFrequency, draftReminderTime, draftReminderLeadDays, draftReminderKind, contact, draftScheduledMessage)
+                onSave(trimmedTitle, targetDate, emoji, photoData, photoCrop, isPinned, repeatFrequency, draftReminderTime, draftReminderCity, draftReminderLeadDays, draftReminderKind, contact, draftScheduledMessage, draftPausedAt)
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -874,10 +1098,6 @@ struct CountdownDetailsView: View {
                                 // "Created on ..." as the section header so it
                                 // renders in the small secondary menu style.
                                 Section(String(format: String(localized: "Created on %@"), original.createdAt.formatted(.dateTime.year().month().day()))) {
-                                    shareMenu
-
-                                    Divider()
-
                                     Menu {
                                         Button(role: .destructive) {
                                             onDelete?()
@@ -893,6 +1113,16 @@ struct CountdownDetailsView: View {
                         } label: {
                             Image(systemName: "ellipsis")
                         }
+                    } else if hasReachedFreeLimit {
+                        Button {
+                            presentLifetimeStore()
+                        } label: {
+                            Image(systemName: "lock.fill")
+                                .foregroundStyle(.black)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.yellow)
+                        .accessibilityLabel(String(localized: "Upgrade to add more countdowns"))
                     } else {
                         Button(role: .confirm) {
                             saveAndDismiss()
@@ -901,6 +1131,29 @@ struct CountdownDetailsView: View {
                                 .foregroundStyle(.white)
                         }
                         .disabled(trimmedTitle.isEmpty)
+                    }
+                }
+
+                // Bottom bar, off the Space page: Share on the leading side,
+                // Pause and Pin sharing one glass capsule on the trailing side.
+                // A received countdown gets none of it until it is added.
+                if !isShowingSpace && !isReceived {
+                    ToolbarItem(placement: .bottomBar) {
+                        shareMenu
+                    }
+
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+
+                    // Only a countdown that has happened counts up, so only
+                    // it has a count to pause.
+                    if hasHappened {
+                        ToolbarItem(placement: .bottomBar) {
+                            pauseButton
+                        }
+                    }
+
+                    ToolbarItem(placement: .bottomBar) {
+                        pinButton
                     }
                 }
             }
@@ -998,8 +1251,8 @@ struct CountdownDetailsView: View {
         trimmedTitle.isEmpty ? String(localized: "Event Name") : trimmedTitle
     }
 
-    /// Share submenu at the top of the editor menu, sharing the countdown
-    /// as it is currently edited (unsaved values included).
+    /// Share menu in the bottom bar, sharing the countdown as it is
+    /// currently edited (unsaved values included).
     private var shareMenu: some View {
         Menu {
             Button {
@@ -1007,7 +1260,7 @@ struct CountdownDetailsView: View {
                 UIPasteboard.general.string = CountdownShare.copyText(
                     title: shareTitle,
                     targetDate: effectiveTargetDate,
-                    now: Date(),
+                    now: draftPausedAt ?? Date(),
                     showYears: showYears,
                     showMonths: showMonths,
                     showDays: showDays
@@ -1023,9 +1276,73 @@ struct CountdownDetailsView: View {
             } label: {
                 Label(String(localized: "Share as Image"), systemImage: "camera.macro")
             }
+            Divider()
+            ShareLink(item: sharedCountdown, preview: SharePreview(shareTitle, image: Image("TouchTimeAppIcon"))) {
+                // Title, subtitle and icon as separate views: a menu item
+                // shows no subtitle from a Label.
+                Text(String(localized: "Share Countdown"))
+                Text(String(localized: "Touch Time Users"))
+                Image(systemName: "sharedwithyou")
+            }
         } label: {
             Label(String(localized: "Share"), systemImage: "square.and.arrow.up") // Editor Share
         }
+    }
+
+    /// The countdown as currently edited, as a file that opens in Touch
+    /// Time on another phone, ready to be added there.
+    private var sharedCountdown: SharedCountdown {
+        SharedCountdown(
+            title: trimmedTitle,
+            targetDate: targetDate,
+            repeatFrequency: repeatFrequency,
+            emoji: emoji,
+            photoData: photoData,
+            photoCrop: photoCrop
+        )
+    }
+
+    /// Pause in the bottom bar: a tap pauses the count. Once paused it is
+    /// filled and opens a menu instead, with the day it paused and the
+    /// toggle that resumes it.
+    @ViewBuilder
+    private var pauseButton: some View {
+        if let draftPausedAt {
+            Menu {
+                // "Paused on ..." as the section header so it renders in
+                // the small secondary menu style, like "Created on ...".
+                Section(String(format: String(localized: "Paused on %@"), draftPausedAt.formatted(.dateTime.year().month().day()))) {
+                    Toggle(isOn: pauseBinding) {
+                        Label(String(localized: "Paused"), systemImage: "pause.circle")
+                    }
+                }
+            } label: {
+                Image(systemName: "pause.fill")
+            }
+            .accessibilityLabel(String(localized: "Paused"))
+        } else {
+            Button {
+                pauseBinding.wrappedValue = true
+            } label: {
+                Image(systemName: "pause")
+            }
+            .accessibilityLabel(String(localized: "Pause"))
+        }
+    }
+
+    /// Pin in the bottom bar, filled while the countdown is pinned. Pinned
+    /// countdowns also appear on the Home screen.
+    private var pinButton: some View {
+        Button {
+            triggerHaptic()
+            withAnimation(.spring()) {
+                isPinned.toggle()
+            }
+        } label: {
+            Image(systemName: isPinned ? "pin.fill" : "pin")
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .accessibilityLabel(isPinned ? String(localized: "Unpin") : String(localized: "Pin"))
     }
 
     /// Opens the custom repeat sheet with the wheels on the current cadence:
@@ -1057,6 +1374,14 @@ struct CountdownDetailsView: View {
         }
     }
 
+    /// Opens the reminder time sheet from the Time row.
+    private func presentReminderTimeSheet() {
+        triggerHaptic()
+        // Drop the keyboard before the sheet comes up
+        focusedField = nil
+        showReminderTimeSheet = true
+    }
+
     /// Opens the system contact picker to link (or replace) the contact.
     private func presentContactPicker() {
         triggerHaptic()
@@ -1065,7 +1390,8 @@ struct CountdownDetailsView: View {
         showContactPicker = true
     }
 
-    /// Opens the Lifetime store from the locked scheduled message row.
+    /// Opens the Lifetime store from the locked scheduled message row or
+    /// add button.
     private func presentLifetimeStore() {
         triggerHaptic()
         // Drop the keyboard before the sheet comes up
@@ -1099,7 +1425,7 @@ struct CountdownDetailsView: View {
 
     private func saveAndDismiss() {
         triggerHaptic()
-        onSave(trimmedTitle, targetDate, emoji, photoData, photoCrop, isPinned, repeatFrequency, draftReminderTime, draftReminderLeadDays, draftReminderKind, contact, draftScheduledMessage)
+        onSave(trimmedTitle, targetDate, emoji, photoData, photoCrop, isPinned, repeatFrequency, draftReminderTime, draftReminderCity, draftReminderLeadDays, draftReminderKind, contact, draftScheduledMessage, draftPausedAt)
         dismiss()
     }
 
@@ -1113,10 +1439,11 @@ struct CountdownDetailsView: View {
 
 /// Live preview card for a countdown, styled after the Settings preview
 /// card: a happened/happening arrow (or a repeat symbol for repeating
-/// countdowns) top-left, event title bottom-left, the
-/// day count as a large bare number on the right, and a complication-sized
-/// emoji in the middle whose dominant colour fills the card. Also reused on
-/// the Home screen; without `onEmojiTap` the emoji is display-only.
+/// countdowns, a pause symbol for paused ones) top-left, event title
+/// bottom-left, the count as a large bare number on the right, and a
+/// complication-sized emoji in the middle whose dominant colour fills the
+/// card. Also reused on the Home screen; without `onEmojiTap` the emoji is
+/// display-only.
 struct CountdownPreviewCard: View {
     let title: String
     let targetDate: Date
@@ -1126,12 +1453,16 @@ struct CountdownPreviewCard: View {
     var photoData: Data? = nil
     /// How the photo is framed in the badge; nil shows it centred.
     var photoCrop: CountdownItem.PhotoCrop? = nil
-    /// Reference "now" for the day count; the Home screen passes the
-    /// scrubbed time so the number follows Slide to Adjust.
+    /// Reference "now" for the count; the Home screen passes the scrubbed
+    /// time so the number follows Slide to Adjust.
     var now: Date = Date()
     /// True for repeating countdowns; swaps the top-left arrow for a
     /// repeat symbol.
     var isRepeating: Bool = false
+    /// Set while the countdown is paused: the count holds as of this date
+    /// instead of following `now`, and a pause symbol takes the top-left
+    /// arrow's place.
+    var pausedAt: Date? = nil
     /// Shows a pin after the date, top-right, where the countdown sheet's
     /// compact rows have theirs. Off on Home, where every card is pinned.
     var isPinned: Bool = false
@@ -1141,6 +1472,11 @@ struct CountdownPreviewCard: View {
     var onEmojiTap: (() -> Void)? = nil
 
     @Environment(\.colorScheme) private var systemColorScheme
+
+    // Time Display settings from the countdown sheet: the count is in the
+    // largest unit switched on.
+    @AppStorage("countdownShowYears") private var showYears = false
+    @AppStorage("countdownShowMonths") private var showMonths = false
 
     /// Derived directly from the current emoji (with a cache) so the card
     /// never renders a stale colour when it is reused with new data.
@@ -1158,12 +1494,18 @@ struct CountdownPreviewCard: View {
         Calendar.current
     }
 
+    /// The date the count is measured from: `now`, or the pause date while
+    /// paused, which holds the count where it stopped.
+    private var countingDate: Date {
+        pausedAt ?? now
+    }
+
     /// Whole calendar days from the reference date to the target date;
     /// negative once the event has happened.
     private var dayDifference: Int {
         calendar.dateComponents(
             [.day],
-            from: calendar.startOfDay(for: now),
+            from: calendar.startOfDay(for: countingDate),
             to: calendar.startOfDay(for: targetDate)
         ).day ?? 0
     }
@@ -1172,20 +1514,48 @@ struct CountdownPreviewCard: View {
         dayDifference < 0
     }
 
-    private var bigText: String {
-        dayDifference == 0 ? String(localized: "Today") : "\(abs(dayDifference))"
+    /// Top-left symbol: repeat for repeating countdowns, pause while
+    /// paused, otherwise an arrow back (happened) or ahead (happening).
+    private var statusSymbol: String {
+        if isRepeating {
+            return "repeat"
+        }
+        if pausedAt != nil {
+            return "pause"
+        }
+        return hasHappened ? "arrow.left" : "arrow.right"
     }
 
-    /// Localized compact day unit: "d" in English, "天" in Chinese.
-    private var dayUnit: String {
-        String(localized: "d")
+    /// In whole years, months or days: the largest unit switched on in Time
+    /// Display, or a smaller one while there isn't a whole one of it.
+    private var count: CountdownCount {
+        CountdownUnit(showYears: showYears, showMonths: showMonths)
+            .count(from: countingDate, to: targetDate)
+    }
+
+    private var bigText: String {
+        count.value == 0 ? String(localized: "Today") : "\(abs(count.value))"
+    }
+
+    /// Localized compact unit after the count: "y", "mo" or "d" in English,
+    /// "年", "个月" or "天" in Chinese.
+    static func unitSymbol(for unit: CountdownUnit) -> String {
+        switch unit {
+        case .years: String(localized: "y")
+        case .months: String(localized: "mo")
+        case .days: String(localized: "d")
+        }
+    }
+
+    private var unitText: String {
+        Self.unitSymbol(for: count.unit)
     }
 
     /// PingFang ideographs sink ~0.1em below the Latin baseline (measured
-    /// ~1.8pt at 20pt), so the CJK unit needs a lift to sit visually on
-    /// the digits' baseline the way the Latin "d" does.
-    private var dayUnitBaselineOffset: CGFloat {
-        dayUnit.unicodeScalars.contains { $0.properties.isIdeographic } ? 1.8 : 0
+    /// ~1.8pt at 20pt), so a CJK unit needs a lift to sit visually on the
+    /// digits' baseline the way a Latin one does.
+    private var unitBaselineOffset: CGFloat {
+        unitText.unicodeScalars.contains { $0.properties.isIdeographic } ? 1.8 : 0
     }
 
     /// The centre badge is present in the editor (always a button) or on
@@ -1198,10 +1568,11 @@ struct CountdownPreviewCard: View {
     var body: some View {
         ZStack {
             VStack(alignment: .leading, spacing: 4) {
-                // Repeat symbol (repeating) / happened (left arrow) /
-                // happening (right arrow) top-left, countdown date top-right
+                // Repeat symbol (repeating) / pause (paused) / happened (left
+                // arrow) / happening (right arrow) top-left, countdown date
+                // top-right
                 HStack {
-                    Image(systemName: isRepeating ? "repeat" : (hasHappened ? "arrow.left" : "arrow.right"))
+                    Image(systemName: statusSymbol)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .blendMode(.plusLighter)
@@ -1227,7 +1598,7 @@ struct CountdownPreviewCard: View {
                     }
                 }
 
-                // Event title bottom-left, day count bottom-right
+                // Event title bottom-left, count bottom-right
                 HStack(alignment: .lastTextBaseline) {
                     Text(title.isEmpty ? String(localized: "Event Name") : title)
                         .font(.headline)
@@ -1249,11 +1620,11 @@ struct CountdownPreviewCard: View {
                             .monospacedDigit()
                             .contentTransition(.numericText())
 
-                        // Day unit, hidden when the card reads "Today"
-                        if dayDifference != 0 {
-                            Text(dayUnit)
+                        // Unit, hidden when the card reads "Today"
+                        if count.value != 0 {
+                            Text(unitText)
                                 .font(.system(size: 20, weight: .regular, design: .rounded))
-                                .baselineOffset(dayUnitBaselineOffset)
+                                .baselineOffset(unitBaselineOffset)
                                 .transition(.blurReplace)
                         }
                     }
@@ -1271,6 +1642,9 @@ struct CountdownPreviewCard: View {
                             .scaledToFill()
                             .blur(radius: 24, opaque: true)
                             .overlay(Color.black.opacity(0.25))
+                            // Filled, the photo's frame runs far past the
+                            // card's top and bottom, over whatever sits there.
+                            .accessibilityHidden(true)
                     } else if let emojiColor {
                         emojiColor
                     }
@@ -1287,6 +1661,10 @@ struct CountdownPreviewCard: View {
             .clipShape(
                 RoundedRectangle(cornerRadius: 26, style: .continuous)
             )
+            // Clipping only hides the photo where it runs past the card; it
+            // would still take the taps there, which in the editor land on
+            // the Event Name field below.
+            .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .glassEffect(
                 .clear,
                 in: RoundedRectangle(cornerRadius: 26, style: .continuous)
@@ -1311,6 +1689,7 @@ struct CountdownPreviewCard: View {
         .animation(.spring(), value: bigText)
         .animation(.spring(), value: hasHappened)
         .animation(.spring(), value: isRepeating)
+        .animation(.spring(), value: pausedAt)
         .animation(.spring(), value: isPinned)
         .animation(.spring(), value: emoji)
         .animation(.spring(), value: photoData)
@@ -1422,5 +1801,78 @@ private struct ContactAvatar: View {
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
+    }
+}
+
+/// Horizontal padding that keeps the preview card as wide as the form rows
+/// below it. Next to a vertical bar (iPhone Duo) the form drops that side's
+/// margin down to the safe area, so the card gives up its padding there too.
+@available(iOS 27.1, *)
+private struct FormRowWidthPadding: ViewModifier {
+    let length: CGFloat
+    @Environment(\.toolbarVerticalEdge) private var verticalBarEdge
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.leading, verticalBarEdge == .leading ? 0 : length)
+            .padding(.trailing, verticalBarEdge == .trailing ? 0 : length)
+    }
+}
+
+/// The form rows' horizontal margins, set to match the preview card's
+/// padding: inside the attachments pager the form otherwise gave up most of
+/// its trailing margin (unfolded iPhone Duo). Next to a vertical bar that
+/// side keeps the form's own margin, which the card follows.
+@available(iOS 27.1, *)
+private struct FormRowMargins: ViewModifier {
+    let length: CGFloat
+    @Environment(\.toolbarVerticalEdge) private var verticalBarEdge
+
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.leading, verticalBarEdge == .leading ? nil : length, for: .scrollContent)
+            .contentMargins(.trailing, verticalBarEdge == .trailing ? nil : length, for: .scrollContent)
+    }
+}
+
+/// Next to a vertical bar (folded iPhone Duo) the form drops the space it
+/// otherwise keeps above its first section, leaving the first row almost
+/// against the preview card. A top margin gives some of it back.
+@available(iOS 27.1, *)
+private struct VerticalBarFormTopMargin: ViewModifier {
+    let length: CGFloat
+    @Environment(\.toolbarVerticalEdge) private var verticalBarEdge
+
+    func body(content: Content) -> some View {
+        content.contentMargins(.top, verticalBarEdge == nil ? nil : length, for: .scrollContent)
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func formRowWidthPadding(_ length: CGFloat) -> some View {
+        if #available(iOS 27.1, *) {
+            modifier(FormRowWidthPadding(length: length))
+        } else {
+            padding(.horizontal, length)
+        }
+    }
+
+    @ViewBuilder
+    func formRowMargins(_ length: CGFloat) -> some View {
+        if #available(iOS 27.1, *) {
+            modifier(FormRowMargins(length: length))
+        } else {
+            contentMargins(.horizontal, length, for: .scrollContent)
+        }
+    }
+
+    @ViewBuilder
+    func verticalBarFormTopMargin(_ length: CGFloat) -> some View {
+        if #available(iOS 27.1, *) {
+            modifier(VerticalBarFormTopMargin(length: length))
+        } else {
+            self
+        }
     }
 }

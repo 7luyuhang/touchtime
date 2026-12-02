@@ -10,6 +10,9 @@ import SwiftUI
 struct MoonSunAzimuthIndicator: View {
     let date: Date
     let timeZone: TimeZone
+    /// What the city's place is looked up by: `timeZone`'s identifier,
+    /// unless the city is another one in that zone.
+    let cityIdentifier: String
     let size: CGFloat
     let useMaterialBackground: Bool
 
@@ -51,9 +54,10 @@ struct MoonSunAzimuthIndicator: View {
         return cache
     }()
 
-    init(date: Date, timeZone: TimeZone, size: CGFloat, useMaterialBackground: Bool = false) {
+    init(date: Date, timeZone: TimeZone, size: CGFloat, useMaterialBackground: Bool = false, cityIdentifier: String? = nil) {
         self.date = date
         self.timeZone = timeZone
+        self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground
     }
@@ -106,7 +110,7 @@ struct MoonSunAzimuthIndicator: View {
         var calendar = Calendar.current
         calendar.timeZone = timeZone
         let components = calendar.dateComponents([.year, .month, .day], from: date)
-        let cacheKey = "\(timeZone.identifier)_sun_moon_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
+        let cacheKey = "\(cityIdentifier)_sun_moon_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
 
         if let cached = Self.sunDataCache.object(forKey: cacheKey) {
             return cached.data
@@ -116,7 +120,7 @@ struct MoonSunAzimuthIndicator: View {
         var azimuths: [Double] = []
         var altitudes: [Double] = []
 
-        if let coords = TimeZoneCoordinates.getCoordinate(for: timeZone.identifier) {
+        if let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) {
             for hour in 0...24 {
                 let hourDate = startOfDay.addingTimeInterval(Double(hour) * 3600)
                 let position = SolarCalculator.position(latitude: coords.latitude, longitude: coords.longitude, date: hourDate)
@@ -140,7 +144,7 @@ struct MoonSunAzimuthIndicator: View {
         var calendar = Calendar.current
         calendar.timeZone = timeZone
         let components = calendar.dateComponents([.year, .month, .day], from: date)
-        let cacheKey = "\(timeZone.identifier)_moon_sun_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
+        let cacheKey = "\(cityIdentifier)_moon_sun_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
 
         if let cached = Self.moonDataCache.object(forKey: cacheKey) {
             return cached.data
@@ -150,7 +154,7 @@ struct MoonSunAzimuthIndicator: View {
         var azimuths: [Double] = []
         var altitudes: [Double] = []
 
-        if let coords = TimeZoneCoordinates.getCoordinate(for: timeZone.identifier) {
+        if let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) {
             for hour in 0...24 {
                 let hourDate = startOfDay.addingTimeInterval(Double(hour) * 3600)
                 let position = MoonAstronomy.position(latitude: coords.latitude, longitude: coords.longitude, date: hourDate)

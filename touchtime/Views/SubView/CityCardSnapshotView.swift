@@ -113,6 +113,8 @@ struct CityCardSnapshotView: View {
     let dateString: String
     let date: Date
     let timeZone: TimeZone
+    /// The city's identifier, for the sky and the complications where it
+    /// is; `timeZone` keeps its time.
     let timeZoneIdentifier: String
     let weather: CurrentWeather?
     let weatherCondition: WeatherCondition?
@@ -310,6 +312,7 @@ struct CityCardSnapshotView: View {
                     ComplicationOverlayView(
                         date: date,
                         timeZone: timeZone,
+                        cityIdentifier: timeZoneIdentifier,
                         options: complications,
                         bottomPadding: 0
                     )
@@ -326,8 +329,8 @@ struct CityCardSnapshotView: View {
                             date: date,
                             timeZoneIdentifier: timeZoneIdentifier,
                             weatherCondition: weatherCondition,
-                            showRainEffect: true,
-                            staticRainElapsed: 30.0,
+                            showWeatherEffects: true,
+                            staticWeatherElapsed: 30.0,
                             appliesCardChrome: false
                         )
                         .background(Color.black)

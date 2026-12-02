@@ -13,6 +13,9 @@ import SwiftUI
 struct TemperatureRangeIndicator: View {
     let date: Date
     let timeZone: TimeZone
+    /// What the city's place is looked up by: `timeZone`'s identifier,
+    /// unless the city is another one in that zone.
+    let cityIdentifier: String
     let size: CGFloat
     let useMaterialBackground: Bool
 
@@ -24,9 +27,10 @@ struct TemperatureRangeIndicator: View {
     @State private var cachedPath: Path?
     @State private var cachedDayKey: String = ""
 
-    init(date: Date, timeZone: TimeZone = .current, size: CGFloat = 100, useMaterialBackground: Bool = false) {
+    init(date: Date, timeZone: TimeZone = .current, size: CGFloat = 100, useMaterialBackground: Bool = false, cityIdentifier: String? = nil) {
         self.date = date
         self.timeZone = timeZone
+        self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground
     }
@@ -58,11 +62,11 @@ struct TemperatureRangeIndicator: View {
     }
 
     // Coolest moment ≈ sunrise, warmest ≈ 3h after solar noon (classic diurnal lag)
-    fileprivate static func anchors(for date: Date, timeZone: TimeZone) -> Anchors {
+    fileprivate static func anchors(for date: Date, timeZone: TimeZone, cityIdentifier: String) -> Anchors {
         var calendar = Calendar.current
         calendar.timeZone = timeZone
         let components = calendar.dateComponents([.year, .month, .day], from: date)
-        let cacheKey = "\(timeZone.identifier)_tempanchors_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
+        let cacheKey = "\(cityIdentifier)_tempanchors_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)" as NSString
 
         if let cached = anchorsCache.object(forKey: cacheKey) {
             return cached.anchors
@@ -70,7 +74,7 @@ struct TemperatureRangeIndicator: View {
 
         var minHour = 6.0
         var maxHour = 15.0
-        if let coords = TimeZoneCoordinates.getCoordinate(for: timeZone.identifier) {
+        if let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) {
             let events = SolarCalculator.events(latitude: coords.latitude, longitude: coords.longitude, date: date, timeZone: timeZone)
             minHour = hourOfDay(events.sunrise, timeZone: timeZone)
             maxHour = hourOfDay(events.solarNoon, timeZone: timeZone) + 3
@@ -110,12 +114,12 @@ struct TemperatureRangeIndicator: View {
 
     // Position at a given time in unit space (0...1). Uses the same mapping as
     // the curve points so the dot always sits on the curve.
-    fileprivate static func unitPosition(for date: Date, timeZone: TimeZone) -> CGPoint {
+    fileprivate static func unitPosition(for date: Date, timeZone: TimeZone, cityIdentifier: String) -> CGPoint {
         var calendar = Calendar.current
         calendar.timeZone = timeZone
         let hour = date.timeIntervalSince(calendar.startOfDay(for: date)) / 3600
         let x = min(max(hour / 24, 0), 1)
-        let fraction = temperatureFraction(hour: hour, anchors: anchors(for: date, timeZone: timeZone))
+        let fraction = temperatureFraction(hour: hour, anchors: anchors(for: date, timeZone: timeZone, cityIdentifier: cityIdentifier))
         return CGPoint(x: x, y: unitY(forFraction: fraction))
     }
 
@@ -126,12 +130,12 @@ struct TemperatureRangeIndicator: View {
         var calendar = Calendar.current
         calendar.timeZone = timeZone
         let components = calendar.dateComponents([.year, .month, .day], from: date)
-        return "\(timeZone.identifier)_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)"
+        return "\(cityIdentifier)_\(components.year ?? 0)_\(components.month ?? 0)_\(components.day ?? 0)"
     }
 
     // Hourly samples through the day, in unit space
     private func curvePoints(for date: Date) -> [CGPoint] {
-        let anchors = Self.anchors(for: date, timeZone: timeZone)
+        let anchors = Self.anchors(for: date, timeZone: timeZone, cityIdentifier: cityIdentifier)
         return (0...24).map { hour in
             let fraction = Self.temperatureFraction(hour: Double(hour), anchors: anchors)
             return CGPoint(x: Double(hour) / 24, y: Self.unitY(forFraction: fraction))
@@ -201,7 +205,7 @@ struct TemperatureRangeIndicator: View {
             Circle()
                 .fill(.white)
                 .frame(width: dotDiameter, height: dotDiameter)
-                .modifier(DotAlongTemperatureCurveModifier(date: date, timeZone: timeZone, size: size))
+                .modifier(DotAlongTemperatureCurveModifier(date: date, timeZone: timeZone, cityIdentifier: cityIdentifier, size: size))
                 .blendMode(.plusLighter)
         }
         .frame(width: size, height: size)
@@ -238,11 +242,12 @@ private struct DotAlongTemperatureCurveModifier: ViewModifier, Animatable {
     var angle: AnimatablePair<Double, Double>
     let startOfDay: Date
     let timeZone: TimeZone
+    let cityIdentifier: String
     let size: CGFloat
 
     private static let dayInSeconds: Double = 24 * 60 * 60
 
-    init(date: Date, timeZone: TimeZone, size: CGFloat) {
+    init(date: Date, timeZone: TimeZone, cityIdentifier: String, size: CGFloat) {
         var calendar = Calendar.current
         calendar.timeZone = timeZone
         let startOfDay = calendar.startOfDay(for: date)
@@ -250,6 +255,7 @@ private struct DotAlongTemperatureCurveModifier: ViewModifier, Animatable {
         self.angle = AnimatablePair(cos(radians), sin(radians))
         self.startOfDay = startOfDay
         self.timeZone = timeZone
+        self.cityIdentifier = cityIdentifier
         self.size = size
     }
 
@@ -264,7 +270,7 @@ private struct DotAlongTemperatureCurveModifier: ViewModifier, Animatable {
         var radians = atan2(angle.second, angle.first)
         if radians < 0 { radians += 2 * .pi }
         let date = startOfDay.addingTimeInterval(radians / (2 * .pi) * Self.dayInSeconds)
-        return TemperatureRangeIndicator.unitPosition(for: date, timeZone: timeZone)
+        return TemperatureRangeIndicator.unitPosition(for: date, timeZone: timeZone, cityIdentifier: cityIdentifier)
     }
 
     func body(content: Content) -> some View {

@@ -11,16 +11,41 @@ struct WorldClock: Identifiable, Codable, Equatable {
     let id: UUID
     var cityName: String
     let timeZoneIdentifier: String
+    /// The city's identifier when it's a `WorldCities` city, one that shares
+    /// its time zone with the city the zone is named after:
+    /// "America/Los_Angeles/San_Francisco", beside a `timeZoneIdentifier`
+    /// of "America/Los_Angeles". Nil for the zone's own city, which is all
+    /// there was before those cities, so clocks saved then still decode.
+    private let worldCityIdentifier: String?
     
     init(cityName: String, timeZoneIdentifier: String) {
         self.id = UUID()
         self.cityName = cityName
         self.timeZoneIdentifier = timeZoneIdentifier
+        self.worldCityIdentifier = nil
     }
     
-    // Get original city name from timezone identifier
+    /// A clock for the city with this identifier: a time zone's, or a
+    /// `WorldCities` city's.
+    init(cityName: String, cityIdentifier: String) {
+        let timeZoneIdentifier = WorldCities.timeZoneIdentifier(for: cityIdentifier)
+        self.id = UUID()
+        self.cityName = cityName
+        self.timeZoneIdentifier = timeZoneIdentifier
+        self.worldCityIdentifier = cityIdentifier == timeZoneIdentifier ? nil : cityIdentifier
+    }
+    
+    /// What the city goes by wherever its place matters and not its clock:
+    /// coordinates, country, weather, the maps, and telling it from another
+    /// city in the same time zone. The time zone's identifier for the city
+    /// the zone is named after.
+    var cityIdentifier: String {
+        worldCityIdentifier ?? timeZoneIdentifier
+    }
+    
+    // Get original city name from the city identifier
     var originalCityName: String {
-        let components = timeZoneIdentifier.split(separator: "/")
+        let components = cityIdentifier.split(separator: "/")
         if components.count >= 2 {
             return components.last!.replacingOccurrences(of: "_", with: " ")
         } else {
@@ -74,12 +99,16 @@ struct WorldClock: Identifiable, Codable, Equatable {
     }
     
     var timeDifference: String {
-        guard let targetTimeZone = TimeZone(identifier: timeZoneIdentifier),
-              let localTimeZone = TimeZone.current as TimeZone? else {
+        guard let targetTimeZone = TimeZone(identifier: timeZoneIdentifier) else {
             return ""
         }
         
-        let difference = (targetTimeZone.secondsFromGMT() - localTimeZone.secondsFromGMT()) / 3600
+        return Self.timeDifference(to: targetTimeZone)
+    }
+    
+    // Whole hours a time zone is ahead of or behind the local one (e.g., "+8h", "-5h"), or "" when they're less than an hour apart
+    static func timeDifference(to targetTimeZone: TimeZone, at date: Date = Date()) -> String {
+        let difference = (targetTimeZone.secondsFromGMT(for: date) - TimeZone.current.secondsFromGMT(for: date)) / 3600
         
         if difference == 0 {
             return ""
@@ -96,8 +125,12 @@ struct WorldClock: Identifiable, Codable, Equatable {
             return "UTC +0"
         }
         
-        let offsetSeconds = targetTimeZone.secondsFromGMT()
-        let offsetHours = offsetSeconds / 3600
+        return Self.utcOffset(of: targetTimeZone)
+    }
+    
+    // Whole hours a time zone is ahead of or behind UTC (e.g., "UTC +8", "UTC -5")
+    static func utcOffset(of timeZone: TimeZone, at date: Date = Date()) -> String {
+        let offsetHours = timeZone.secondsFromGMT(for: date) / 3600
         
         if offsetHours == 0 {
             return "UTC +0"

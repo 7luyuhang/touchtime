@@ -113,10 +113,44 @@ enum StopwatchTimeFormatter {
     }
 }
 
+// MARK: - Stopwatch Lap Hand Colour
+/// The colours offered for the lap hand, picked from the Stopwatch title menu.
+enum StopwatchLapHandColor: String, CaseIterable, Identifiable {
+    case cyan
+    case red
+    case yellow
+    case green
+    case white
+
+    var id: Self { self }
+
+    var color: Color {
+        switch self {
+        case .cyan: .cyan
+        case .red: .red
+        case .yellow: .yellow
+        case .green: .green
+        case .white: .white
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .cyan: String(localized: "Cyan")
+        case .red: String(localized: "Red")
+        case .yellow: String(localized: "Yellow")
+        case .green: String(localized: "Green")
+        case .white: String(localized: "White")
+        }
+    }
+}
+
 // MARK: - Stopwatch Clock Face
 struct StopwatchClockFaceView: View {
     let size: CGFloat
     let stopwatch: StopwatchSnapshot
+    /// The lap hand and the sweep that follows it.
+    let lapHandColor: Color
 
     private var numberRingRadius: CGFloat {
         size / 2 - 36
@@ -161,22 +195,30 @@ struct StopwatchClockFaceView: View {
 
                 // Like the iOS Stopwatch: the first Lap adds a second hand that
                 // tracks the current lap and snaps back to 60 on every Lap. The
-                // sweep trail follows that hand; the total hand keeps running
-                // without one. There are never more than two hands.
+                // sweep, drawn like the timer's set range, follows that hand in
+                // its color; the total hand keeps running without one. There
+                // are never more than two hands.
                 let hasLapHand = !stopwatch.laps.isEmpty
                 let lapElapsed = stopwatch.currentLapElapsed(at: context.date)
                 let lapAngle = Self.secondsAngle(for: lapElapsed)
                 let trailElapsed = hasLapHand ? lapElapsed : elapsed
                 let trailAngle = hasLapHand ? lapAngle : totalAngle
+                let trailColor: Color = hasLapHand ? lapHandColor : .white
 
                 ZStack {
                     if trailElapsed > 0 {
-                        TimerRangeFillView(
+                        TimerRangeSweepView(
                             startAngle: 0,
                             endAngle: trailAngle,
-                            size: size
+                            size: size,
+                            color: trailColor
                         )
                     }
+
+                    // Minutes, halfway up to the 60: over the sweep, whose edge
+                    // line would otherwise cut through it, and under the hands
+                    StopwatchMinuteSubdialView(elapsedMinutes: Int(elapsed / 60))
+                        .offset(y: -numberRingRadius / 2)
 
                     // Total elapsed
                     TimerAnimatedHandView(
@@ -190,7 +232,7 @@ struct StopwatchClockFaceView: View {
                         TimerAnimatedHandView(
                             angle: lapAngle,
                             size: size,
-                            color: .white
+                            color: lapHandColor
                         )
                     }
                 }
@@ -203,6 +245,70 @@ struct StopwatchClockFaceView: View {
                 .frame(width: 8, height: 8)
         }
         .frame(width: size, height: size)
+    }
+}
+
+// MARK: - Stopwatch Minute Subdial
+/// The elapsed minutes on a small dial in the stopwatch face, like the iOS
+/// Stopwatch: 30 minutes a turn, the hand stepping one mark each time the
+/// seconds hand completes a turn.
+struct StopwatchMinuteSubdialView: View {
+    let elapsedMinutes: Int
+
+    private static let size: CGFloat = 80
+    private static let tickOuterRadius = size * 0.445
+    private static let minorTickLength = size * 0.05
+    private static let majorTickLength = size * 0.075
+    private static let numberRadius = size * 0.25
+    private static let numberFontSize = size * 0.14
+    private static let handLength = tickOuterRadius
+    private static let centerDotSize = size * 0.09
+
+    /// Not wrapped to one turn, so the step from 29 to 30 keeps going clockwise.
+    private static func angle(forMinutes minutes: Int) -> Double {
+        Double(minutes) * 12
+    }
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<30, id: \.self) { minute in
+                let isMajor = minute % 5 == 0
+                let length = isMajor ? Self.majorTickLength : Self.minorTickLength
+
+                Capsule()
+                    .fill(isMajor ? Color.white : Color.white.opacity(0.25))
+                    .frame(width: 1.5, height: length)
+                    .offset(y: -(Self.tickOuterRadius - length / 2))
+                    .rotationEffect(.degrees(Self.angle(forMinutes: minute)))
+                    // Opaque white would saturate the edge pixels and square off the vertical ticks
+                    .blendMode(isMajor ? .normal : .plusLighter)
+            }
+
+            ForEach([5, 10, 15, 20, 25, 30], id: \.self) { minutes in
+                let radians = (Self.angle(forMinutes: minutes) - 90) * .pi / 180
+
+                Text("\(minutes)")
+                    .font(.system(size: Self.numberFontSize, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .offset(
+                        x: Self.numberRadius * cos(radians),
+                        y: Self.numberRadius * sin(radians)
+                    )
+            }
+
+            Capsule()
+                .fill(.white)
+                .frame(width: 2, height: Self.handLength)
+                .offset(y: -Self.handLength / 2)
+                .rotationEffect(.degrees(Self.angle(forMinutes: elapsedMinutes)))
+                // Reset snaps back rather than unwinding every turn
+                .animation(elapsedMinutes == 0 ? nil : .spring(duration: 0.25), value: elapsedMinutes)
+
+            Circle()
+                .fill(.white)
+                .frame(width: Self.centerDotSize, height: Self.centerDotSize)
+        }
+        .frame(width: Self.size, height: Self.size)
     }
 }
 
@@ -234,26 +340,30 @@ struct StopwatchLapExtremes {
 /// Completed laps, newest first, shown between the clock face and the controls.
 /// Tapping the area opens `StopwatchLapListSheet` with the full list.
 struct StopwatchLapHistoryView: View {
+    /// How far the rows sit in from the sides
+    static let rowInset: CGFloat = 56
+
     let laps: [TimeInterval]
 
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @State private var showsLapSheet = false
+    @State private var topFadeHeight: CGFloat = 0
+    @State private var bottomFadeHeight: CGFloat = 0
 
     private var lapExtremes: StopwatchLapExtremes {
         StopwatchLapExtremes(laps: laps)
     }
 
+    /// Fades the list out at an edge only while laps are scrolled past it, so
+    /// the newest lap isn't dimmed at rest.
     private var edgeFadeMask: some View {
-        LinearGradient(
-            stops: [
-                .init(color: .clear, location: 0),
-                .init(color: .black, location: 0.25),
-                .init(color: .black, location: 0.75),
-                .init(color: .clear, location: 1)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+        VStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                .frame(height: topFadeHeight)
+            Color.black
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: bottomFadeHeight)
+        }
     }
 
     private func lapRow(index: Int, lap: TimeInterval) -> some View {
@@ -261,24 +371,27 @@ struct StopwatchLapHistoryView: View {
             Text(String.localizedStringWithFormat(String(localized: "Lap %d"), index + 1))
                 .foregroundStyle(.secondary)
 
+            Spacer(minLength: 12)
+
             if let symbolName = lapExtremes.symbolName(for: index) {
                 Image(systemName: symbolName)
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary)
             }
-
-            Spacer(minLength: 12)
 
             Text(StopwatchTimeFormatter.string(from: lap))
                 .foregroundStyle(.primary)
         }
         .font(.subheadline.weight(.medium))
-        .padding(.horizontal, 40)
         .monospacedDigit()
     }
 
     var body: some View {
         GeometryReader { proxy in
+            // Each fade grows with the laps hidden past its edge, up to a
+            // quarter of the height
+            let maximumFadeHeight = proxy.size.height / 4
+
             ScrollView(.vertical) {
                 VStack(spacing: 8) {
                     ForEach(Array(laps.enumerated().reversed()), id: \.offset) { index, lap in
@@ -288,18 +401,28 @@ struct StopwatchLapHistoryView: View {
                             if index != 0 {
                                 Divider()
                                     .overlay(.white.opacity(0.05))
-                                    .padding(.horizontal, 40)
                             }
                         }
                         .transition(.blurReplace.combined(with: .opacity))
                     }
                 }
                 .padding(.top, 8)
-                .padding(.horizontal)
+                .padding(.horizontal, Self.rowInset)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: proxy.size.height, alignment: .center)
             }
             .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                min(max(geometry.contentOffset.y, 0), maximumFadeHeight)
+            } action: { _, height in
+                topFadeHeight = height
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                let hiddenHeight = geometry.contentSize.height - geometry.containerSize.height - geometry.contentOffset.y
+                return min(max(hiddenHeight, 0), maximumFadeHeight)
+            } action: { _, height in
+                bottomFadeHeight = height
+            }
             .mask(edgeFadeMask)
         }
         .blendMode(.plusLighter)
@@ -324,51 +447,65 @@ struct StopwatchLapHistoryView: View {
     }
 }
 
-// MARK: - Stopwatch Lap List Sheet
-/// Plain list of every recorded lap, newest first.
-struct StopwatchLapListSheet: View {
+// MARK: - Stopwatch Lap List
+/// Plain list of every recorded lap, newest first. Shown in place of the
+/// records in the Stopwatch sheet, or on its own by `StopwatchLapListSheet`;
+/// the container supplies the navigation title.
+struct StopwatchLapListView: View {
     let laps: [TimeInterval]
-
-    @Environment(\.dismiss) private var dismiss
-    @AppStorage("hapticEnabled") private var hapticEnabled = true
 
     private var lapExtremes: StopwatchLapExtremes {
         StopwatchLapExtremes(laps: laps)
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                ForEach(Array(laps.enumerated().reversed()), id: \.offset) { index, lap in
-                    LabeledContent {
+        List {
+            ForEach(Array(laps.enumerated().reversed()), id: \.offset) { index, lap in
+                LabeledContent {
+                    HStack {
+                        if let symbolName = lapExtremes.symbolName(for: index) {
+                            Image(systemName: symbolName)
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.primary)
+                        }
+
                         Text(StopwatchTimeFormatter.string(from: lap))
                             .foregroundStyle(.primary)
-                    } label: {
-                        HStack {
-                            Text(String.localizedStringWithFormat(String(localized: "Lap %d"), index + 1))
-
-                            if let symbolName = lapExtremes.symbolName(for: index) {
-                                Image(systemName: symbolName)
-                                    .font(.caption2.weight(.bold))
-                            }
-                        }
+                    }
+                } label: {
+                    Text(String.localizedStringWithFormat(String(localized: "Lap %d"), index + 1))
                         .foregroundStyle(.secondary)
-                    }
-                    .monospacedDigit()
                 }
+                .monospacedDigit()
             }
-            .navigationTitle(String(localized: "Laps"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        triggerHaptic()
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
+        }
+    }
+}
+
+// MARK: - Stopwatch Lap List Sheet
+/// The lap list as a sheet of its own, opened from the lap history under the
+/// stopwatch face.
+struct StopwatchLapListSheet: View {
+    let laps: [TimeInterval]
+
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("hapticEnabled") private var hapticEnabled = true
+
+    var body: some View {
+        NavigationStack {
+            StopwatchLapListView(laps: laps)
+                .navigationTitle(String(localized: "Laps"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            triggerHaptic()
+                            dismiss()
+                        } label: {
+                            Image(systemName: "xmark")
+                        }
                     }
                 }
-            }
         }
         .presentationDetents([.medium])
     }

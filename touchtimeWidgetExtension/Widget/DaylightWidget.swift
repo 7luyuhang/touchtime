@@ -27,6 +27,8 @@ struct DaylightWidgetEntry: TimelineEntry {
     let date: Date
     let cityName: String
     let timeZoneIdentifier: String
+    /// What the sun over the city is looked up by.
+    let cityIdentifier: String
     let use24Hour: Bool
 }
 
@@ -47,6 +49,7 @@ struct DaylightWidgetProvider: AppIntentTimelineProvider {
             date: date,
             cityName: city?.cityName ?? "London",
             timeZoneIdentifier: city?.timeZoneIdentifier ?? "Europe/London",
+            cityIdentifier: city?.cityIdentifier ?? "Europe/London",
             use24Hour: SharedWidgetStore.use24HourFormat()
         )
     }
@@ -56,6 +59,7 @@ struct DaylightWidgetProvider: AppIntentTimelineProvider {
             date: Date(),
             cityName: "London",
             timeZoneIdentifier: "Europe/London",
+            cityIdentifier: "Europe/London",
             use24Hour: false
         )
     }
@@ -127,7 +131,8 @@ struct DaylightWidgetView: View {
                     timeZoneIdentifier: entry.timeZoneIdentifier,
                     size: side,
                     ringWidth: ringWidth,
-                    monochrome: renderingMode != .fullColor
+                    monochrome: renderingMode != .fullColor,
+                    cityIdentifier: entry.cityIdentifier
                 )
 
                 VStack(spacing: 0) {

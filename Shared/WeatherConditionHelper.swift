@@ -103,6 +103,32 @@ extension WeatherCondition {
             return "cloud.fill"
         }
     }
+
+    // SF Symbol icon by day or by night: after dark, the moon in place of the
+    // sun, or no sun where a symbol has no moon
+    func icon(isDaylight: Bool) -> String {
+        if isDaylight {
+            return icon
+        }
+        switch self {
+        case .clear, .mostlyClear:
+            return "moon.stars.fill"
+        case .partlyCloudy, .mostlyCloudy:
+            return "cloud.moon.fill"
+        case .haze:
+            return "moon.haze.fill"
+        case .blowingDust:
+            return "moon.dust.fill"
+        case .sunShowers:
+            return "cloud.moon.rain.fill"
+        case .sunFlurries:
+            return "cloud.snow.fill"
+        case .hot:
+            return "thermometer.high"
+        default:
+            return icon
+        }
+    }
     
     // Format weather condition name for display
     var displayName: String {
@@ -203,5 +229,27 @@ extension WeatherCondition {
 
     var isRainy: Bool {
         rainIntensity > 0
+    }
+
+    // Approximate share of the sky under cloud in [0, 1] for the cloud shader.
+    // Returns 0 for conditions that aren't named for their cloud or rain.
+    var cloudCover: Float {
+        switch self {
+        case .partlyCloudy:
+            return 0.3
+        case .sunShowers:
+            // Showers out of a sky that still lets the sun through
+            return 0.45
+        case .mostlyCloudy, .isolatedThunderstorms, .scatteredThunderstorms:
+            return 0.6
+        case .drizzle, .freezingDrizzle:
+            return 0.8
+        case .cloudy, .rain, .freezingRain, .sleet, .wintryMix:
+            return 0.88
+        case .heavyRain, .thunderstorms, .strongStorms, .hurricane, .tropicalStorm:
+            return 0.95
+        default:
+            return 0
+        }
     }
 }
