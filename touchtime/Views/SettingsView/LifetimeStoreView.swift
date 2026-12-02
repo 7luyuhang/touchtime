@@ -29,6 +29,9 @@ struct LifetimeStoreView: View {
     @State private var currentDate = Date()
     /// Runs from 0 to 1 as the app icon emblem comes in.
     @State private var emblemEntrance: Double = 0
+    /// The top of the showcase, in global coordinates, which the sky's clouds
+    /// give out at. Nil until the showcase is first laid out.
+    @State private var showcaseTop: CGFloat?
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -113,6 +116,11 @@ struct LifetimeStoreView: View {
                                 .multilineTextAlignment(.center)
                                 .frame(maxWidth: .infinity)
                         }
+                        .onGeometryChange(for: CGFloat.self) { proxy in
+                            proxy.frame(in: .global).minY
+                        } action: { top in
+                            showcaseTop = top
+                        }
                     }
                     .padding(24)
                     .frame(maxWidth: usesPhoneColumn ? Self.maximumColumnWidth : nil)
@@ -154,6 +162,13 @@ struct LifetimeStoreView: View {
                     date: skyBackgroundDate,
                     timeZoneIdentifier: TimeZone.current.identifier,
                     weatherCondition: weatherConditionForSky,
+                    showClouds: showcaseTop != nil,
+                    // Local's clouds, as over its details
+                    cloudVariation: String(localized: "Local"),
+                    cloudScale: SunriseSunsetSheet.cloudScale,
+                    // Over the top of the store, around the emblem, and clear
+                    // over the showcase below it
+                    cloudsBottom: showcaseTop,
                     appliesCardChrome: false
                 )
             }
