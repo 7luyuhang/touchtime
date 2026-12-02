@@ -20,9 +20,6 @@ struct MoonPhaseDetailsView: View {
     /// Scrubbing can't leave this window: the previous, current and next
     /// month, matching the pages of the moon phase calendar.
     let dateRange: ClosedRange<Date>
-    /// What the moon calendar counts as now: the current time, moved by any
-    /// time scrolled in the main view. Its day is the one the compass opens on.
-    let calendarNow: Date
     /// Where the city is, for the moon compass. Without it the compass
     /// button is left out.
     var coordinate: (latitude: Double, longitude: Double)? = nil
@@ -49,7 +46,7 @@ struct MoonPhaseDetailsView: View {
     @State private var prefetchAnchor: Date? = nil
 
     // Moon compass: where the moon is at the time the sheet shows, on a
-    // dial. It opens only on today, and the scrubber rests while it's open.
+    // dial. The scrubber rests while it's open.
     @State private var isCompassMode = false
     /// The big moon's glow, off from the moment the compass opens until the
     /// moon is back in the middle.
@@ -112,11 +109,6 @@ struct MoonPhaseDetailsView: View {
     /// Up by the same measure as moonrise and moonset in the details.
     private var isMoonUp: Bool {
         (moonPosition?.altitude ?? 90) > MoonAstronomy.riseSetAltitude
-    }
-
-    /// The compass is for today's moon: the calendar's today.
-    private var isShowingToday: Bool {
-        calendar.isDate(displayedDate, inSameDayAs: calendarNow)
     }
 
     // Phase for the displayed day: prefer the shared cache so the title
@@ -216,7 +208,7 @@ struct MoonPhaseDetailsView: View {
     }
 
     // True once the user scrubbed away from the initially opened moment,
-    // and the compass isn't showing the moon now instead
+    // unless the scrubber rests under the compass
     private var isScrubbed: Bool {
         !isCompassMode && (accumulatedOffset != 0 || dragOffset != 0)
     }
@@ -322,24 +314,12 @@ struct MoonPhaseDetailsView: View {
         // glass through a larger, empty circle when tapped quickly
         Button(action: toggleCompass) {
             Image(systemName: "safari")
-                .foregroundStyle(compassGlyphColor)
+                .foregroundStyle(isCompassMode ? Color.black : Color.white)
         }
         .buttonStyle(.borderedProminent)
         .tint(isCompassMode ? Color.white : Color.clear)
-        // Today's moon only
-        .disabled(!isShowingToday)
         .accessibilityLabel("Moon Compass")
         .accessibilityAddTraits(isCompassMode ? .isSelected : [])
-    }
-
-    /// Set by hand, which keeps the system from dimming the icon when the
-    /// button is disabled: dimmed like the toolbar's disabled icons on
-    /// other days, black on the white button while the compass is open.
-    private var compassGlyphColor: Color {
-        if isCompassMode {
-            return .black
-        }
-        return isShowingToday ? .white : .white.opacity(0.3)
     }
 
     private func infoRow(_ title: LocalizedStringKey, value: String) -> some View {

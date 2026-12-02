@@ -460,6 +460,11 @@ struct ShareCitiesSheet: View {
                         }
                     }
                     
+                    if !pinnedCountdowns.isEmpty && (showLocalTimeInHome || !worldClocks.isEmpty) {
+                        Divider()
+                            .padding(.vertical, 8)
+                    }
+
                     // Local time card
                     if showLocalTimeInHome {
                         let isSelected = showLocalTime
