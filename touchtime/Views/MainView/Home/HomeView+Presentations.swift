@@ -259,15 +259,6 @@ extension HomeView {
             .onChange(of: showSettingsSheet) { oldValue, newValue in
                 if !newValue && oldValue { // Sheet was dismissed
                     loadCollections() // Reload collections in case they were reset
-                    // If collections are empty or selected collection no longer exists, reset to default view
-                    if collections.isEmpty && selectedCollectionId != nil {
-                        selectedCollectionId = nil
-                        saveSelectedCollection()
-                    } else if let selectedId = selectedCollectionId,
-                              !collections.contains(where: { $0.id == selectedId }) {
-                        selectedCollectionId = nil
-                        saveSelectedCollection()
-                    }
                 }
             }
             .fullScreenCover(isPresented: $showLifetimeStore) {

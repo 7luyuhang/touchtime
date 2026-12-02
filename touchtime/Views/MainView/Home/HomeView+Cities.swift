@@ -87,12 +87,15 @@ extension HomeView {
         }
         
         // Load saved selection
-        if !savedSelectedCollectionId.isEmpty,
-           let uuid = UUID(uuidString: savedSelectedCollectionId) {
+        if let uuid = UUID(uuidString: savedSelectedCollectionId),
+           collections.contains(where: { $0.id == uuid }) {
             selectedCollectionId = uuid
         } else {
-            // Clear selection if no saved ID
+            // Nothing saved, or the saved collection has since been deleted (e.g. in Arrange)
             selectedCollectionId = nil
+            if !savedSelectedCollectionId.isEmpty {
+                savedSelectedCollectionId = ""
+            }
         }
     }
     
