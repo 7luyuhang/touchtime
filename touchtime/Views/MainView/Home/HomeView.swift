@@ -92,6 +92,9 @@ struct HomeView: View {
     // global coordinates. The clouds of the sky behind the panes stop there,
     // and the Clock tab's.
     @Binding var detailPaneTimeCardBottom: CGFloat?
+    // Bottom of the detail pane when stacked above the list, in global
+    // coordinates: the fold, over which the sky fades back in
+    @State private var detailPaneBottom: CGFloat?
     @State var showArrangeListSheet = false
     @State var showSetAlarmSheet = false
     @State var showSetTimerSheet = false
@@ -313,7 +316,8 @@ struct HomeView: View {
                     homeContent
                 }
                 .arrangementViewStyle(.split.axes(splitAxis == .horizontal ? .horizontal : .vertical))
-                .background { splitSkyBackground }
+                .background { splitSkyBackground(showsClouds: true) }
+                .overlay { skyOverFold }
             } else {
                 homeContent
             }
@@ -346,7 +350,7 @@ struct HomeView: View {
 
     /// Behind both panes: the detail pane city's sky, fading in from under
     /// the list to full strength on the left, or at the top when stacked.
-    private var splitSkyBackground: some View {
+    private func splitSkyBackground(showsClouds: Bool) -> some View {
         ZStack {
             Color(UIColor.systemGroupedBackground)
 
@@ -357,7 +361,7 @@ struct HomeView: View {
                     weatherCondition: showWeather ? weatherManager.weatherData[city.cityIdentifier]?.condition : nil,
                     // Stacked above the list, the details get the details
                     // sheet's clouds: over their top, down to the time card
-                    showClouds: splitAxis == .vertical && detailPaneTimeCardBottom != nil,
+                    showClouds: showsClouds && splitAxis == .vertical && detailPaneTimeCardBottom != nil,
                     cloudVariation: city.name,
                     cloudScale: SunriseSunsetSheet.cloudScale,
                     cloudsBottom: detailPaneTimeCardBottom,
@@ -377,6 +381,22 @@ struct HomeView: View {
         }
         .allowsHitTesting(false)
         .ignoresSafeArea()
+    }
+
+    /// Stacked above the list, the details dissolve into the sky toward the
+    /// fold by the sky fading back in over them. Fading them out instead would
+    /// composite them on their own first, out of reach of the sky their text
+    /// and cards blend with.
+    @ViewBuilder
+    private var skyOverFold: some View {
+        if splitAxis == .vertical, let detailPaneBottom {
+            // The clouds give out at the time card, well above the fold
+            splitSkyBackground(showsClouds: false)
+                .fadesInAboveFold(at: detailPaneBottom)
+                // Gone at once when the iPhone turns: fading out, it would
+                // keep its stacked sky over the side-by-side panes
+                .transition(.identity)
+        }
     }
 
     @ViewBuilder
@@ -399,6 +419,13 @@ struct HomeView: View {
                 }
             )
             .environmentObject(weatherManager)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.frame(in: .global).maxY + proxy.safeAreaInsets.bottom
+            } action: { bottom in
+                if splitAxis == .vertical {
+                    detailPaneBottom = bottom
+                }
+            }
         } else {
             Color(UIColor.systemGroupedBackground)
                 .ignoresSafeArea()

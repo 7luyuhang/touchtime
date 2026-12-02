@@ -66,15 +66,19 @@ extension View {
 /// iPhone Duo's stacked panes, so it dissolves into the sky behind them
 /// instead of ending in a hard edge. Inactive, the fade closes up and the
 /// content shows in full.
+///
+/// As a mask it composites the content on its own first, where none of its
+/// blend modes reach the sky. Content that blends with the sky is left
+/// unmasked, with the sky fading in over it instead: `fadesInAboveFold(at:)`.
 struct FoldEdgeFade: ViewModifier {
     let edge: VerticalEdge
     let isActive: Bool
 
-    private static let length: CGFloat = 40
+    fileprivate static let length: CGFloat = 40
 
     // Smoothstep opacity ramp: a linear one shows hard bands where the fade
     // starts and ends
-    private static let stops: [Gradient.Stop] = (0...8).map { step in
+    fileprivate static let stops: [Gradient.Stop] = (0...8).map { step in
         let location = Double(step) / 8
         return .init(color: .black.opacity(location * location * (3 - 2 * location)), location: location)
     }
@@ -110,6 +114,20 @@ extension View {
             modifier(FoldEdgeFade(edge: edge, isActive: splitAxis == .vertical))
         } else {
             self
+        }
+    }
+
+    /// For a copy of the sky behind iPhone Duo's stacked panes, laid over
+    /// them: shows it only over the stretch above the fold, at `foldY` in
+    /// global coordinates, that `FoldEdgeFade` fades out, coming in as the
+    /// fade would take what's under it away.
+    func fadesInAboveFold(at foldY: CGFloat) -> some View {
+        mask {
+            GeometryReader { proxy in
+                LinearGradient(stops: FoldEdgeFade.stops, startPoint: .top, endPoint: .bottom)
+                    .frame(height: FoldEdgeFade.length)
+                    .offset(y: foldY - FoldEdgeFade.length - proxy.frame(in: .global).minY)
+            }
         }
     }
 }

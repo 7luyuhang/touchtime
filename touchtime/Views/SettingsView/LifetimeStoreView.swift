@@ -29,9 +29,14 @@ struct LifetimeStoreView: View {
     @State private var currentDate = Date()
     /// Runs from 0 to 1 as the app icon emblem comes in.
     @State private var emblemEntrance: Double = 0
-    /// The top of the showcase, in global coordinates, which the sky's clouds
-    /// give out at. Nil until the showcase is first laid out.
-    @State private var showcaseTop: CGFloat?
+    /// The top of the showcase in the store's scrolling content, which
+    /// scrolling doesn't change. Nil until the showcase is first laid out.
+    @State private var showcaseOffset: CGFloat?
+    /// The top of the store's scroll view, in global coordinates: below the
+    /// navigation bar, where its content rests.
+    @State private var scrollViewTop: CGFloat?
+
+    nonisolated private static let scrollContentCoordinateSpaceName = "lifetime-store-scroll-content"
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -117,17 +122,23 @@ struct LifetimeStoreView: View {
                                 .frame(maxWidth: .infinity)
                         }
                         .onGeometryChange(for: CGFloat.self) { proxy in
-                            proxy.frame(in: .global).minY
-                        } action: { top in
-                            showcaseTop = top
+                            proxy.frame(in: .named(Self.scrollContentCoordinateSpaceName)).minY
+                        } action: { offset in
+                            showcaseOffset = offset
                         }
                     }
                     .padding(24)
                     .frame(maxWidth: usesPhoneColumn ? Self.maximumColumnWidth : nil)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: geometry.size.height, alignment: .bottom)
+                    .coordinateSpace(name: Self.scrollContentCoordinateSpaceName)
                 }
                 .scrollIndicators(.hidden)
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.frame(in: .global).minY
+                } action: { top in
+                    scrollViewTop = top
+                }
             }
 
             // Square darkening gradient at the top of the screen
@@ -162,13 +173,13 @@ struct LifetimeStoreView: View {
                     date: skyBackgroundDate,
                     timeZoneIdentifier: TimeZone.current.identifier,
                     weatherCondition: weatherConditionForSky,
-                    showClouds: showcaseTop != nil,
+                    showClouds: cloudsBottom != nil,
                     // Local's clouds, as over its details
                     cloudVariation: String(localized: "Local"),
                     cloudScale: SunriseSunsetSheet.cloudScale,
                     // Over the top of the store, around the emblem, and clear
                     // over the showcase below it
-                    cloudsBottom: showcaseTop,
+                    cloudsBottom: cloudsBottom,
                     appliesCardChrome: false
                 )
             }
@@ -184,6 +195,7 @@ struct LifetimeStoreView: View {
         .navigationTitle("Lifetime")
         .navigationBarTitleDisplayMode(.inline)
         .scrollEdgeEffectStyle(.soft, for: .top)
+        .keepsSafeAreaAsNavigationBarMinimizes()
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button {
@@ -336,6 +348,16 @@ struct LifetimeStoreView: View {
     private var skyBackgroundDate: Date {
         let interval = currentDate.timeIntervalSinceReferenceDate
         return Date(timeIntervalSinceReferenceDate: (interval / 60).rounded(.down) * 60)
+    }
+
+    /// Where the sky's clouds give out: the top of the showcase as it rests,
+    /// in global coordinates, from measurements that scrolling doesn't
+    /// change. The clouds hold still as the store scrolls over them, as the
+    /// sky does: moved, the edge would reshape them, as they break up toward
+    /// it.
+    private var cloudsBottom: CGFloat? {
+        guard let showcaseOffset, let scrollViewTop else { return nil }
+        return scrollViewTop + showcaseOffset
     }
 
     private var weatherConditionForSky: WeatherCondition? {
@@ -541,6 +563,22 @@ private extension Alignment {
         horizontal: .center,
         vertical: VerticalAlignment(OpticalCenterAlignment.self)
     )
+}
+
+// MARK: - Navigation Bar Minimization
+
+private extension View {
+    /// From iOS 27 the navigation bar can minimize as the store is scrolled,
+    /// and the safe area would shrink with it, moving where the store's
+    /// content rests, and with it where the sky's clouds give out.
+    @ViewBuilder
+    func keepsSafeAreaAsNavigationBarMinimizes() -> some View {
+        if #available(iOS 27.0, *) {
+            toolbarMinimizationSafeAreaAdjustment(.disabled, for: .navigationBar)
+        } else {
+            self
+        }
+    }
 }
 
 // MARK: - Centered Complication Scroll Behavior

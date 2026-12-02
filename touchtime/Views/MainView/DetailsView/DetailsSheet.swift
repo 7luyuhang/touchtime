@@ -411,8 +411,6 @@ struct SunriseSunsetSheet: View {
             // bottom safe area, which would cut the cards off above bare glass
             // until it lands. The sheet still clips them at its own edge.
             .scrollClipDisabled(!isEmbedded)
-            // Above the list it fades out toward the fold
-            .foldEdgeFade(.bottom, splitAxis: splitAxis)
             .safeAreaInset(edge: .top, spacing: 0) {
                 Group {
                     if isExpanded {

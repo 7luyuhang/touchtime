@@ -603,6 +603,7 @@ struct CountdownDetailsView: View {
         .animation(.spring(), value: hasHappened)
         // Same margins as the preview card's padding
         .formRowMargins(16)
+        .verticalBarFormTopMargin(20)
         // Live preview of this countdown, sticky above the form like the
         // time card in DetailsSheet: the rows scroll under its glass. The
         // spacing keeps the first section header off the card's edge.
@@ -1834,6 +1835,19 @@ private struct FormRowMargins: ViewModifier {
     }
 }
 
+/// Next to a vertical bar (folded iPhone Duo) the form drops the space it
+/// otherwise keeps above its first section, leaving the first row almost
+/// against the preview card. A top margin gives some of it back.
+@available(iOS 27.1, *)
+private struct VerticalBarFormTopMargin: ViewModifier {
+    let length: CGFloat
+    @Environment(\.toolbarVerticalEdge) private var verticalBarEdge
+
+    func body(content: Content) -> some View {
+        content.contentMargins(.top, verticalBarEdge == nil ? nil : length, for: .scrollContent)
+    }
+}
+
 private extension View {
     @ViewBuilder
     func formRowWidthPadding(_ length: CGFloat) -> some View {
@@ -1850,6 +1864,15 @@ private extension View {
             modifier(FormRowMargins(length: length))
         } else {
             contentMargins(.horizontal, length, for: .scrollContent)
+        }
+    }
+
+    @ViewBuilder
+    func verticalBarFormTopMargin(_ length: CGFloat) -> some View {
+        if #available(iOS 27.1, *) {
+            modifier(VerticalBarFormTopMargin(length: length))
+        } else {
+            self
         }
     }
 }
