@@ -91,6 +91,7 @@ struct SunCompassView: View {
                     SunCompassStage(
                         position: position,
                         sunriseAzimuth: SolarCalculator.sunriseAzimuth(latitude: coordinate.latitude, date: date),
+                        sunPassesSouth: coordinate.latitude > SolarCalculator.subsolarPoint(date: date).latitude,
                         isScrubbing: isScrubbing,
                         canGoLive: canGoLive,
                         isLive: $isLive
@@ -458,6 +459,9 @@ private struct SunCompassStage: View {
     /// Degrees clockwise from north that the sun rises at that day, and sets
     /// as far round the other way. Nil through a polar day or night.
     let sunriseAzimuth: Double?
+    /// Whether the sun goes round clockwise that day, passing south of
+    /// overhead, rather than counterclockwise by the north.
+    let sunPassesSouth: Bool
     /// Whether the time is following the finger, which the sun keeps up with
     /// rather than easing after.
     let isScrubbing: Bool
@@ -507,6 +511,14 @@ private struct SunCompassStage: View {
                     CompassDial(layout: layout, heading: displayedHeading, flippedLabels: flippedLabels)
 
                     if let sunriseAzimuth {
+                        SunDayGlow(
+                            sunriseAzimuth: sunriseAzimuth,
+                            heading: displayedHeading,
+                            passesSouth: sunPassesSouth,
+                            layout: layout
+                        )
+                        .transition(.opacity)
+
                         SunHorizonDots(sunriseAzimuth: sunriseAzimuth, heading: displayedHeading, layout: layout)
                             .transition(.opacity)
                     }

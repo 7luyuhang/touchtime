@@ -1,6 +1,6 @@
 //
 //  RingGlow.swift
-//  touchtimeWatch
+//  touchtime
 //
 
 import SwiftUI
@@ -9,7 +9,8 @@ import SwiftUI
 /// the top and fading either way along a bell curve to nothing at its reach,
 /// and ending a length either way from the top, rounded off as a band's round
 /// ends are, so where it ends at the top, it rounds off around the top's
-/// middle: around Pressure's ring, or at the weather ring's now.
+/// middle: around Pressure's ring, at the weather ring's now, or at the sun
+/// compass's sunrise.
 /// From one reach or length to another, the light slides around the band
 /// rather than fading from one to the other.
 struct RingGlow: View, Animatable {

@@ -170,6 +170,59 @@ struct SunHorizonDots: View, Animatable {
     }
 }
 
+/// The sun's way round its track from sunrise to sunset, lit as the watch's
+/// weather ring is from now: brightest where the sun rises, rounding off
+/// around its dot there, and fading the way it goes to all but nothing where
+/// it sets. Turned with the dial.
+struct SunDayGlow: View, Animatable {
+    /// Where the sun rises, where it's brightest.
+    private static let opacity = 0.14
+    /// How far the light would reach before it's faded away, in the sun's
+    /// ways from sunrise to sunset: past sunset, so it's all but gone there.
+    private static let reachScale = 1.4
+    /// The furthest `RingGlow`'s light reaches, half way round.
+    private static let maxReach = 180.0
+
+    /// Degrees clockwise from north that the sun rises at. It sets as far
+    /// round the other way.
+    var sunriseAzimuth: Double
+    /// How far the dial is turned counterclockwise, in degrees.
+    var heading: Double
+    /// Whether the sun goes round clockwise, passing south of overhead,
+    /// rather than counterclockwise by the north.
+    let passesSouth: Bool
+    let layout: CompassDialLayout
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(sunriseAzimuth, heading) }
+        set {
+            sunriseAzimuth = newValue.first
+            heading = newValue.second
+        }
+    }
+
+    var body: some View {
+        // Degrees round the dial from sunrise to sunset, the way the sun goes
+        let way = passesSouth ? 360 - 2 * sunriseAzimuth : 2 * sunriseAzimuth
+        let reach = min(way * Self.reachScale, Self.maxReach)
+        // Any further, and the band would come round into the light reaching
+        // the other way
+        let length = min(way, reach)
+
+        RingGlow(
+            bandWidth: layout.trackWidth,
+            opacity: Self.opacity,
+            reach: reach,
+            counterclockwiseLength: passesSouth ? 0 : length,
+            clockwiseLength: passesSouth ? length : 0
+        )
+        .frame(width: layout.trackOuterRadius * 2, height: layout.trackOuterRadius * 2)
+        .rotationEffect(.degrees(sunriseAzimuth - heading))
+        .blendMode(.plusLighter)
+        .frame(width: layout.diameter, height: layout.diameter)
+    }
+}
+
 // MARK: - Triangle
 
 /// The glass triangle in the middle of the dial, pointing to its top, which

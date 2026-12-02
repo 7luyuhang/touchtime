@@ -158,6 +158,7 @@
 				MoonAstronomy.swift,
 				MoonPhase.swift,
 				PressureUnit.swift,
+				RingGlow.swift,
 				SkyColorGradient.swift,
 				SolarCalculator.swift,
 				SolarCurve.swift,
