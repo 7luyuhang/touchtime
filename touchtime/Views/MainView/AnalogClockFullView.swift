@@ -1591,6 +1591,20 @@ struct AnalogClockFullView: View {
         }
     }
 
+    /// A sheet or a full-screen cover, any of those `body` presents, is up
+    /// over the clock, whose rain and clouds hold still meanwhile. Not on the
+    /// open iPhone Duo, where a sheet can take just one half of the screen.
+    private var isCoveredByPresentation: Bool {
+        guard splitAxis == nil else { return false }
+        let cityPresentations = showDetailsSheet || showMoonPhaseView || showShareSheet
+            || showArrangeListSheet || showTimeAdjustmentSheet
+        let toolPresentations = showSetAlarmSheet || showSetTimerSheet
+            || showStopwatchRecordsSheet || showCountdownSheet
+        let appPresentations = showSettingsSheet || showLifetimeStore
+            || showWidgetIntroSheet || showAppleWatchIntroSheet
+        return cityPresentations || toolPresentations || appPresentations
+    }
+
     var body: some View {
         NavigationStack {
             GeometryReader { geometry in
@@ -1773,6 +1787,8 @@ struct AnalogClockFullView: View {
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ShowStopwatchSheet"))) { _ in
                 showStopwatchRecordsSheet = true
             }
+            // Before the sheets and the cover, whose own weather keeps moving
+            .weatherPaused(isCoveredByPresentation)
             .sheet(isPresented: $showDetailsSheet) {
                 if let cityId = selectedCityId,
                    let city = displayedClocks.first(where: { $0.id == cityId }) {

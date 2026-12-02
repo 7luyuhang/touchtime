@@ -147,7 +147,7 @@ struct SunriseSunsetSheet: View {
     
     // Check if weather is clear (sunny)
     private var isWeatherClear: Bool {
-        guard let weather = currentWeather else { return false }
+        guard showWeather, let weather = currentWeather else { return false }
         switch weather.condition {
         case .clear, .mostlyClear:
             return true
@@ -291,6 +291,8 @@ struct SunriseSunsetSheet: View {
                 cloudsBottom: timeCardBottom,
                 appliesCardChrome: false
             )
+            // Its clouds needn't drift while it's transparent
+            .weatherPaused(currentDetent != .large)
             .animation(skyFadeAnimation) { sky in
                 sky.opacity(currentDetent == .large ? 1 : 0)
             }
@@ -316,6 +318,16 @@ struct SunriseSunsetSheet: View {
             Image(systemName: "safari")
         }
         .accessibilityLabel("Sun Compass")
+    }
+
+    /// A sheet or the Sun Compass, any of those `body` presents, is up over
+    /// the details, whose rain and clouds hold still meanwhile. Not in the
+    /// detail pane on the open iPhone Duo, where a sheet can take just one
+    /// half of the screen.
+    private var isCoveredByPresentation: Bool {
+        guard !isEmbedded else { return false }
+        return showMoonPhaseView || showWidgetIntroSheet || showDaylightSheet
+            || showDSTSheet || showSunCompass
     }
 
     var body: some View {
@@ -370,6 +382,7 @@ struct SunriseSunsetSheet: View {
                             sunset: times.sunset,
                             goldenHourStart: eveningGoldenHour?.start,
                             goldenHourEnd: eveningGoldenHour?.end,
+                            isWeatherClear: isWeatherClear,
                             headerTopPadding: (showWeather && (currentWeather != nil || weatherLoadAttempted)) || dstInfo != nil || isExpanded ? 24 : 8,
                             currentDate: currentDate,
                             timeOffset: timeOffset,
@@ -560,6 +573,8 @@ struct SunriseSunsetSheet: View {
             }
             .presentationDetents(largeDetentOnly ? [.large] : [.medium, .large], selection: $currentDetent)
             .presentationDragIndicator(.visible)
+            // Before the sheets and the cover, whose own weather keeps moving
+            .weatherPaused(isCoveredByPresentation)
             .sheet(isPresented: $showMoonPhaseView) {
                 MoonPhaseView(
                     cityName: cityName,

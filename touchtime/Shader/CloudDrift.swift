@@ -198,8 +198,8 @@ struct CloudDriftView: View {
     }
 }
 
-/// One sky's clouds, drifting while there are any to draw and they're on
-/// screen.
+/// One sky's clouds, drifting while there are any to draw and they're in
+/// sight.
 private struct CloudDriftLayer: View {
     let cover: Float
     let lighting: CloudLighting
@@ -211,17 +211,25 @@ private struct CloudDriftLayer: View {
     let staticElapsed: Float?
 
     @State private var isVisible = false
+    /// The moment the clouds hold still at while something is up over them,
+    /// as they can still show past its edge.
+    @State private var heldDate: Date?
+    /// The moment the clouds last moved off again from, behind the clock by
+    /// as long as they had held still, and when they did.
+    @State private var resumed: (from: Date, at: Date)?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isWeatherPaused) private var isWeatherPaused
 
-    /// Seconds between frames. The clouds move a pixel a frame at most at
-    /// this rate, so a higher one wouldn't show.
-    private static let frameInterval: TimeInterval = 1.0 / 20.0
     /// Seconds after which the clouds' time starts over, as the shader's
     /// arithmetic gets coarser the larger the time is.
     private static let timePeriod: TimeInterval = 6 * 60 * 60
     /// Where the clouds hold still with Reduce Motion, in seconds.
     private static let stillElapsed: Float = 30
+    /// How much faster than the clock the clouds' time runs while it's
+    /// behind, so they drift back to where the same sky's clouds are
+    /// anywhere else rather than jump there.
+    private static let catchUpRate = 0.25
 
     var body: some View {
         if let elapsed = staticElapsed ?? (reduceMotion ? Self.stillElapsed : nil) {
@@ -237,9 +245,13 @@ private struct CloudDriftLayer: View {
             )
         } else {
             // Only drive the shader while there are clouds to draw, the
-            // view is on-screen and the app is in the foreground
-            TimelineView(.animation(minimumInterval: Self.frameInterval,
-                                    paused: cover <= 0 || !isVisible || scenePhase != .active)) { context in
+            // view is on-screen with nothing up over it, and the app is in
+            // the foreground
+            let isInSight = cover > 0 && isVisible && scenePhase == .active
+            // Not through the app's time in the background: back from it,
+            // they're where the clock has them
+            let isHeld = isWeatherPaused && scenePhase != .background
+            TimelineView(WeatherFrameSchedule(paused: !isInSight || isWeatherPaused)) { context in
                 CloudDriftFrame(
                     cover: cover,
                     lighting: lighting,
@@ -248,12 +260,36 @@ private struct CloudDriftLayer: View {
                     scale: scale,
                     skyHeight: skyHeight,
                     bottomFade: bottomFade,
-                    elapsed: Self.elapsed(at: context.date)
+                    elapsed: Self.elapsed(at: heldDate ?? cloudDate(at: context.date))
                 )
             }
-            .onAppear { isVisible = true }
+            .onAppear {
+                isVisible = true
+                // Out of sight until now, they're where the clock has them
+                resumed = nil
+                heldDate = isHeld ? WeatherFrameSchedule.frameDate(at: .now) : nil
+            }
             .onDisappear { isVisible = false }
+            .onChange(of: isHeld) { _, isHeld in
+                let now = WeatherFrameSchedule.frameDate(at: .now)
+                if isHeld {
+                    heldDate = cloudDate(at: now)
+                } else if let heldDate {
+                    // In sight, they carry on from where they held
+                    resumed = isInSight ? (from: heldDate, at: now) : nil
+                    self.heldDate = nil
+                }
+            }
         }
+    }
+
+    /// The moment the clouds are at by `date`: that same moment, or an
+    /// earlier one while they still make up for having held still.
+    private func cloudDate(at date: Date) -> Date {
+        guard let resumed else { return date }
+        // The timeline can still be on the frame before they moved off
+        let sinceResumed = max(date.timeIntervalSince(resumed.at), 0)
+        return min(resumed.from.addingTimeInterval((1 + Self.catchUpRate) * sinceResumed), date)
     }
 
     /// The clouds' time, read off the clock rather than counted from when the

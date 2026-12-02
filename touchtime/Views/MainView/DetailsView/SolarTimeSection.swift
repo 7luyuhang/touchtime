@@ -13,6 +13,7 @@ struct SolarTimeSection: View {
     let sunset: Date?
     let goldenHourStart: Date?
     let goldenHourEnd: Date?
+    let isWeatherClear: Bool
     let headerTopPadding: CGFloat
     let currentDate: Date
     let timeOffset: TimeInterval
@@ -43,6 +44,7 @@ struct SolarTimeSection: View {
                 GoldenHourCard(
                     start: goldenHourStart,
                     end: goldenHourEnd,
+                    isWeatherClear: isWeatherClear,
                     currentDate: currentDate,
                     timeOffset: timeOffset,
                     dateFormat: dateFormat

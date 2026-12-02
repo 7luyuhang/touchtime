@@ -314,8 +314,8 @@ private struct DaylightIndicatorBar: View {
                         .opacity(filled ? 1 : 0)
 
                     Circle()
-                        .stroke(.white, lineWidth: 2.0)
-                        .opacity(filled ? 0 : 0.35)
+                        .stroke(.primary, lineWidth: 2.0)
+                        .opacity(filled ? 0 : 1)
                         .blendMode(.plusLighter)
                 }
                 .frame(width: indicatorSize, height: indicatorSize)

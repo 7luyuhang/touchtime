@@ -7,6 +7,21 @@ import SwiftUI
 import WeatherKit
 
 extension HomeView {
+    /// A sheet or a full-screen cover, any of those presented below, is up
+    /// over the list, whose rain holds still meanwhile. Not on the open
+    /// iPhone Duo, where a sheet can take just one half of the screen.
+    var isCoveredByPresentation: Bool {
+        guard !usesSplitLayout else { return false }
+        let cityPresentations = showShareSheet || cityShareData != nil || showEventEditor
+            || showSunriseSunsetSheet || showArrangeListSheet || showEarthView
+            || showSunCompass || cityTimeAdjustmentData != nil
+        let toolPresentations = showSetAlarmSheet || showSetTimerSheet || showStopwatchRecordsSheet
+            || showCountdownSheet || editingHomeCountdown != nil || countdownShareData != nil
+        let appPresentations = showSettingsSheet || showLifetimeStore || showLifetimePromo
+            || showComplicationsSheet || showWidgetIntroSheet || showAppleWatchIntroSheet
+        return cityPresentations || toolPresentations || appPresentations
+    }
+
     func presentingAlerts(_ content: some View) -> some View {
         content
             // Rename

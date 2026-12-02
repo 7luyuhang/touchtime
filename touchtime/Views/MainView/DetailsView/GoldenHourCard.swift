@@ -7,10 +7,12 @@
 
 import SwiftUI
 
-/// The evening golden hour, filling up from the leading edge while it lasts.
+/// The evening golden hour, filling up from the leading edge while it lasts
+/// under a clear sky.
 struct GoldenHourCard: View {
     let start: Date
     let end: Date
+    let isWeatherClear: Bool
     let currentDate: Date
     let timeOffset: TimeInterval
     let dateFormat: DetailsDateFormat
@@ -75,7 +77,7 @@ struct GoldenHourCard: View {
                         .frame(width: geometry.size.width * CGFloat(fillProgress))
                         .frame(maxHeight: .infinity)
                 }
-                .opacity(isInGoldenHour ? 1 : 0)
+                .opacity(isInGoldenHour && isWeatherClear ? 1 : 0)
             }
         }
         .detailsSheetCardChrome()

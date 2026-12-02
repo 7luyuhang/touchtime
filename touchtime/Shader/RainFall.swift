@@ -17,7 +17,11 @@ private struct RainFallEffect: ViewModifier {
     /// `ImageRenderer` snapshots where animations don't run.
     let staticElapsed: Float?
 
+    /// When the rain's time is counted from: when it started, put off by
+    /// however long it has held still since.
     @State private var startDate = Date()
+    /// The frame the rain holds still at, while it does.
+    @State private var heldDate: Date?
     @State private var isVisible = false
     /// The shader's layer takes on a new size a moment after the view does,
     /// leaving part of it uncovered, so the effect steps aside while the size
@@ -25,6 +29,7 @@ private struct RainFallEffect: ViewModifier {
     @State private var isResizing = false
     @State private var resizeCount = 0
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isWeatherPaused) private var isWeatherPaused
 
     func body(content: Content) -> some View {
         if intensity > 0 {
@@ -42,13 +47,14 @@ private struct RainFallEffect: ViewModifier {
                         )
                     }
             } else {
-                // Only drive the per-frame shader while the view is on-screen and the
-                // app is in the foreground; otherwise freeze it so we don't re-render
-                // the shader every frame for an invisible/background view.
+                // Only drive the per-frame shader while the view is on-screen, with
+                // nothing up over it, and the app is in the foreground; otherwise
+                // freeze it so we don't re-render the shader every frame for an
+                // invisible/background view.
                 let isShaderEnabled = !isResizing
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0,
-                                        paused: !isVisible || scenePhase != .active || isResizing)) { context in
-                    let elapsed = Float(context.date.timeIntervalSince(startDate))
+                let isPaused = !isVisible || isWeatherPaused || scenePhase != .active || isResizing
+                TimelineView(WeatherFrameSchedule(paused: isPaused)) { context in
+                    let elapsed = Float((heldDate ?? context.date).timeIntervalSince(startDate))
                     content
                         .visualEffect { view, proxy in
                             view.layerEffect(
@@ -62,6 +68,17 @@ private struct RainFallEffect: ViewModifier {
                                 isEnabled: isShaderEnabled
                             )
                         }
+                }
+                // Frozen, the rain keeps to the frame it stopped at, as it can
+                // still show past the edge of a sheet, and carries on from it
+                .onChange(of: isPaused) { _, isPaused in
+                    let frameDate = WeatherFrameSchedule.frameDate(at: .now)
+                    if isPaused {
+                        heldDate = frameDate
+                    } else if let heldDate {
+                        startDate += frameDate.timeIntervalSince(heldDate)
+                        self.heldDate = nil
+                    }
                 }
                 .onGeometryChange(for: CGSize.self) { proxy in
                     proxy.size

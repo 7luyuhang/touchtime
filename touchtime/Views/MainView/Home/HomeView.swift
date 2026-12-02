@@ -443,6 +443,8 @@ struct HomeView: View {
                 // its own glass
                 .scrollEdgeEffectHidden(usesSplitLayout, for: .top)
                 .toolbar { homeToolbar }
+                // Before the sheets and covers, whose own weather keeps moving
+                .weatherPaused(isCoveredByPresentation)
                 // Kept as separate steps: as a single expression the compiler
                 // needs many seconds to type-check this chain
                 .apply(handlingEvents)
