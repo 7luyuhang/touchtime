@@ -3372,6 +3372,64 @@
         }
       }
     },
+    "Remove All" : {
+      "comment" : "Button at the end of the timer's Recents, and in the alert it opens, that removes all of them, on the iPhone too.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて削除"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모두 제거"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除全部"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除全部"
+          }
+        }
+      }
+    },
+    "Remove all recent timers?" : {
+      "comment" : "Title of the alert that asks before Remove All empties the timer's Recents.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近使用したタイマーをすべて削除しますか?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최근 타이머를 모두 제거하시겠습니까?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "确定要移除所有最近使用的计时器吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確定要移除所有最近使用的計時器嗎？"
+          }
+        }
+      }
+    },
     "Repeat" : {
       "comment" : "Read by VoiceOver for the symbol on a repeating countdown, and for the button that runs the timer again once it's run down.",
       "localizations" : {
@@ -4246,6 +4304,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "雪梨"
+          }
+        }
+      }
+    },
+    "They'll also be removed from iPhone." : {
+      "comment" : "Message of the alert that asks before Remove All empties the timer's Recents.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhoneからも削除されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone에서도 제거됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些计时器也会从 iPhone 中移除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這些計時器也會從 iPhone 上移除。"
           }
         }
       }

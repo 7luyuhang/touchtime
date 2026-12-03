@@ -202,11 +202,12 @@ final class WatchSyncManager: NSObject, WCSessionDelegate {
     }
 
     // A timer started on the watch from its pickers, or removed from Recents
-    // there, or a stopwatch reset there. Remembering or removing a timer
-    // sends Recents back with the change.
+    // there, one or all of them, or a stopwatch reset there. Remembering or
+    // removing timers sends Recents back with the change.
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
         let startedTimerData = userInfo[WatchSyncKeys.startedTimer] as? Data
         let removedTimerData = userInfo[WatchSyncKeys.removedTimer] as? Data
+        let removedAllTimersData = userInfo[WatchSyncKeys.removedAllTimers] as? Data
         let finishedStopwatchData = userInfo[WatchSyncKeys.finishedStopwatch] as? Data
         Task { @MainActor in
             let decoder = JSONDecoder()
@@ -218,7 +219,9 @@ final class WatchSyncManager: NSObject, WCSessionDelegate {
             if let timer = startedTimerData.flatMap({ try? decoder.decode(WatchRecentTimer.self, from: $0) }) {
                 RecentTimerStore.remember(durationSeconds: timer.durationSeconds, name: timer.name)
             } else if let timer = removedTimerData.flatMap({ try? decoder.decode(WatchRecentTimer.self, from: $0) }) {
-                RecentTimerStore.removeMatching(durationSeconds: timer.durationSeconds, name: timer.name)
+                RecentTimerStore.removeMatching([timer])
+            } else if let timers = removedAllTimersData.flatMap({ try? decoder.decode([WatchRecentTimer].self, from: $0) }) {
+                RecentTimerStore.removeMatching(timers)
             } else {
                 return
             }

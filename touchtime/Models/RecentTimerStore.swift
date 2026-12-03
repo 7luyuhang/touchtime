@@ -93,12 +93,16 @@ enum RecentTimerStore {
         save(timers)
     }
 
-    /// Removes the entry matching the given duration and name. Used when it's
-    /// removed from Recents on the Apple Watch.
-    static func removeMatching(durationSeconds: Int, name: String?) {
+    /// Removes the entries matching the given timers' durations and names.
+    /// Used when they're removed from Recents on the Apple Watch, one at a
+    /// time or all at once, so a timer started here that the watch hadn't
+    /// heard of yet stays.
+    static func removeMatching(_ removedTimers: [WatchRecentTimer]) {
         var timers = load()
         let count = timers.count
-        timers.removeAll { $0.durationSeconds == durationSeconds && $0.name == name }
+        timers.removeAll { timer in
+            removedTimers.contains { $0.durationSeconds == timer.durationSeconds && $0.name == timer.name }
+        }
         guard timers.count < count else { return }
         save(timers)
     }
@@ -126,8 +130,8 @@ enum RecentTimerStore {
 }
 
 extension Notification.Name {
-    /// Posted when a timer started on the Apple Watch joins Recents, or one
-    /// removed there leaves, so an open timer sheet shows it, and doesn't
+    /// Posted when a timer started on the Apple Watch joins Recents, or ones
+    /// removed there leave, so an open timer sheet shows it, and doesn't
     /// save over it.
     static let recentTimersDidChange = Notification.Name("RecentTimersDidChange")
 }

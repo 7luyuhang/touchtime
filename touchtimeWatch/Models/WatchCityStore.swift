@@ -219,6 +219,20 @@ final class WatchCityStore: NSObject, WCSessionDelegate {
         WCSession.default.transferUserInfo([WatchSyncKeys.removedTimer: timerData])
     }
 
+    /// Empties Recents, and sends the timers it had to the iPhone to take out
+    /// of its own, which come back without them.
+    func removeAllTimers() {
+        let timers = recentTimers
+        guard !timers.isEmpty else { return }
+        recentTimers = []
+        UserDefaults.standard.set(try? JSONEncoder().encode(recentTimers), forKey: Self.recentTimersKey)
+
+        // Kept until the iPhone's in reach, and its app running
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated,
+              let timersData = try? JSONEncoder().encode(timers) else { return }
+        WCSession.default.transferUserInfo([WatchSyncKeys.removedAllTimers: timersData])
+    }
+
     /// `timers` with `timer` first, unless one as long and named the same is
     /// there already, which stays where it is, as the iPhone keeps Recents.
     private static func inserting(_ timer: WatchRecentTimer, into timers: [WatchRecentTimer]) -> [WatchRecentTimer] {
@@ -245,16 +259,20 @@ final class WatchCityStore: NSObject, WCSessionDelegate {
     private static func unsentChanges() -> [UnsentChange] {
         guard WCSession.isSupported() else { return [] }
         let decoder = JSONDecoder()
-        return WCSession.default.outstandingUserInfoTransfers.compactMap { transfer in
+        return WCSession.default.outstandingUserInfoTransfers.flatMap { transfer -> [UnsentChange] in
             if let data = transfer.userInfo[WatchSyncKeys.startedTimer] as? Data,
                let timer = try? decoder.decode(WatchRecentTimer.self, from: data) {
-                return .started(timer)
+                return [.started(timer)]
             }
             if let data = transfer.userInfo[WatchSyncKeys.removedTimer] as? Data,
                let timer = try? decoder.decode(WatchRecentTimer.self, from: data) {
-                return .removed(timer)
+                return [.removed(timer)]
             }
-            return nil
+            if let data = transfer.userInfo[WatchSyncKeys.removedAllTimers] as? Data,
+               let timers = try? decoder.decode([WatchRecentTimer].self, from: data) {
+                return timers.map { .removed($0) }
+            }
+            return []
         }
     }
 
