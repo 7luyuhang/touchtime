@@ -6,7 +6,8 @@
 //  on the dial's track where it is in the sky, and in the middle the watch's
 //  Sun Compass triangle casting its shadow. Tapping the triangle goes live
 //  for Local, as on the watch: the sun now, on a dial that turns with the
-//  iPhone like the Compass app.
+//  iPhone like the Compass app, and the iPhone's heading before the sun's
+//  azimuth in the card.
 //  The pill at the bottom scrubs through time, as in the moon details.
 //  Opens full screen from the details' toolbar, or from the list's on the
 //  open iPhone Duo in landscape, with the details beside the list.
@@ -63,6 +64,10 @@ struct SunCompassView: View {
     /// with its time for afterwards, as the moon details' does while its
     /// compass is open.
     @State private var isLive = false
+    /// Which way the iPhone faces, which the stage turns the dial by and the
+    /// card shows before the sun's azimuth. Made the first time the view goes
+    /// live, which asks for location access.
+    @State private var liveHeading: LiveHeading?
 
     /// An hour of scrubbing per 15 points of drag, as in the main view.
     private static let pointsPerHour: CGFloat = 15
@@ -103,6 +108,7 @@ struct SunCompassView: View {
                         isScrubbing: isScrubbing,
                         canGoLive: canGoLive,
                         isLive: $isLive,
+                        liveHeading: $liveHeading,
                         onTapHorizon: { crossing in
                             jump(to: crossing, now: context.date)
                         }
@@ -201,14 +207,18 @@ struct SunCompassView: View {
     /// The sun's direction and height, bordered like the moon details' card.
     private func infoCard(for position: SolarCalculator.Position) -> some View {
         VStack(spacing: 0) {
-            infoRow("Azimuth", value: CompassDial.bearing(position.azimuth))
+            infoRow("Azimuth") {
+                AzimuthValue(azimuth: position.azimuth, liveHeading: isLive ? liveHeading : nil, isScrubbing: isScrubbing)
+            }
 
             Divider()
                 .overlay(.white.opacity(0.10))
                 .blendMode(.plusLighter)
                 .padding(.vertical, 16)
 
-            infoRow("Altitude", value: altitudeText(for: position.altitude))
+            infoRow("Altitude") {
+                InfoValue(text: altitudeText(for: position.altitude), isScrubbing: isScrubbing)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 16)
@@ -219,7 +229,7 @@ struct SunCompassView: View {
         }
     }
 
-    private func infoRow(_ title: LocalizedStringKey, value: String) -> some View {
+    private func infoRow(_ title: LocalizedStringKey, @ViewBuilder value: () -> some View) -> some View {
         HStack {
             Text(title)
                 .font(.headline)
@@ -228,16 +238,7 @@ struct SunCompassView: View {
 
             Spacer()
 
-            Text(value)
-                .font(.body)
-                .foregroundStyle(.primary)
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .animation(isScrubbing ? nil : .spring(), value: value)
-                // Untracked: a drag's velocity tracking holds the text where
-                // its last width put it until the drag slows, so a longer
-                // value runs out of the card
-                .transaction { $0.tracksVelocity = false }
+            value()
         }
     }
 
@@ -486,6 +487,60 @@ struct SunCompassView: View {
     }
 }
 
+// MARK: - Card
+
+/// The sun's azimuth, and live, once the iPhone's heading is known, the
+/// heading before it, with the azimuth grayed like the card's titles. A view
+/// of its own, so only it redraws as the iPhone turns.
+private struct AzimuthValue: View {
+    let azimuth: Double
+    /// Nil unless live.
+    let liveHeading: LiveHeading?
+    let isScrubbing: Bool
+
+    var body: some View {
+        let heading = liveHeading?.heading
+
+        HStack(spacing: 8) {
+            if let heading {
+                let bearing = CompassDial.bearing(heading)
+                InfoValue(text: bearing, isScrubbing: isScrubbing)
+                    .accessibilityLabel(Text("Heading \(bearing)"))
+                    .transition(.blurReplace)
+            }
+
+            InfoValue(text: CompassDial.bearing(azimuth), isScrubbing: isScrubbing)
+                .foregroundStyle(heading == nil ? .primary : .secondary)
+                .blendMode(.plusLighter)
+                // Read right after its title, before the heading in front of it
+                .accessibilitySortPriority(1)
+        }
+        .accessibilityElement(children: .contain)
+        // The compass's first heading comes in unanimated.
+        .animation(.smooth, value: heading == nil)
+    }
+}
+
+/// A value in the card, counting along as it changes.
+private struct InfoValue: View {
+    let text: String
+    /// Whether the time is following the finger, which the value keeps up
+    /// with rather than easing after.
+    let isScrubbing: Bool
+
+    var body: some View {
+        Text(text)
+            .font(.body)
+            .monospacedDigit()
+            .contentTransition(.numericText())
+            .animation(isScrubbing ? nil : .spring(), value: text)
+            // Untracked: a drag's velocity tracking holds the text where
+            // its last width put it until the drag slows, so a longer
+            // value runs out of the card
+            .transaction { $0.tracksVelocity = false }
+    }
+}
+
 // MARK: - Stage
 
 /// The dial, north up, with the sun on it and the triangle in its middle, in
@@ -520,6 +575,8 @@ private struct SunCompassStage: View {
     /// Whether the dial turns with the iPhone, which tapping the triangle
     /// turns on and off.
     @Binding var isLive: Bool
+    /// Which way the iPhone faces, made the first time the view goes live.
+    @Binding var liveHeading: LiveHeading?
     /// Called with the sunrise or sunset dot tapped.
     let onTapHorizon: (SunHorizonCrossing) -> Void
     /// Called with the top of the dial, in global coordinates, whenever it
@@ -530,8 +587,6 @@ private struct SunCompassStage: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showsSunCompassAlert = false
 
-    /// Made the first time the view goes live, which asks for location access.
-    @State private var liveHeading: LiveHeading?
     /// How far the dial is turned against the iPhone's heading, counting
     /// whole turns so it always turns the shorter way. A whole number of
     /// turns with north up.

@@ -17114,6 +17114,35 @@
         }
       }
     },
+    "Heading %@" : {
+      "comment" : "Read by VoiceOver after the sun's azimuth in the sun compass's card while it's live: which way the top of the iPhone faces, with its degrees and compass point, e.g. \"Heading 120°SE\"",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向き%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "방향 %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "朝向 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "朝向 %@"
+          }
+        }
+      }
+    },
     "Healdsburg" : {
       "extractionState" : "manual",
       "localizations" : {
