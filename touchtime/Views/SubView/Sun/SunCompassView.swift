@@ -49,6 +49,11 @@ struct SunCompassView: View {
     @State private var inertiaActive = false
     @State private var lastInertiaHapticOffset: TimeInterval = 0
     @State private var frameDriver = ScrollTimeFrameDriver()
+    /// Where a tapped sunrise or sunset springs the scrub to, rather than it
+    /// slowing to a stop. Through the hours between, a frame at a time:
+    /// animated, the sun would take the shorter way round, which can cut back
+    /// across the night.
+    @State private var inertiaTarget: TimeInterval?
 
     /// The top of the dial, in global coordinates, which the sky's clouds
     /// give out at. Nil until the dial is first laid out.
@@ -63,6 +68,8 @@ struct SunCompassView: View {
     private static let pointsPerHour: CGFloat = 15
     /// Haptic tick every hour of dragging.
     private static let hapticTickPoints: CGFloat = 15
+    /// How the time springs to a tapped sunrise or sunset.
+    private static let jumpSpring = Spring.smooth(duration: 0.8)
 
     private var scrubOffset: TimeInterval {
         accumulatedOffset + TimeInterval(dragOffset / Self.pointsPerHour) * 3600
@@ -74,8 +81,9 @@ struct SunCompassView: View {
         !isLive && (accumulatedOffset != 0 || dragOffset != 0)
     }
 
-    /// While the time follows the finger or coasts, which everything showing
-    /// it keeps up with rather than easing after.
+    /// While the time follows the finger, coasts, or springs to a tapped
+    /// sunrise or sunset, which everything showing it keeps up with rather
+    /// than easing after.
     private var isScrubbing: Bool {
         isDragging || inertiaActive
     }
@@ -94,7 +102,10 @@ struct SunCompassView: View {
                         sunPassesSouth: coordinate.latitude > SolarCalculator.subsolarPoint(date: date).latitude,
                         isScrubbing: isScrubbing,
                         canGoLive: canGoLive,
-                        isLive: $isLive
+                        isLive: $isLive,
+                        onTapHorizon: { crossing in
+                            jump(to: crossing, now: context.date)
+                        }
                     ) { top in
                         dialTop = top
                     }
@@ -342,6 +353,31 @@ struct SunCompassView: View {
         }
     }
 
+    /// To the sunrise or sunset of the day showing, springing there through
+    /// the hours between.
+    private func jump(to crossing: SunHorizonCrossing, now: Date) {
+        let date = now.addingTimeInterval(timeOffset + scrubOffset)
+        let events = SolarCalculator.events(
+            latitude: coordinate.latitude,
+            longitude: coordinate.longitude,
+            date: date,
+            timeZone: TimeZone(identifier: timeZoneIdentifier) ?? .current
+        )
+        let target = switch crossing {
+        case .sunrise: events.sunrise
+        case .sunset: events.sunset
+        }
+
+        if hapticEnabled {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        // Not stopping the inertia first, so a tap mid-fling or mid-spring
+        // carries on from its speed
+        inertiaTarget = accumulatedOffset + target.timeIntervalSince(date)
+        inertiaActive = true
+        frameDriver.start()
+    }
+
     /// Back to the time the view opened on.
     private func resetScrub() {
         stopInertia()
@@ -375,6 +411,7 @@ struct SunCompassView: View {
     private func stopInertia() {
         inertiaActive = false
         inertiaVelocity = 0
+        inertiaTarget = nil
         frameDriver.stop()
     }
 
@@ -394,6 +431,19 @@ struct SunCompassView: View {
     private func advanceInertia(dt: CFTimeInterval) {
         guard inertiaActive else {
             frameDriver.stop()
+            return
+        }
+
+        if let inertiaTarget {
+            // The pill's points per second, as seconds of time per second
+            var velocity = TimeInterval(inertiaVelocity / Self.pointsPerHour) * 3600
+            Self.jumpSpring.update(value: &accumulatedOffset, velocity: &velocity, target: inertiaTarget, deltaTime: dt)
+            inertiaVelocity = CGFloat(velocity / 3600) * Self.pointsPerHour
+            // Within half a minute and all but still: the rest is too little to see
+            if abs(inertiaTarget - accumulatedOffset) < 30, abs(velocity) < 600 {
+                accumulatedOffset = inertiaTarget
+                stopInertia()
+            }
             return
         }
 
@@ -470,6 +520,8 @@ private struct SunCompassStage: View {
     /// Whether the dial turns with the iPhone, which tapping the triangle
     /// turns on and off.
     @Binding var isLive: Bool
+    /// Called with the sunrise or sunset dot tapped.
+    let onTapHorizon: (SunHorizonCrossing) -> Void
     /// Called with the top of the dial, in global coordinates, whenever it
     /// moves.
     let onDialTopChanged: (CGFloat) -> Void
@@ -519,8 +571,15 @@ private struct SunCompassStage: View {
                         )
                         .transition(.opacity)
 
-                        SunHorizonDots(sunriseAzimuth: sunriseAzimuth, heading: displayedHeading, layout: layout)
-                            .transition(.opacity)
+                        SunHorizonDots(
+                            sunriseAzimuth: sunriseAzimuth,
+                            heading: displayedHeading,
+                            layout: layout,
+                            onTap: onTapHorizon
+                        )
+                        // Resting while live, as the pill does
+                        .allowsHitTesting(!isLive)
+                        .transition(.opacity)
                     }
 
                     SunOrbit(
@@ -530,10 +589,22 @@ private struct SunCompassStage: View {
                         liveColor: Self.liveColor,
                         layout: layout
                     )
+                    // Over a horizon dot, taps go through to it
+                    .allowsHitTesting(false)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Sun Position")
                 .accessibilityValue(accessibilityValue)
+                .accessibilityActions {
+                    if sunriseAzimuth != nil && !isLive {
+                        Button("Sunrise") {
+                            onTapHorizon(.sunrise)
+                        }
+                        Button("Sunset") {
+                            onTapHorizon(.sunset)
+                        }
+                    }
+                }
 
                 SunCompassTriangle(
                     sunAzimuth: sunAzimuth,
