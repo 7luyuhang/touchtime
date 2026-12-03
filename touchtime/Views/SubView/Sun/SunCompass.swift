@@ -17,6 +17,9 @@ private extension CompassDialLayout {
     var sunOutlineWidth: CGFloat { max(diameter * 0.009, 2.5) }
     /// Where the sun rises and sets, on its track.
     var horizonDotDiameter: CGFloat { trackWidth * 0.2 }
+    /// Where a tap on a horizon dot lands: across the track, and at least a
+    /// fingertip wide.
+    var horizonDotTapDiameter: CGFloat { max(trackWidth, 44) }
 
     /// From the triangle's center to where its sides would meet.
     var triangleRadius: CGFloat { diameter * 0.14 }
@@ -135,8 +138,14 @@ struct SunOrbit: View, Animatable {
     }
 }
 
+/// The sun rising or setting.
+enum SunHorizonCrossing {
+    case sunrise
+    case sunset
+}
+
 /// Where the sun rises and sets, small glass dots on its track, turned with
-/// the dial.
+/// the dial. Tapping one goes to the sun rising or setting there.
 struct SunHorizonDots: View, Animatable {
     /// Degrees clockwise from north that the sun rises at. It sets as far
     /// round the other way.
@@ -144,6 +153,7 @@ struct SunHorizonDots: View, Animatable {
     /// How far the dial is turned counterclockwise, in degrees.
     var heading: Double
     let layout: CompassDialLayout
+    let onTap: (SunHorizonCrossing) -> Void
 
     var animatableData: AnimatablePair<Double, Double> {
         get { AnimatablePair(sunriseAzimuth, heading) }
@@ -155,17 +165,22 @@ struct SunHorizonDots: View, Animatable {
 
     var body: some View {
         ZStack {
-            dot(atAzimuth: sunriseAzimuth)
-            dot(atAzimuth: 360 - sunriseAzimuth)
+            dot(atAzimuth: sunriseAzimuth, for: .sunrise)
+            dot(atAzimuth: 360 - sunriseAzimuth, for: .sunset)
         }
         .frame(width: layout.diameter, height: layout.diameter)
     }
 
-    private func dot(atAzimuth azimuth: Double) -> some View {
+    private func dot(atAzimuth azimuth: Double, for crossing: SunHorizonCrossing) -> some View {
         Color.clear
             .frame(width: layout.horizonDotDiameter, height: layout.horizonDotDiameter)
             // Clear, as the triangle's glass is
             .glassEffect(.clear, in: Circle())
+            .frame(width: layout.horizonDotTapDiameter, height: layout.horizonDotTapDiameter)
+            .contentShape(Circle())
+            .onTapGesture {
+                onTap(crossing)
+            }
             .position(layout.point(atDegrees: azimuth - heading, radius: layout.trackRadius))
     }
 }
