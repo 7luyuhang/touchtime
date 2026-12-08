@@ -111,8 +111,9 @@ struct HomeView: View {
     // Pinned countdown being shared as an image from its card's context menu.
     @State var countdownShareData: CountdownShareData? = nil
     // Pinned countdowns folded into a stack from a card's context menu;
-    // tapping the stack unfolds them.
-    @State var isCountdownStackCollapsed = false
+    // tapping the stack unfolds them. Saved, so they stay folded after
+    // the app is quit.
+    @AppStorage("homeCountdownStackCollapsed") var isCountdownStackCollapsed = false
     @State var showComplicationsSheet = false
     @State var showWidgetIntroSheet = false
     @State var showAppleWatchIntroSheet = false

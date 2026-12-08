@@ -49,9 +49,10 @@ extension HomeView {
             }
 
             // With fewer than two pinned countdowns there's nothing to fold, so
-            // the next ones pinned show unfolded
-            .onChange(of: displayedCountdowns.count) { _, count in
-                if count < 2 {
+            // the next ones pinned show unfolded. Checked on appear too, since
+            // the fold is saved from an earlier launch
+            .onChange(of: displayedCountdowns.count, initial: true) { _, count in
+                if count < 2 && isCountdownStackCollapsed {
                     isCountdownStackCollapsed = false
                 }
             }
