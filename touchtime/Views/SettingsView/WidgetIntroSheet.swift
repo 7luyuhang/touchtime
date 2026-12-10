@@ -73,16 +73,16 @@ struct WidgetIntroSheet: View {
     // Apple's widget guide, localized to the language the app is running in
     private var widgetSupportURL: URL {
         let region: String
-        switch Bundle.main.preferredLocalizations.first {
-        case "zh-Hans":
+        switch AppLanguage.current {
+        case .simplifiedChinese:
             region = "zh-cn"
-        case "zh-Hant":
+        case .traditionalChinese:
             region = "zh-tw"
-        case "ja":
+        case .japanese:
             region = "ja-jp"
-        case "ko":
+        case .korean:
             region = "ko-kr"
-        default:
+        case .english:
             region = "en-gb"
         }
         return URL(string: "https://support.apple.com/\(region)/118610")!
@@ -514,13 +514,16 @@ private struct WorldCitiesWidgetPreview: View {
         var id: String { timeZoneIdentifier }
     }
 
-    // Default cities shown in the preview
-    private static let cities: [PreviewCity] = [
-        PreviewCity(name: String(localized: "London"), timeZoneIdentifier: "Europe/London"),
-        PreviewCity(name: String(localized: "Shanghai"), timeZoneIdentifier: "Asia/Shanghai"),
-        PreviewCity(name: String(localized: "New York"), timeZoneIdentifier: "America/New_York"),
-        PreviewCity(name: String(localized: "Tokyo"), timeZoneIdentifier: "Asia/Tokyo")
-    ]
+    // Default cities shown in the preview. Named afresh each time, as the
+    // language can change while the app runs
+    private static var cities: [PreviewCity] {
+        [
+            PreviewCity(name: String(localized: "London"), timeZoneIdentifier: "Europe/London"),
+            PreviewCity(name: String(localized: "Shanghai"), timeZoneIdentifier: "Asia/Shanghai"),
+            PreviewCity(name: String(localized: "New York"), timeZoneIdentifier: "America/New_York"),
+            PreviewCity(name: String(localized: "Tokyo"), timeZoneIdentifier: "Asia/Tokyo")
+        ]
+    }
 
     // Same 68pt complication as the real widget, shrunk evenly when the
     // preview is narrower than a real medium widget.
@@ -639,6 +642,8 @@ private struct DaylightWidgetPreview: View {
     let timeZoneIdentifier: String
     let use24Hour: Bool
 
+    @Environment(\.locale) private var locale
+
     private static let widgetSize: CGFloat = widgetPreviewHeight
     private static let cornerRadius: CGFloat = 28
     // Same 12pt content inset as the real widget
@@ -660,7 +665,7 @@ private struct DaylightWidgetPreview: View {
     // per locale (e.g. zh renders "25 周六"). Matches the real widget.
     private var dateString: String {
         date.formatted(
-            Date.FormatStyle(timeZone: timeZone)
+            Date.FormatStyle(locale: locale, timeZone: timeZone)
                 .weekday(.abbreviated)
                 .day()
         )

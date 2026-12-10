@@ -1173,7 +1173,9 @@ struct SettingsView: View {
                 }
             }
             .scrollIndicators(.hidden)
-            .navigationTitle("Settings")
+            // A string, not a key: the bar only retitles for a new one when
+            // the language changes in About
+            .navigationTitle(String(localized: "Settings"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

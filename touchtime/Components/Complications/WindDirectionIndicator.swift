@@ -19,6 +19,7 @@ struct WindDirectionIndicator: View {
     @State private var displayedDirectionDegrees: Double
 
     @EnvironmentObject private var weatherManager: WeatherManager
+    @Environment(\.complicationDrawsGlass) private var drawsGlass
 
     init(
         timeZone: TimeZone = .current,
@@ -56,7 +57,7 @@ struct WindDirectionIndicator: View {
                     .background(
                         Circle()
                             .fill(Color.black.opacity(0.10))
-                            .glassEffect(.clear)
+                            .glassEffect(drawsGlass ? .clear : .identity)
                     )
             }
 

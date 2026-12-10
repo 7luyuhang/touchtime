@@ -57,7 +57,7 @@ struct CountdownSheet: View {
     @AppStorage(CountdownSortOrder.storageKey) private var countdownSortOrderRawValue = CountdownSortOrder.newestFirst.rawValue
     /// Show as Preview: each countdown as the editor's preview card
     /// instead of the compact alarm-style row.
-    @AppStorage("countdownShowAsPreview") private var showAsPreview = false
+    @AppStorage("countdownShowAsPreview") private var showAsPreview = true
 
     @State private var showEditorSheet = false
     @State private var showLifetimeStore = false

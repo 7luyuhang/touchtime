@@ -8,15 +8,20 @@
 import SwiftUI
 import WeatherKit
 
-/// Sea-level pressure and its trend (left) + pressure complication (right)
+/// Sea-level pressure and its trend (left) + pressure complication (right).
+/// Tap the complication for the pressure gauge.
 struct PressureCard: View {
     let pressure: Measurement<UnitPressure>
     let trend: PressureTrend
     // 9, 6 and 3 hours ago, oldest first
     let recentTrends: [PressureTrend]
     let timeZoneIdentifier: String
+    /// What the city's weather is looked up by.
+    let cityIdentifier: String
+    @Binding var shownInstrument: WeatherInstrument?
 
     @AppStorage(PressureUnit.storageKey) private var pressureUnit = PressureUnit.millibars
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let complicationSize: CGFloat = 64
@@ -79,15 +84,13 @@ struct PressureCard: View {
         // Over the card rather than in it: the card's plusLighter blend would
         // add the glass's copy of the sky back onto the sky and wash it out
         .overlay(alignment: .trailing) {
-            PressureIndicator(
-                timeZone: TimeZone(identifier: timeZoneIdentifier) ?? .current,
-                size: complicationSize
-            )
-            .overlay(
-                Circle()
-                    .stroke(.white.opacity(0.1), lineWidth: 1)
-                    .blendMode(.plusLighter)
-            )
+            WeatherInstrumentButton(instrument: .pressure, shownInstrument: $shownInstrument) {
+                PressureIndicator(
+                    timeZone: TimeZone(identifier: timeZoneIdentifier) ?? .current,
+                    size: complicationSize,
+                    cityIdentifier: cityIdentifier
+                )
+            }
             .padding(.trailing, 16)
         }
     }
@@ -100,6 +103,7 @@ struct PressureCard: View {
                 usage: .asProvided,
                 numberFormatStyle: .number.precision(.fractionLength(pressureUnit.fractionDigits))
             )
+            .locale(locale)
         )
     }
 

@@ -1,6 +1,9 @@
 //
 //  DayLineChart.swift
-//  touchtimeWatch
+//  touchtime
+//
+//  Shared between the Apple Watch app's gauges and the iPhone app's UV index
+//  and pressure sheets, which are drawn like them.
 //
 
 import SwiftUI
@@ -265,8 +268,11 @@ private struct DayLinePart: View, Animatable {
                     .fill(.white)
                     .blendMode(isHole ? .destinationOut : .normal)
                     .background {
+                        // White rather than the foreground style, which on
+                        // the glass of an iPhone sheet is drawn without the
+                        // blend mode, and would show rather than cut.
                         Circle()
-                            .stroke(lineWidth: lineWidth * 0.75)
+                            .stroke(.white, lineWidth: lineWidth * 0.75)
                             .blendMode(.destinationOut)
                     }
                     .frame(width: lineWidth * 1.5, height: lineWidth * 1.5)

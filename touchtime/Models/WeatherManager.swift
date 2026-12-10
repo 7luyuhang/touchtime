@@ -32,17 +32,47 @@ class WeatherManager: ObservableObject {
     @Published var dailyWeatherData: [String: DayWeather] = [:]
     @Published var weeklyWeatherData: [String: [DayWeather]] = [:]
     @Published var hourlyWeatherData: [String: [HourWeather]] = [:]
+    @Published var forecastHoursData: [String: ForecastHours] = [:]
     @Published var recentPressureTrendsData: [String: [PressureTrend]] = [:]
     @Published var currentWeather: CurrentWeather?
+    @Published var liveWind: LiveWind?
     @Published var isLoading = false
     @Published var weatherError: Error?
     
+    // Every hour of the days a city's forecast covers, from its midnight
+    // today, as they were fetched
+    struct ForecastHours {
+        let hours: [HourWeather]
+        let fetchDate: Date
+    }
+
+    // The wind where the iPhone was, as it was fetched, for the wind compass
+    // while it's live
+    struct LiveWind {
+        let wind: Wind
+        let location: CLLocation
+        let fetchDate: Date
+    }
+
     // Cache for weather data
     private var weatherCache: [String: (weather: CurrentWeather, daily: DayWeather?, weekly: [DayWeather], hourly: [HourWeather], timestamp: Date)] = [:]
     private let cacheExpiration: TimeInterval = 3600 // 1 hour
+    // The days WeatherKit forecasts, every hour of which the UV index and
+    // pressure sheets chart
+    private let forecastDays = 10
+    private let liveWindMaxAge: TimeInterval = 600 // 10 minutes
+    // How far the iPhone goes before the wind where it was no longer stands
+    // for the wind where it is, in meters
+    private let liveWindRange: CLLocationDistance = 5000
     
+    // The start of the hour `date` is in. Forecast hours start on UTC's
+    // hours, which are half an hour off the clock's in some cities.
+    static func hourStart(of date: Date) -> Date {
+        Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / 3600).rounded(.down) * 3600)
+    }
+
     private var currentHourStart: Date {
-        Date(timeIntervalSinceReferenceDate: (Date().timeIntervalSinceReferenceDate / 3600).rounded(.down) * 3600)
+        Self.hourStart(of: Date())
     }
 
     // Next 24 hours of forecast starting from the current hour, enough to
@@ -55,6 +85,8 @@ class WeatherManager: ObservableObject {
     // Track in-flight fetches to avoid duplicate network requests
     private var inFlightFetches: Set<String> = []
     private var inFlightPressureTrendFetches: Set<String> = []
+    private var inFlightForecastHoursFetches: Set<String> = []
+    private var isFetchingLiveWind = false
     // The hour each city's recent pressure trends lead up to
     private var recentPressureTrendsHour: [String: Date] = [:]
     
@@ -156,6 +188,66 @@ class WeatherManager: ObservableObject {
             recentPressureTrendsHour[timeZoneIdentifier] = currentHourStart
         } catch {
             print("Failed to fetch recent pressure trends for \(timeZoneIdentifier): \(error)")
+        }
+    }
+
+    // Every hour of the forecast's days, from the city's midnight today, for
+    // the UV index and pressure sheets to chart each day: `hourlyWeatherData`
+    // only keeps the 24 hours from now. Kept under `cityIdentifier`, as the
+    // rest of the city's weather is, and fetched from midnight in `timeZone`.
+    // As many hours need their own request, so only those sheets ask for
+    // them, and again once they've outlived the cache.
+    func getForecastHours(for cityIdentifier: String, timeZone: TimeZone) async {
+        guard let location = getLocation(for: cityIdentifier) else { return }
+
+        if let cached = forecastHoursData[cityIdentifier],
+           Date().timeIntervalSince(cached.fetchDate) < cacheExpiration {
+            return
+        }
+        guard !inFlightForecastHoursFetches.contains(cityIdentifier) else { return }
+        inFlightForecastHoursFetches.insert(cityIdentifier)
+        defer { inFlightForecastHoursFetches.remove(cityIdentifier) }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        // From the city's midnight rather than now, so today's hours already
+        // gone by are in too
+        let today = calendar.startOfDay(for: Date())
+        let forecastEnd = calendar.date(byAdding: .day, value: forecastDays, to: today)
+            ?? today.addingTimeInterval(Double(forecastDays) * 24 * 3600)
+        do {
+            let hours = try await weatherService.weather(
+                for: location,
+                including: .hourly(startDate: today, endDate: forecastEnd)
+            )
+            forecastHoursData[cityIdentifier] = ForecastHours(hours: Array(hours), fetchDate: Date())
+        } catch {
+            print("Failed to fetch forecast hours for \(cityIdentifier): \(error)")
+        }
+    }
+
+    // The wind at `location`, where the iPhone is, for the wind compass while
+    // it's live, unless it was fetched near there recently or is already on
+    // its way.
+    func updateLiveWind(at location: CLLocation) {
+        if let liveWind,
+           Date().timeIntervalSince(liveWind.fetchDate) < liveWindMaxAge,
+           liveWind.location.distance(from: location) < liveWindRange {
+            return
+        }
+        guard !isFetchingLiveWind else { return }
+        isFetchingLiveWind = true
+
+        // Not the sheet's task, so closing the sheet doesn't cancel the fetch
+        Task {
+            defer { isFetchingLiveWind = false }
+            do {
+                let current = try await weatherService.weather(for: location, including: .current)
+                liveWind = LiveWind(wind: current.wind, location: location, fetchDate: Date())
+            } catch {
+                // The city's wind stands in
+                print("Failed to fetch the wind where the iPhone is: \(error)")
+            }
         }
     }
     

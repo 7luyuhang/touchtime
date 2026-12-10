@@ -474,6 +474,8 @@ enum CountdownShare {
             aspectRatio: aspectRatio
         )
         .environment(\.colorScheme, .dark)
+        // Rendered apart from the app's views, so with none of their environment
+        .followsAppLanguage()
 
         let renderer = ImageRenderer(content: snapshotView)
         renderer.scale = 3

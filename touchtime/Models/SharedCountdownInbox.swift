@@ -104,6 +104,8 @@ extension SharedCountdownInbox {
             }
         }
         .environment(store)
+        // Its own hosting controller, so it has none of the app's environment
+        .followsAppLanguage()
     }
 
     /// Presents from the topmost view controller of the active window.

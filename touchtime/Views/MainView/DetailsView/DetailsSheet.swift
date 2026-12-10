@@ -57,6 +57,7 @@ struct SunriseSunsetSheet: View {
     @State private var showDSTSheet = false // Track DST sheet
     @Namespace private var dstZoomNamespace // Pairs the DST card with the sheet that zooms out of it
     @State private var showSunCompass = false // Track sun compass presentation
+    @State private var shownWeatherInstrument: WeatherInstrument? // Track wind, UV index and pressure sheets
     @State private var currentDetent: PresentationDetent // Track current sheet size
     @State private var showsResetButton: Bool // Track scrolled time, for the reset button
     @State private var showMoonPhaseView = false // Track moon phase view navigation
@@ -327,7 +328,7 @@ struct SunriseSunsetSheet: View {
     private var isCoveredByPresentation: Bool {
         guard !isEmbedded else { return false }
         return showMoonPhaseView || showWidgetIntroSheet || showDaylightSheet
-            || showDSTSheet || showSunCompass
+            || showDSTSheet || showSunCompass || shownWeatherInstrument != nil
     }
 
     var body: some View {
@@ -370,9 +371,11 @@ struct SunriseSunsetSheet: View {
                             recentPressureTrends: recentPressureTrends,
                             loadAttempted: weatherLoadAttempted,
                             timeZoneIdentifier: timeZoneIdentifier,
+                            cityIdentifier: cityIdentifier,
                             currentDate: currentDate,
                             dateFormat: dateFormat,
-                            isExpanded: $isWeatherExpanded
+                            isExpanded: $isWeatherExpanded,
+                            shownInstrument: $shownWeatherInstrument
                         )
                     }
 
@@ -603,6 +606,14 @@ struct SunriseSunsetSheet: View {
                     )
                     .navigationTransition(.zoom(sourceID: Self.dstZoomSourceID, in: dstZoomNamespace))
                 }
+            }
+            .sheet(item: $shownWeatherInstrument) { instrument in
+                WeatherInstrumentSheet(
+                    instrument: instrument,
+                    timeZoneIdentifier: timeZoneIdentifier,
+                    cityIdentifier: cityIdentifier,
+                    canGoLive: cityName == String(localized: "Local")
+                )
             }
             .fullScreenCover(isPresented: $showSunCompass) {
                 SunCompassView(

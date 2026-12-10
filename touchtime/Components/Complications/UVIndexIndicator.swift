@@ -17,6 +17,7 @@ struct UVIndexIndicator: View {
     let useMaterialBackground: Bool
 
     @EnvironmentObject private var weatherManager: WeatherManager
+    @Environment(\.complicationDrawsGlass) private var drawsGlass
 
     init(timeZone: TimeZone = .current, size: CGFloat = 100, useMaterialBackground: Bool = false, cityIdentifier: String? = nil) {
         self.timeZone = timeZone
@@ -56,7 +57,7 @@ struct UVIndexIndicator: View {
                     .background(
                         Circle()
                             .fill(Color.black.opacity(0.10))
-                            .glassEffect(.clear)
+                            .glassEffect(drawsGlass ? .clear : .identity)
                     )
             }
 

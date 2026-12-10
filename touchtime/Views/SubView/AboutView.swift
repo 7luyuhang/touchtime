@@ -27,22 +27,12 @@ struct AboutView: View {
     private let worldClocksKey = "savedWorldClocks"
     private let collectionsKey = "savedCityCollections"
     
-    // Get current language display name
-    var currentLanguageName: String {
-        let preferredLanguage = Bundle.main.preferredLocalizations.first ?? "en"
-        switch preferredLanguage {
-        case "zh-Hans":
-            return "简体中文"
-        case "zh-Hant":
-            return "繁體中文"
-        case "ja":
-            return "日本語"
-        case "ko":
-            return "한국어"
-        case "en":
-            return "English"
-        default:
-            return "English"
+    // The language the app is showing; picking another switches the whole app over
+    private var language: Binding<AppLanguage> {
+        Binding {
+            AppLanguage.current
+        } set: { newLanguage in
+            AppLanguage.current = newLanguage
         }
     }
     
@@ -125,30 +115,19 @@ struct AboutView: View {
 
             Section {
                 // Language
-                Button(action: {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
+                Picker(selection: language) {
+                    ForEach(AppLanguage.allCases) { language in
+                        Text(verbatim: language.name)
+                            .tag(language)
                     }
-                }) {
-                    HStack {
-                        HStack(spacing: 12) {
-                            SystemIconImage(systemName: "character", topColor: .gray, bottomColor: .gray, style: .plain)
-                            Text("Language")
-                        }
-                        .layoutPriority(1)
-                        
-                        Spacer(minLength: 8)
-                        
-                        HStack(spacing: 6) {
-                            Text(currentLanguageName)
-                                .foregroundStyle(.secondary)
-                            Image(systemName: "arrow.up.forward.app.fill")
-                                .font(.headline)
-                                .foregroundStyle(.tertiary)
-                        }
+                } label: {
+                    HStack(spacing: 12) {
+                        SystemIconImage(systemName: "character", topColor: .gray, bottomColor: .gray, style: .plain)
+                        Text("Language")
                     }
                 }
-                .foregroundStyle(.primary)
+                .pickerStyle(.menu)
+                .tint(.secondary)
 
                 TouchTimeToggle(isOn: $hapticEnabled) {
                     HStack(spacing: 12) {
@@ -303,7 +282,9 @@ struct AboutView: View {
 //            }
         }
         .scrollIndicators(.hidden)
-        .navigationTitle("About")
+        // A string, not a key: the bar only retitles for a new one when
+        // the language changes here
+        .navigationTitle(String(localized: "About"))
         .navigationBarTitleDisplayMode(.inline)
         
         // Onboarding

@@ -95,6 +95,8 @@ struct touchtimeApp: App {
                 // Injected app-wide, so sheets that take only part of the
                 // window still know which way up it is
                 .readsWindowOrientation()
+                // The language picked in About, applied without a relaunch
+                .followsAppLanguage()
         }
         .onChange(of: scenePhase) { _, newPhase in
             // Keep the rolling 24-hour window of on-the-hour notifications topped up,

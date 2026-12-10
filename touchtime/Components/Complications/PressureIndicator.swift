@@ -23,6 +23,7 @@ struct PressureIndicator: View {
     let useMaterialBackground: Bool
 
     @EnvironmentObject private var weatherManager: WeatherManager
+    @Environment(\.complicationDrawsGlass) private var drawsGlass
     @State private var displayedAngle: Double = 0
 
     // The scale covers standard pressure ± 40 hPa, deep lows to strong highs;
@@ -72,7 +73,7 @@ struct PressureIndicator: View {
                     .background(
                         Circle()
                             .fill(Color.black.opacity(0.10))
-                            .glassEffect(.clear)
+                            .glassEffect(drawsGlass ? .clear : .identity)
                     )
             }
 

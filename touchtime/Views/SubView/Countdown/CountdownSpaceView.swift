@@ -286,6 +286,7 @@ private struct SpaceImageViewer: View {
     let attachment: SpaceAttachment
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @AppStorage("hapticEnabled") private var hapticEnabled = true
 
     var body: some View {
@@ -300,7 +301,7 @@ private struct SpaceImageViewer: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle(attachment.createdAt.formatted(.dateTime.year().month().day()))
+            .navigationTitle(attachment.createdAt.formatted(.dateTime.year().month().day().locale(locale)))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

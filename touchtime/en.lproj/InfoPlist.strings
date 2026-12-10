@@ -7,8 +7,11 @@
 /* AlarmKit - shown when user sets alarms in app */
 "NSAlarmKitUsageDescription" = "Allow alarm access to let you set local alarms.";
 
-/* Location - shown when the sun compass first asks for the current location, to point at true north */
-"NSLocationWhenInUseUsageDescription" = "Allow location access to point the sun compass at true north.";
+/* Location - shown when the sun compass, the wind compass or the barometer first asks for the current location */
+"NSLocationWhenInUseUsageDescription" = "Allow location access to point the compass at true north, and to show the wind and your coordinates where you are.";
+
+/* Motion & Fitness - shown when the barometer first reads air pressure and elevation */
+"NSMotionUsageDescription" = "Allow motion access to show the air pressure where you are.";
 
 /* Home Screen quick actions - shown when user long-presses the app icon */
 "Set Timer" = "Set Timer";

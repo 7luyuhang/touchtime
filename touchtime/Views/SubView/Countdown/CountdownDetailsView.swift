@@ -15,6 +15,7 @@ import PhotosUI
 struct CountdownDetailsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.locale) private var locale
     @Environment(CountdownStore.self) private var countdownStore
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("use24HourFormat") private var use24HourFormat = false
@@ -1097,7 +1098,7 @@ struct CountdownDetailsView: View {
                             if let original {
                                 // "Created on ..." as the section header so it
                                 // renders in the small secondary menu style.
-                                Section(String(format: String(localized: "Created on %@"), original.createdAt.formatted(.dateTime.year().month().day()))) {
+                                Section(String(format: String(localized: "Created on %@"), original.createdAt.formatted(.dateTime.year().month().day().locale(locale)))) {
                                     Menu {
                                         Button(role: .destructive) {
                                             onDelete?()
@@ -1311,7 +1312,7 @@ struct CountdownDetailsView: View {
             Menu {
                 // "Paused on ..." as the section header so it renders in
                 // the small secondary menu style, like "Created on ...".
-                Section(String(format: String(localized: "Paused on %@"), draftPausedAt.formatted(.dateTime.year().month().day()))) {
+                Section(String(format: String(localized: "Paused on %@"), draftPausedAt.formatted(.dateTime.year().month().day().locale(locale)))) {
                     Toggle(isOn: pauseBinding) {
                         Label(String(localized: "Paused"), systemImage: "pause.circle")
                     }

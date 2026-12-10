@@ -16,13 +16,16 @@ private enum DateFormatterCache {
     }()
     
     static func dateFormatter(for timeZone: TimeZone, includesWeekday: Bool) -> DateFormatter {
-        let languageCode = Locale.current.language.languageCode?.identifier ?? ""
-        let key = "\(timeZone.identifier)_\(languageCode)_\(includesWeekday)" as NSString
+        let locale = Locale.current
+        let languageCode = locale.language.languageCode?.identifier ?? ""
+        // By locale, not just its language: Simplified and Traditional
+        // Chinese share the format but not the weekday names
+        let key = "\(timeZone.identifier)_\(locale.identifier)_\(includesWeekday)" as NSString
         if let cached = cache.object(forKey: key) {
             return cached
         }
         let formatter = DateFormatter()
-        formatter.locale = Locale.current
+        formatter.locale = locale
         formatter.timeZone = timeZone
         switch languageCode {
         case "zh":

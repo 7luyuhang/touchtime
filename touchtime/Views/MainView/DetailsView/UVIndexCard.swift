@@ -9,14 +9,18 @@ import SwiftUI
 import WeatherKit
 
 /// UV index and its category over the rest of the day's outlook (left)
-/// + UV index complication (right)
+/// + UV index complication (right). Tap the complication for the UV index
+/// gauge.
 struct UVIndexCard: View {
     let uvIndex: UVIndex
     let dailyWeather: DayWeather?
     let hourlyWeather: [HourWeather]
     let currentDate: Date
     let timeZoneIdentifier: String
+    /// What the city's weather is looked up by.
+    let cityIdentifier: String
     let dateFormat: DetailsDateFormat
+    @Binding var shownInstrument: WeatherInstrument?
 
     var body: some View {
         let complicationSize: CGFloat = 64
@@ -62,15 +66,13 @@ struct UVIndexCard: View {
         // Over the card rather than in it: the card's plusLighter blend would
         // add the glass's copy of the sky back onto the sky and wash it out
         .overlay(alignment: .trailing) {
-            UVIndexIndicator(
-                timeZone: TimeZone(identifier: timeZoneIdentifier) ?? .current,
-                size: complicationSize
-            )
-            .overlay(
-                Circle()
-                    .stroke(.white.opacity(0.1), lineWidth: 1)
-                    .blendMode(.plusLighter)
-            )
+            WeatherInstrumentButton(instrument: .uvIndex, shownInstrument: $shownInstrument) {
+                UVIndexIndicator(
+                    timeZone: TimeZone(identifier: timeZoneIdentifier) ?? .current,
+                    size: complicationSize,
+                    cityIdentifier: cityIdentifier
+                )
+            }
             .padding(.trailing, 16)
         }
     }

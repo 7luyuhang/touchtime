@@ -66,10 +66,10 @@ struct TimeZonePickerViewWrapper: View {
     @State private var sortedKeys: [String] = []
     
     // Check if current language is Chinese
-    private let isChineseLanguage: Bool = {
+    private var isChineseLanguage: Bool {
         let languageCode = Locale.current.language.languageCode?.identifier ?? ""
         return languageCode.hasPrefix("zh")
-    }()
+    }
     
     // Get pinyin first letter for Chinese text
     private func getPinyinFirstLetter(_ text: String) -> String {
@@ -386,6 +386,10 @@ struct TimeZonePickerViewWrapper: View {
                 precomputeTimeZones()
             }
             loadCollections()
+        }
+        // The names and their groups were worked out in the old language
+        .onChange(of: AppLanguage.current) {
+            precomputeTimeZones()
         }
         .onReceive(timer) { now in
             let calendar = Calendar.current

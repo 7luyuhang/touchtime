@@ -115,6 +115,76 @@
         }
       }
     },
+    "%@ from %@" : {
+      "comment" : "The wind's speed and the direction it comes from, clockwise from north, read by VoiceOver, e.g. \"18 kilometers per hour from 200°\"",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ from %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@、風向%2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, 풍향 %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@，风向 %2$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@，風向 %2$@"
+          }
+        }
+      }
+    },
+    "%@ from %@, gusts %@" : {
+      "comment" : "The wind's speed, the direction it comes from, clockwise from north, and its gusts' speed, read by VoiceOver, e.g. \"18 kilometers per hour from 200°, gusts 29 kilometers per hour\"",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ from %2$@, gusts %3$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@、風向%2$@、突風%3$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, 풍향 %2$@, 돌풍 %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@，风向 %2$@，阵风 %3$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@，風向 %2$@，陣風 %3$@"
+          }
+        }
+      }
+    },
     "%@ is today" : {
       "comment" : "Copied countdown text when the event is today; the placeholder is the event name.",
       "localizations" : {
@@ -4970,6 +5040,63 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "巴爾瑙爾"
+          }
+        }
+      }
+    },
+    "Barometer" : {
+      "comment" : "Read by VoiceOver for the glass arc in the pressure sheet, which turns on the iPhone's own barometer: the air pressure where the iPhone is, at its elevation.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "気圧計"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기압계"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "气压计"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "氣壓計"
+          }
+        }
+      }
+    },
+    "Barometer is only available for Local." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "気圧計は“現在地”でのみ利用できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기압계는 ‘현재 위치’에서만 사용할 수 있습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "气压计仅支持“本地”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "氣壓計僅支援「本地」。"
           }
         }
       }
@@ -16583,6 +16710,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "陣風"
+          }
+        }
+      }
+    },
+    "Gusts: %@" : {
+      "comment" : "The wind's gust speed curved under the glass in the wind sheet, in the unit shown in the glass, e.g. \"Gusts: 29\". Drawn a character at a time, so full-width punctuation loses its spacing.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "突風 %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "돌풍 %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阵风 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "陣風 %@"
           }
         }
       }
@@ -40819,6 +40975,63 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "風速"
+          }
+        }
+      }
+    },
+    "Wind Compass" : {
+      "comment" : "Read by VoiceOver for the glass in the middle of the wind sheet, which turns on the live compass: the wind where the iPhone is, on a dial that turns with the iPhone.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "風向コンパス"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "풍향 나침반"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "风向罗盘"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "風向羅盤"
+          }
+        }
+      }
+    },
+    "Wind Compass is only available for Local." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "風向コンパスは“現在地”でのみ利用できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "풍향 나침반은 ‘현재 위치’에서만 사용할 수 있습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "风向罗盘仅支持“本地”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "風向羅盤僅支援「本地」。"
           }
         }
       }

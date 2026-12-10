@@ -150,10 +150,13 @@
 				CountdownItem.swift,
 				CountdownPhotoCrop.swift,
 				CountdownUnit.swift,
+				CurvedText.swift,
 				DateFormatting.swift,
 				DaylightRing.swift,
+				DayLineChart.swift,
 				DotsWorldMap.swift,
 				DotsWorldMapGlobe.swift,
+				HourPill.swift,
 				MarqueeText.swift,
 				MoonAstronomy.swift,
 				MoonPhase.swift,
@@ -783,7 +786,8 @@
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "This app needs calendar access to add events with adjusted times.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Allow camera access to show live camera background.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Allow location access to point the sun compass at true north.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Allow location access to point the compass at true north, and to show the wind and your coordinates where you are.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Allow motion access to show the air pressure and elevation where you are.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save card images to your Photo Library.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -835,7 +839,8 @@
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "This app needs calendar access to add events with adjusted times.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Allow camera access to show live camera background.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Allow location access to point the sun compass at true north.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Allow location access to point the compass at true north, and to show the wind and your coordinates where you are.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Allow motion access to show the air pressure and elevation where you are.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save card images to your Photo Library.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

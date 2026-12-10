@@ -339,7 +339,8 @@ extension HomeView {
     /// Renders the city share card into the image that gets saved or
     /// shared, falling back to a placeholder if rendering fails.
     func renderCityShareImage(for share: CityShareData, aspectRatio: ShareAspectRatio) -> UIImage {
-        let renderer = ImageRenderer(content: cityShareCard(for: share, aspectRatio: aspectRatio))
+        // Rendered apart from the app's views, so with none of their environment
+        let renderer = ImageRenderer(content: cityShareCard(for: share, aspectRatio: aspectRatio).followsAppLanguage())
         renderer.scale = 3
         return renderer.uiImage ?? UIImage(systemName: "photo") ?? UIImage()
     }

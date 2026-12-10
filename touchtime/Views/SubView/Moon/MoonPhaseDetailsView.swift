@@ -26,6 +26,7 @@ struct MoonPhaseDetailsView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("use24HourFormat") private var use24HourFormat = false
 
@@ -157,16 +158,25 @@ struct MoonPhaseDetailsView: View {
 
     private var distanceText: String {
         Measurement(value: snapshot.distanceKilometers, unit: UnitLength.kilometers)
-            .formatted(Self.distanceStyle)
+            .formatted(Self.distanceStyle.locale(locale))
     }
 
-    // Month and day without the year, following the current locale
-    // (e.g. "Aug 10" or "8月10日").
-    private static let dateFormatter: DateFormatter = {
+    // Month and day without the year, following the locale
+    // (e.g. "Aug 10" or "8月10日"). One per language the app has shown,
+    // in a cache as the warm-up fills it from another thread.
+    private static let dateFormatters = NSCache<NSString, DateFormatter>()
+
+    private static func dateFormatter(for locale: Locale) -> DateFormatter {
+        let key = locale.identifier as NSString
+        if let cached = dateFormatters.object(forKey: key) {
+            return cached
+        }
         let formatter = DateFormatter()
+        formatter.locale = locale
         formatter.setLocalizedDateFormatFromTemplate("MMMd")
+        dateFormatters.setObject(formatter, forKey: key)
         return formatter
-    }()
+    }
 
     // Same 12/24-hour treatment as DetailsSheet's time labels
     private static let timeFormatter24: DateFormatter = {
@@ -187,7 +197,7 @@ struct MoonPhaseDetailsView: View {
 
     /// "Aug 10 · 10:24": scrubbed date (no year) and time of day.
     private var dateText: String {
-        let dateFormatter = Self.dateFormatter
+        let dateFormatter = Self.dateFormatter(for: locale)
         dateFormatter.timeZone = timeZone
 
         let timeFormatter = use24HourFormat ? Self.timeFormatter24 : Self.timeFormatter12
@@ -200,11 +210,11 @@ struct MoonPhaseDetailsView: View {
     /// Prime locale-heavy formatters while the calendar is on screen, so the
     /// details sheet's first frame doesn't hitch on ICU setup.
     static func warmupFormatters() {
-        _ = dateFormatter
+        _ = dateFormatter(for: Locale.current)
         _ = timeFormatter24
         _ = timeFormatter12
         // Formatting once primes the format style's ICU data
-        _ = Measurement(value: 384400, unit: UnitLength.kilometers).formatted(distanceStyle)
+        _ = Measurement(value: 384400, unit: UnitLength.kilometers).formatted(distanceStyle.locale(Locale.current))
     }
 
     // True once the user scrubbed away from the initially opened moment,

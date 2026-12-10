@@ -19,6 +19,7 @@ struct CalendarView: View {
     @AppStorage("addMeetLinkToEvents") private var addMeetLinkToEvents = false
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("hasLifetimeAccess") private var hasLifetimeAccess = false
+    @Environment(\.locale) private var locale
     @State private var eventStore = EKEventStore()
     @State private var availableCalendars: [EKCalendar] = []
     @State private var hasCalendarPermission = false
@@ -93,7 +94,7 @@ struct CalendarView: View {
             Section {
                 Picker(selection: $firstWeekday) {
                     ForEach(Self.weekdayOptions, id: \.self) { weekday in
-                        Text(Calendar.current.standaloneWeekdaySymbols[weekday - 1]).tag(weekday)
+                        Text(locale.calendar.standaloneWeekdaySymbols[weekday - 1]).tag(weekday)
                     }
                 } label: {
                     HStack(spacing: 12) {

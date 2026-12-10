@@ -7,8 +7,11 @@
 /* AlarmKit - shown when user sets alarms in app */
 "NSAlarmKitUsageDescription" = "允許存取鬧鐘，以便在 App 中設定本地鬧鐘。";
 
-/* Location - shown when the sun compass first asks for the current location, to point at true north */
-"NSLocationWhenInUseUsageDescription" = "允許存取位置，以便太陽羅盤指向真北。";
+/* Location - shown when the sun compass, the wind compass or the barometer first asks for the current location */
+"NSLocationWhenInUseUsageDescription" = "允許存取位置，以便羅盤指向真北，並顯示所在位置的風和座標。";
+
+/* Motion & Fitness - shown when the barometer first reads air pressure and elevation */
+"NSMotionUsageDescription" = "允許存取運動與健身，以便顯示所在位置的氣壓。";
 
 /* Home Screen quick actions - shown when user long-presses the app icon */
 "Set Timer" = "設定計時器";

@@ -140,6 +140,14 @@ struct ContentView: View {
             .onChange(of: countdownShowMonths) {
                 WatchSyncManager.shared.sync()
             }
+            // What was already written out in the old language, when
+            // another is picked in About: the city names sent to the Apple
+            // Watch app, and the notifications waiting to go off
+            .onChange(of: AppLanguage.current) {
+                WatchSyncManager.shared.sync()
+                HourlyNotificationManager.shared.reschedule()
+                CountdownReminderManager.shared.reschedule(for: countdownStore.countdowns)
+            }
             // Quick actions (Home Screen icon menu / Spotlight App Shortcuts)
             // land on the List tab, where HomeView presents the matching sheet;
             // the Camera Control lands on the Clock tab, which opens its camera.

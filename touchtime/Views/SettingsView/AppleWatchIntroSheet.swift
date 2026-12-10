@@ -17,16 +17,16 @@ struct AppleWatchIntroSheet: View {
     // Apple's guide to downloading watch apps, localized to the language the app is running in
     private var appleWatchSupportURL: URL {
         let region: String
-        switch Bundle.main.preferredLocalizations.first {
-        case "zh-Hans":
+        switch AppLanguage.current {
+        case .simplifiedChinese:
             region = "zh-cn"
-        case "zh-Hant":
+        case .traditionalChinese:
             region = "zh-tw"
-        case "ja":
+        case .japanese:
             region = "ja-jp"
-        case "ko":
+        case .korean:
             region = "ko-kr"
-        default:
+        case .english:
             region = "en-gb"
         }
         return URL(string: "https://support.apple.com/\(region)/109023")!
