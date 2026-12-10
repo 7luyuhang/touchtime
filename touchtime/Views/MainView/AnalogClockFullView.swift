@@ -37,6 +37,15 @@ struct AnalogClockFullView: View {
     // The folded iPhone Duo's screen is short for its width: the clock shrinks
     // so the digits above it and the controls below each keep at least this
     private static let foldedMinimumSectionHeight: CGFloat = 110
+    // Slide to Adjust is 52pt tall and 8pt off the bottom
+    private static let slideToAdjustHeight: CGFloat = 60
+    // On the open iPhone Duo in portrait, between the face circle and Slide
+    // to Adjust under it
+    private static let gapAboveSlideToAdjust: CGFloat = 16
+    // Open flat in portrait, the iPhone Duo's clock grows up past the fold,
+    // and the digits above it keep at least this, from the top of the screen:
+    // the navigation bar, the digits and what's under them, and the page dots
+    private static let flatMinimumDigitsPaneHeight: CGFloat = 300
 
     @Binding var worldClocks: [WorldClock]
     @Binding var timeOffset: TimeInterval
@@ -89,6 +98,9 @@ struct AnalogClockFullView: View {
     @StateObject private var cameraSessionController = CameraSessionController()
     /// The window is wider than tall: the open iPhone Duo in landscape
     @Environment(\.isWindowLandscape) private var isLandscape
+    /// The iPhone Duo is open flat, rather than partially open: in portrait
+    /// the clock then grows up past the fold
+    @Environment(\.isHingeFullyOpen) private var isHingeFullyOpen
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     
@@ -842,7 +854,7 @@ struct AnalogClockFullView: View {
     }
 
     /// On the open iPhone Duo the digital time takes a pane of its own:
-    /// beside the clock in landscape, and above the fold in portrait, flat or
+    /// beside the clock in landscape, and above it in portrait, flat or
     /// partially open. Only at regular width: the keyboard can leave the
     /// folded iPhone Duo's window wider than it is tall.
     private var splitAxis: Axis? {
@@ -851,10 +863,23 @@ struct AnalogClockFullView: View {
     }
 
     /// The open iPhone Duo in portrait, flat or partially open, where the
-    /// ellipsis and camera buttons leave the navigation bar for the top of
-    /// the clock's half below the fold, as on the List tab
+    /// ellipsis and camera buttons leave the navigation bar for just below
+    /// the fold, as on the List tab
     private var usesPortraitSplit: Bool {
         splitAxis == .vertical && !(displayedClocks.isEmpty && !showLocalTime)
+    }
+
+    /// Open flat in portrait, the iPhone Duo's clock grows up past the fold
+    /// until its face is as wide as Slide to Adjust under it, and the digits
+    /// keep what's left above: this much of the screen, from its top. Nil
+    /// while the split stays even about the fold: partially open, in
+    /// landscape, or when that already gives the clock as much room.
+    private func flatDigitsPaneHeight(screenHeight: CGFloat, bottomInset: CGFloat) -> CGFloat? {
+        guard splitAxis == .vertical, isHingeFullyOpen else { return nil }
+        let clockPaneHeight = Self.maximumClockWidth + Self.gapAboveSlideToAdjust
+            + Self.slideToAdjustHeight + bottomInset
+        let digitsPaneHeight = max(screenHeight - clockPaneHeight, Self.flatMinimumDigitsPaneHeight)
+        return digitsPaneHeight < screenHeight / 2 ? digitsPaneHeight : nil
     }
 
     /// Where the clouds over the top of the sky give out, in global
@@ -1481,7 +1506,7 @@ struct AnalogClockFullView: View {
     }
 
     /// The digital time in a pane of its own on the open iPhone Duo, the left
-    /// column in landscape or the half above the fold in portrait. Under it is
+    /// column in landscape or the pane above the clock in portrait. Under it is
     /// what otherwise sits under the clock (lap history or the local time),
     /// centered between the subtitle and the page dots. The digits center in
     /// `centeringHeight` from the pane's top, by default the pane's height.
@@ -1515,46 +1540,51 @@ struct AnalogClockFullView: View {
 
     /// The open iPhone Duo's clock pane. Beside the digits in landscape: the
     /// face centered, level with the digits, and Slide to Adjust under it.
-    /// Below the fold in portrait: the face as large as fits above Slide to
-    /// Adjust. That's about the size of the folded screen's, so it takes the
-    /// folded screen's numbers and labels. There's no room left for the reset
-    /// button that floats above Slide to Adjust once the time is adjusted, so
-    /// it covers the bottom of the face. The ellipsis and camera buttons sit
-    /// in its top corners.
+    /// Below the digits in portrait: the face as large as fits above Slide to
+    /// Adjust. Partially open the pane starts at the fold, and that's about
+    /// the size of the folded screen's face, so it takes the folded screen's
+    /// numbers and labels. Open flat the pane runs `heightAboveFold` up past
+    /// the fold, for a face as wide as Slide to Adjust. Either way there's no
+    /// room left for the reset button that floats above Slide to Adjust once
+    /// the time is adjusted, so it covers the bottom of the face. The
+    /// ellipsis and camera buttons sit just below the fold, either side of
+    /// the face.
     ///
     /// The same views both ways up, so turning the iPhone moves the face and
     /// Slide to Adjust instead of building them anew mid-rotation.
-    private func clockPane(isBelowFold: Bool) -> some View {
+    private func clockPane(isBelowDigits: Bool, heightAboveFold: CGFloat = 0) -> some View {
         GeometryReader { pane in
-            // Slide to Adjust is 52pt tall and 8pt off the bottom
-            let controlsHeight: CGFloat = 60
             // Between the face circle and Slide to Adjust
-            let gapAboveControls: CGFloat = isBelowFold ? 16 : 0
+            let gapAboveControls: CGFloat = isBelowDigits ? Self.gapAboveSlideToAdjust : 0
             // The face circle is drawn 12pt inside the face's frame. Below the
-            // fold that empty band can run up past the top of the pane, toward
-            // the fold, and down into the gap above Slide to Adjust.
-            let clockFaceInset: CGFloat = isBelowFold ? 12 : 0
+            // digits that empty band can run up past the top of the pane and
+            // down into the gap above Slide to Adjust.
+            let clockFaceInset: CGFloat = isBelowDigits ? 12 : 0
             let size = min(
                 pane.size.width,
-                isBelowFold
-                    ? max(pane.size.height - controlsHeight - gapAboveControls + 2 * clockFaceInset, 0)
+                isBelowDigits
+                    ? max(pane.size.height - Self.slideToAdjustHeight - gapAboveControls + 2 * clockFaceInset, 0)
                     : pane.size.height,
-                Self.maximumClockWidth
+                // Below the digits it's the circle that stops at this width,
+                // as wide as Slide to Adjust
+                Self.maximumClockWidth + 2 * clockFaceInset
             )
 
             VStack(spacing: gapAboveControls) {
-                clockFace(size: size, isFolded: isBelowFold)
-                    .mask { clockPaneMask(isBelowFold: isBelowFold, clockFaceInset: clockFaceInset) }
+                // Smaller than beside the digits, the face takes the folded
+                // screen's numbers and labels
+                clockFace(size: size, isFolded: isBelowDigits && size < Self.maximumClockWidth)
+                    .mask { clockPaneMask(isBelowDigits: isBelowDigits, clockFaceInset: clockFaceInset) }
                     .padding(.vertical, -clockFaceInset)
                     // Beside the digits Slide to Adjust takes as much room
                     // below the face as is left above it, so it's centered
-                    .frame(maxHeight: .infinity, alignment: isBelowFold ? .center : .bottom)
+                    .frame(maxHeight: .infinity, alignment: isBelowDigits ? .center : .bottom)
                 scrollTimeControls()
-                    .frame(height: isBelowFold ? nil : (pane.size.height - size) / 2, alignment: .bottom)
+                    .frame(height: isBelowDigits ? nil : (pane.size.height - size) / 2, alignment: .bottom)
             }
             .frame(width: pane.size.width, height: pane.size.height)
             .overlay(alignment: .top) {
-                if isBelowFold {
+                if isBelowDigits {
                     // Where the List tab's navigation bar below the fold puts
                     // its buttons
                     HStack {
@@ -1566,20 +1596,20 @@ struct AnalogClockFullView: View {
                     }
                     .buttonStyle(BarGlassCircleButtonStyle())
                     .padding(.horizontal, 20)
-                    .padding(.top, 10)
+                    .padding(.top, heightAboveFold + 10)
                 }
             }
         }
     }
 
-    /// Below the fold the zoom slider runs over the bottom of the face, so in
-    /// camera mode the face fades out under it, gone from just above its
+    /// Below the digits the zoom slider runs over the bottom of the face, so
+    /// in camera mode the face fades out under it, gone from just above its
     /// ticks. `clockFaceInset` is the empty band around the face circle.
     /// Beside the digits the face shows in full.
-    private func clockPaneMask(isBelowFold: Bool, clockFaceInset: CGFloat) -> some View {
+    private func clockPaneMask(isBelowDigits: Bool, clockFaceInset: CGFloat) -> some View {
         ZStack {
             Color.black
-                .opacity(isBelowFold && isCameraBackgroundEnabled ? 0 : 1)
+                .opacity(isBelowDigits && isCameraBackgroundEnabled ? 0 : 1)
             VStack(spacing: 0) {
                 Color.black
                 LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
@@ -1688,12 +1718,15 @@ struct AnalogClockFullView: View {
                         // full height so the digits and the face center on the
                         // screen, and the bottom inset given back at both ends
                         // keeps the dots and controls off the home indicator.
-                        // In portrait, flat or partially open, the digital
-                        // time above the fold, and the clock and Slide to
-                        // Adjust below it: the split spans the full height so
-                        // it stays even about the fold, the digits center on
-                        // the whole screen above it, under the navigation bar,
-                        // and the bottom inset is given back below the fold.
+                        // In portrait, partially open, the digital time above
+                        // the fold, and the clock and Slide to Adjust below
+                        // it: the split spans the full height so it stays
+                        // even about the fold, the digits center on the whole
+                        // screen above it, under the navigation bar, and the
+                        // bottom inset is given back below the fold. Open
+                        // flat, the clock takes more than its half for a
+                        // larger face, and the digits center on what's left
+                        // above it.
                         // One arrangement both ways up, so turning the iPhone
                         // moves the panes instead of building them anew
                         // mid-rotation.
@@ -1701,13 +1734,21 @@ struct AnalogClockFullView: View {
                         let bottomInset = geometry.safeAreaInsets.bottom
                         let screenHeight = geometry.size.height
                             + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom
+                        let flatDigitsHeight = flatDigitsPaneHeight(
+                            screenHeight: screenHeight,
+                            bottomInset: bottomInset
+                        )
                         ArrangementView {
-                            digitsPane(centeringHeight: isSideBySide ? nil : screenHeight / 2)
+                            digitsPane(centeringHeight: isSideBySide ? nil : flatDigitsHeight ?? screenHeight / 2)
                                 .padding(.vertical, isSideBySide ? bottomInset : 0)
+                                .splitArrangementLayoutRatio(flatDigitsHeight.map { $0 / screenHeight })
                         } secondary: {
-                            clockPane(isBelowFold: !isSideBySide)
-                                .padding(.top, isSideBySide ? bottomInset : 0)
-                                .padding(.bottom, bottomInset)
+                            clockPane(
+                                isBelowDigits: !isSideBySide,
+                                heightAboveFold: flatDigitsHeight.map { screenHeight / 2 - $0 } ?? 0
+                            )
+                            .padding(.top, isSideBySide ? bottomInset : 0)
+                            .padding(.bottom, bottomInset)
                         }
                         .arrangementViewStyle(.split.axes(isSideBySide ? .horizontal : .vertical))
                         .ignoresSafeArea(.container, edges: .vertical)
@@ -2926,9 +2967,9 @@ struct ClockHandWithLabel: View {
         return color
     }
 
-    // Shorter on the folded iPhone Duo, and below the fold when it's open in
-    // portrait, where the smaller clock would otherwise leave the labels
-    // crowding the center
+    // Shorter on the folded iPhone Duo, and below the fold when it's partially
+    // open in portrait, where the smaller clock would otherwise leave the
+    // labels crowding the center
     private var labelLength: CGFloat {
         isFolded ? 80 : 95
     }

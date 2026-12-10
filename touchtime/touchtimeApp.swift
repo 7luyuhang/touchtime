@@ -95,6 +95,9 @@ struct touchtimeApp: App {
                 // Injected app-wide, so sheets that take only part of the
                 // window still know which way up it is
                 .readsWindowOrientation()
+                // Read app-wide, so a tab knows whether the iPhone Duo is open
+                // flat before it's first shown
+                .readsHinge()
                 // The language picked in About, applied without a relaunch
                 .followsAppLanguage()
         }
@@ -146,6 +149,9 @@ extension EnvironmentValues {
     /// The window's own bottom safe area inset (the home indicator), without
     /// any bar or the keyboard.
     @Entry var windowBottomInset: CGFloat = 0
+    /// Whether the iPhone Duo is open flat, rather than partially open or
+    /// folded.
+    @Entry var isHingeFullyOpen = false
 }
 
 /// Sets `isWindowLandscape` from the window's geometry as it's laid out, so
@@ -166,8 +172,40 @@ private struct WindowOrientationReader: ViewModifier {
     }
 }
 
+/// Sets `isHingeFullyOpen` from the iPhone Duo's hinge. Read here rather than
+/// by the view laid out by it: a view's own first reading comes a few frames
+/// after it appears, and until then it would be laid out for a hinge that
+/// isn't flat.
+private struct HingeReader: ViewModifier {
+    @State private var isFullyOpen = false
+
+    func body(content: Content) -> some View {
+        if #available(iOS 27.1, *) {
+            content
+                .environment(\.isHingeFullyOpen, isFullyOpen)
+                .onHingeChange { oldContext, newContext in
+                    // The hinge reports every angle on its way
+                    let isNowFullyOpen = newContext.hinge?.status == .fullyOpen
+                    guard isNowFullyOpen != isFullyOpen else { return }
+                    // Views laid out by it animate as the iPhone is opened
+                    // flat or folded up, but not for the first reading, at
+                    // launch
+                    withAnimation(oldContext.hinge == nil ? nil : .smooth) {
+                        isFullyOpen = isNowFullyOpen
+                    }
+                }
+        } else {
+            content
+        }
+    }
+}
+
 private extension View {
     func readsWindowOrientation() -> some View {
         modifier(WindowOrientationReader())
+    }
+
+    func readsHinge() -> some View {
+        modifier(HingeReader())
     }
 }
