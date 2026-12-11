@@ -421,6 +421,11 @@ struct SunriseSunsetSheet: View {
                         .padding(.bottom)
                 }
                 .animation(.bouncy(), value: currentDetent)
+                // The column is laid out inside the scroll view, which spans
+                // the pane so its top edge effect does too, rather than
+                // ending at the column's sides in hard edges over the sky
+                .frame(maxWidth: columnWidth)
+                .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
             // While the sheet presents, iOS 27 lays the page out short of the
@@ -441,6 +446,7 @@ struct SunriseSunsetSheet: View {
                             dateFormat: dateFormat
                         )
                         .padding(.horizontal, 16)
+                        .frame(maxWidth: columnWidth)
                         // Beside the list, level with its first card
                         // (the list starts 24pt down)
                         .padding(.top, isEmbedded ? 24 : 8)
@@ -458,8 +464,6 @@ struct SunriseSunsetSheet: View {
                 }
                 .animation(.bouncy(), value: currentDetent)
             }
-            .frame(maxWidth: columnWidth)
-            .frame(maxWidth: .infinity)
             .background {
                 sheetSkyBackground
             }

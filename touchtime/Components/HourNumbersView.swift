@@ -46,5 +46,8 @@ struct HourNumbersView: View {
                     .position(x: size / 2 + x, y: size / 2 + y)
             }
         }
+        // Morphed between the two fonts while the face resizes, the numbers
+        // are drawn off the face's center until the animation ends
+        .contentTransition(.identity)
     }
 }

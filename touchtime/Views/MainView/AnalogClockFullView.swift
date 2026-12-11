@@ -2550,10 +2550,7 @@ struct AnalogClockFaceView: View {
     var body: some View {
         ZStack {
             // Clock face background
-            Circle()
-                .fill(Color.black.opacity(0.25))
-                .glassEffect(.clear.interactive())
-                .frame(width: max(size - 24, 0), height: max(size - 24, 0))
+            ClockFaceGlass(diameter: max(size - 24, 0))
                 .contentShape(Circle())
                 .onTapGesture(count: 2) {
                     if hapticEnabled {
@@ -2629,24 +2626,26 @@ struct AnalogClockFaceView: View {
             if hasLifetimeAccess, showGoldenHour, let times = sunTimes,
                let goldenHourStartAngle = angleForDate(times.goldenHourStart),
                let goldenHourEndAngle = angleForDate(times.goldenHourEnd) {
-                // Golden hour arc fill
-                GoldenHourArcView(
-                    startAngle: goldenHourStartAngle,
-                    endAngle: goldenHourEndAngle,
-                    size: size
-                )
-                
-                // Golden hour start line
-                GoldenHourLineView(
-                    angle: goldenHourStartAngle,
-                    size: size
-                )
-                
-                // Golden hour end line
-                GoldenHourLineView(
-                    angle: goldenHourEndAngle,
-                    size: size
-                )
+                ResizedByScaling(size: size) { drawnSize in
+                    // Golden hour arc fill
+                    GoldenHourArcView(
+                        startAngle: goldenHourStartAngle,
+                        endAngle: goldenHourEndAngle,
+                        size: drawnSize
+                    )
+                    
+                    // Golden hour start line
+                    GoldenHourLineView(
+                        angle: goldenHourStartAngle,
+                        size: drawnSize
+                    )
+                    
+                    // Golden hour end line
+                    GoldenHourLineView(
+                        angle: goldenHourEndAngle,
+                        size: drawnSize
+                    )
+                }
             }
             
             // Sunrise and Sunset indicator lines with daylight arc
@@ -2654,25 +2653,27 @@ struct AnalogClockFaceView: View {
                 // Daylight arc fill between sunrise and sunset
                 if let sunriseAngle = angleForDate(times.sunrise),
                    let sunsetAngle = angleForDate(times.sunset) {
-                    DaylightArcView(
-                        sunriseAngle: sunriseAngle,
-                        sunsetAngle: sunsetAngle,
-                        size: size
-                    )
-                    
-                    // Sunrise line
-                    SunriseSunsetLineView(
-                        angle: sunriseAngle,
-                        size: size,
-                        isSunrise: true
-                    )
-                    
-                    // Sunset line
-                    SunriseSunsetLineView(
-                        angle: sunsetAngle,
-                        size: size,
-                        isSunrise: false
-                    )
+                    ResizedByScaling(size: size) { drawnSize in
+                        DaylightArcView(
+                            sunriseAngle: sunriseAngle,
+                            sunsetAngle: sunsetAngle,
+                            size: drawnSize
+                        )
+                        
+                        // Sunrise line
+                        SunriseSunsetLineView(
+                            angle: sunriseAngle,
+                            size: drawnSize,
+                            isSunrise: true
+                        )
+                        
+                        // Sunset line
+                        SunriseSunsetLineView(
+                            angle: sunsetAngle,
+                            size: drawnSize,
+                            isSunrise: false
+                        )
+                    }
                 }
             }
             

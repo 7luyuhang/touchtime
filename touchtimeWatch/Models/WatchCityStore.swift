@@ -4,8 +4,9 @@
 //
 //  The iPhone app's saved cities and collections, date style, first day of
 //  the week, temperature, wind speed and pressure units, countdowns and the
-//  unit they count in, and recent timers, received over WatchConnectivity,
-//  and the timers started or removed here, sent back for its Recents.
+//  unit they count in, unless another's picked here, and recent timers,
+//  received over WatchConnectivity, and the timers started or removed here,
+//  sent back for its Recents.
 //
 
 import Foundation
@@ -35,7 +36,8 @@ final class WatchCityStore: NSObject, WCSessionDelegate {
     /// them.
     private(set) var countdowns: [WatchCountdown]
     /// The unit the countdowns count in: the largest one switched on in the
-    /// iPhone app's countdown sheet's Time Display.
+    /// iPhone app's countdown sheet's Time Display, or the one picked in the
+    /// countdown list's toolbar since it last changed.
     private(set) var countdownUnit: CountdownUnit
     /// The timers started on the iPhone or here, in the order its timer
     /// sheet lists them under Recents, those started or removed here that
@@ -51,6 +53,9 @@ final class WatchCityStore: NSObject, WCSessionDelegate {
     private static let pressureUnitKey = "pressureUnit"
     private static let countdownsKey = "countdowns"
     private static let countdownUnitKey = "countdownUnit"
+    /// The unit the iPhone last sent, to tell a change to its Time Display
+    /// from the same unit sent again with everything else.
+    private static let phoneCountdownUnitKey = "phoneCountdownUnit"
     private static let recentTimersKey = "recentTimers"
 
     override init() {
@@ -165,11 +170,14 @@ final class WatchCityStore: NSObject, WCSessionDelegate {
             }
             defaults.set(countdownsData, forKey: Self.countdownsKey)
         }
-        if let countdownUnit = countdownUnit.flatMap(CountdownUnit.init(rawValue:)) {
+        // Only a change on the iPhone takes the place of the unit picked here
+        if let countdownUnit = countdownUnit.flatMap(CountdownUnit.init(rawValue:)),
+           countdownUnit.rawValue != defaults.string(forKey: Self.phoneCountdownUnitKey) {
             if countdownUnit != self.countdownUnit {
                 self.countdownUnit = countdownUnit
             }
             defaults.set(countdownUnit.rawValue, forKey: Self.countdownUnitKey)
+            defaults.set(countdownUnit.rawValue, forKey: Self.phoneCountdownUnitKey)
         }
         WatchWidgetStore.save(countdowns: countdowns, unit: self.countdownUnit)
         if let recentTimersData,
@@ -185,6 +193,15 @@ final class WatchCityStore: NSObject, WCSessionDelegate {
             }
             defaults.set(try? JSONEncoder().encode(timers), forKey: Self.recentTimersKey)
         }
+    }
+
+    /// Counts the countdowns in `unit`, in the list, their details and the
+    /// widget, until another is picked or the iPhone's Time Display changes.
+    func pickCountdownUnit(_ unit: CountdownUnit) {
+        guard unit != countdownUnit else { return }
+        countdownUnit = unit
+        UserDefaults.standard.set(unit.rawValue, forKey: Self.countdownUnitKey)
+        WatchWidgetStore.save(countdowns: countdowns, unit: unit)
     }
 
     /// Puts a timer started here from the pickers in Recents, and sends it to

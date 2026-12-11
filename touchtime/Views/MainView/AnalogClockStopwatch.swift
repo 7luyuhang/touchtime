@@ -162,10 +162,7 @@ struct StopwatchClockFaceView: View {
 
     var body: some View {
         ZStack {
-            Circle()
-                .fill(Color.black.opacity(0.25))
-                .glassEffect(.clear.interactive())
-                .frame(width: max(size - 24, 0), height: max(size - 24, 0))
+            ClockFaceGlass(diameter: max(size - 24, 0))
                 .contentShape(Circle())
 
             // Seconds dial: 5 … 55 with 60 at the top

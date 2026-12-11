@@ -15,8 +15,8 @@ struct CountdownDetailView: View {
     let countdown: WatchCountdown
 
     @Environment(WatchCityStore.self) private var cityStore
-    /// The unit a tap on the count switched it to, or nil for the one its
-    /// card on iPhone counts in. Not kept: the details open in that one again.
+    /// The unit a tap on the count switched it to, or nil for the one the
+    /// list counts in. Not kept: the details open in that one again.
     @State private var unit: CountdownUnit?
 
     var body: some View {
@@ -70,16 +70,15 @@ struct CountdownDetailView: View {
         .toolbarForegroundStyle(.primary, for: .navigationBar)
     }
 
-    /// From years to months to days and round again, past a unit without a
-    /// whole one to go, or gone: less than a month off, there's only days.
+    /// As the list's toolbar goes, from days to months to years and round
+    /// again, past a unit without a whole one to go, or gone: less than a
+    /// month off, there's only days.
     private func switchUnit(at now: Date) {
         let shownUnit = CountdownDays.count(of: countdown, in: unit ?? cityStore.countdownUnit, now: now).unit
-        let nextUnit: CountdownUnit = switch shownUnit {
-        case .years: .months
-        case .months: .days
-        case .days: .years
-        }
-        guard CountdownDays.count(of: countdown, in: nextUnit, now: now).unit != shownUnit else { return }
+        let laterUnits = [shownUnit.next, shownUnit.next.next]
+        guard let nextUnit = laterUnits.first(where: {
+            CountdownDays.count(of: countdown, in: $0, now: now).unit != shownUnit
+        }) else { return }
         withAnimation(.smooth) {
             unit = nextUnit
         }

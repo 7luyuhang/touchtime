@@ -35,6 +35,7 @@ struct SunCompassView: View {
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     // The committed scrub (seconds) plus the live drag translation, as in
     // the moon details
@@ -75,6 +76,9 @@ struct SunCompassView: View {
     private static let hapticTickPoints: CGFloat = 15
     /// How the time springs to a tapped sunrise or sunset.
     private static let jumpSpring = Spring.smooth(duration: 0.8)
+    /// At regular width (the unfolded iPhone Duo) the card and the pill keep
+    /// to Slide to Adjust's width in the list's phone-wide column.
+    private static let maxControlsWidth: CGFloat = 398
 
     private var scrubOffset: TimeInterval {
         accumulatedOffset + TimeInterval(dragOffset / Self.pointsPerHour) * 3600
@@ -118,6 +122,7 @@ struct SunCompassView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                     infoCard(for: position)
+                        .frame(maxWidth: horizontalSizeClass == .regular ? Self.maxControlsWidth : nil)
 
                     VStack(spacing: 16) {
                         scrubber
@@ -145,6 +150,7 @@ struct SunCompassView: View {
                             .transaction { $0.tracksVelocity = false }
                             .blendMode(.plusLighter)
                     }
+                    .frame(maxWidth: horizontalSizeClass == .regular ? Self.maxControlsWidth : nil)
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 16)

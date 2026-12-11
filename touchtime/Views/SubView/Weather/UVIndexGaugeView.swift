@@ -232,8 +232,8 @@ private struct UVIndexCategoryLabel: View {
                     .transition(.blurReplace)
             }
         }
-        // As the date's under the chart.
-        .font(.subheadline.weight(.medium))
+        // A little bigger than the date's under the chart.
+        .font(.body.weight(.medium))
         .foregroundStyle(.primary)
         .blendMode(.plusLighter)
         .lineLimit(1)

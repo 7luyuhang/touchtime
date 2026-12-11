@@ -122,16 +122,21 @@ final class CameraSessionController: NSObject, ObservableObject {
 
     private let sessionQueue = DispatchQueue(label: "com.touchtime.camera.session")
     private var didConfigureSession = false
-    /// How far the video output turns its frames: as far as the preview, so
-    /// a captured frame lines up with the preview it covers. On the session
-    /// queue
-    private var videoOutputRotationAngle: CGFloat = 90
+    /// How far the video output turns its frames: upright in portrait. Only
+    /// set while configuring, as turning a running output's frames rebuilds
+    /// the session on the spot, and on iPhone Duo that can hand the rotation
+    /// coordinator a display change off the main queue, where it traps. A
+    /// capture turns the rest of the way to the preview instead
+    nonisolated private static let videoOutputRotationAngle: CGFloat = 90
 
     /// Where the session shows, and what keeps it upright for whichever way
     /// the preview's window faces; on the main queue
     private weak var previewView: CameraPreviewContainerView?
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var rotationCancellable: AnyCancellable?
+    /// How far the preview turns the camera's frames, so a capture can turn
+    /// as far and line up with the preview it covers
+    private var previewRotationAngle: CGFloat = CameraSessionController.videoOutputRotationAngle
 
     func requestAccess() async -> Bool {
         let currentStatus = AVCaptureDevice.authorizationStatus(for: .video)
@@ -243,8 +248,7 @@ final class CameraSessionController: NSObject, ObservableObject {
                     } else {
                         self.sessionState = .idle
                     }
-                    // Only now does the preview have a camera to turn, and
-                    // the video output turns with it before the session starts
+                    // Only now does the preview have a camera to turn
                     self.updateRotationCoordinator()
                     continuation.resume(returning: available)
                 }
@@ -412,24 +416,20 @@ final class CameraSessionController: NSObject, ObservableObject {
 
     private func applyPreviewRotationAngle(_ angle: CGFloat) {
         // Out of a window the coordinator gives 0°, whichever way it faces
-        guard let previewView, previewView.window != nil else { return }
-        if let connection = previewView.previewLayer.connection,
-           connection.isVideoRotationAngleSupported(angle) {
-            connection.videoRotationAngle = angle
-        }
-        sessionQueue.async {
-            self.videoOutputRotationAngle = angle
-            self.applyVideoOutputRotationAngle()
-        }
+        guard let previewView, previewView.window != nil,
+              let connection = previewView.previewLayer.connection,
+              connection.isVideoRotationAngleSupported(angle) else { return }
+        connection.videoRotationAngle = angle
+        previewRotationAngle = angle
     }
 
-    /// On the session queue
+    /// While configuring, on the session queue
     private func applyVideoOutputRotationAngle() {
         // Turning the frames takes a lengthy reconfiguration, so only on a change
         guard let connection = videoDataOutput.connection(with: .video),
-              connection.videoRotationAngle != videoOutputRotationAngle,
-              connection.isVideoRotationAngleSupported(videoOutputRotationAngle) else { return }
-        connection.videoRotationAngle = videoOutputRotationAngle
+              connection.videoRotationAngle != Self.videoOutputRotationAngle,
+              connection.isVideoRotationAngleSupported(Self.videoOutputRotationAngle) else { return }
+        connection.videoRotationAngle = Self.videoOutputRotationAngle
     }
 
     /// The camera at `position` with the most lenses, so the back one zooms
@@ -479,7 +479,7 @@ final class CameraSessionController: NSObject, ObservableObject {
         if Self.simulatesCamera {
             return Self.simulatedFrame
         }
-        return videoFrameDelegate.getLatestFrameAsImage()
+        return videoFrameDelegate.getLatestFrameAsImage(turnedTo: previewRotationAngle)
     }
 }
 
@@ -488,13 +488,20 @@ final class CameraSessionController: NSObject, ObservableObject {
 private final class VideoFrameDelegate: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private let lock = NSLock()
     private var _pixelBuffer: CVPixelBuffer?
+    /// How far the output turned `_pixelBuffer`, and whether it mirrored it
+    private var _rotationAngle: CGFloat = 0
+    private var _isMirrored = false
     private var onNextFrame: (@Sendable () -> Void)?
     private let ciContext = CIContext()
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let rotationAngle = connection.videoRotationAngle
+        let isMirrored = connection.isVideoMirrored
         lock.lock()
         _pixelBuffer = pixelBuffer
+        _rotationAngle = rotationAngle
+        _isMirrored = isMirrored
         let onFrame = onNextFrame
         onNextFrame = nil
         lock.unlock()
@@ -510,13 +517,32 @@ private final class VideoFrameDelegate: NSObject, AVCaptureVideoDataOutputSample
         lock.unlock()
     }
 
-    func getLatestFrameAsImage() -> UIImage? {
+    /// The latest frame, turned as far as a connection at `rotationAngle`
+    /// would have turned it
+    func getLatestFrameAsImage(turnedTo rotationAngle: CGFloat) -> UIImage? {
         lock.lock()
         let pixelBuffer = _pixelBuffer
+        let frameRotationAngle = _rotationAngle
+        let isMirrored = _isMirrored
         lock.unlock()
         guard let pixelBuffer else { return nil }
+        // A connection mirrors after turning, so on a mirrored frame the rest
+        // of the turn goes the other way
+        let remainingTurn = (rotationAngle - frameRotationAngle) * (isMirrored ? -1 : 1)
         let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+            .oriented(Self.orientation(turningClockwise: remainingTurn))
         guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return nil }
         return UIImage(cgImage: cgImage)
+    }
+
+    /// Turns an image clockwise by `degrees`, to the nearest quarter turn, as
+    /// connections only turn by quarters
+    private static func orientation(turningClockwise degrees: CGFloat) -> CGImagePropertyOrientation {
+        switch (Int((degrees / 90).rounded()) % 4 + 4) % 4 {
+        case 1: .right
+        case 2: .down
+        case 3: .left
+        default: .up
+        }
     }
 }

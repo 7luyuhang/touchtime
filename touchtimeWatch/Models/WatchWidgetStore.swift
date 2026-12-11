@@ -56,7 +56,7 @@ enum WatchWidgetStore {
     }
 
     /// The unit the countdowns count in: days, as in the app, until it has
-    /// copied the iPhone's.
+    /// copied its own.
     static var countdownUnit: CountdownUnit {
         defaults.string(forKey: countdownUnitKey).flatMap(CountdownUnit.init(rawValue:)) ?? .days
     }
