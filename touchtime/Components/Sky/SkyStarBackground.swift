@@ -20,7 +20,7 @@ struct SkyBackgroundView: View {
     var showWeatherEffects: Bool = false
     /// When true, clouds drift across the sky whenever `weatherCondition` is
     /// a cloudy one. Only the sky behind the whole details sheet, or behind
-    /// the iPhone Duo's details pane stacked above the list, shows them;
+    /// the iPhone Duo's details pane above or beside the list, shows them;
     /// cards, Home's rows and the details' time card among them, stay clear.
     var showClouds: Bool = false
     /// When non-nil, the weather shaders are rendered as a single static frame
@@ -37,6 +37,11 @@ struct SkyBackgroundView: View {
     /// what sits over the top of the sky. The clouds are only drawn above it,
     /// thinning out toward it. Nil leaves them to thin out down the top half.
     var cloudsBottom: CGFloat? = nil
+    /// Where the clouds give out to the side, in global coordinates, as the
+    /// trailing edge of the part of the sky they're over. The clouds are only
+    /// drawn short of it, thinning out toward it. Nil lets them run across
+    /// the whole sky.
+    var cloudsTrailing: CGFloat? = nil
     /// Set to false when the containing card already applies clipping and
     /// border chrome around the complete card.
     var appliesCardChrome: Bool = true
@@ -101,6 +106,7 @@ struct SkyBackgroundView: View {
                     variation: cloudVariation ?? timeZoneIdentifier,
                     scale: cloudScale,
                     bottom: cloudsBottom,
+                    trailing: cloudsTrailing,
                     staticElapsed: staticWeatherElapsed
                 )
                 .animation(.easeInOut(duration: 0.5), value: gradient.animationValue)
@@ -124,8 +130,8 @@ struct SkyBackgroundView: View {
 
 /// Clouds drifting over the top of a sky that fills the view, for cloudy
 /// weather. They're sized by the whole sky, so they look as they would drawn
-/// over all of it, but drawn only as far down as they show, so the shader and
-/// its blur cover no more of it than that.
+/// over all of it, but drawn only as far down and across as they show, so the
+/// shader and its blur cover no more of it than that.
 struct SkyCloudsView: View {
     /// The sky the clouds drift across: it lights them, and its weather says
     /// how cloudy it is.
@@ -142,6 +148,11 @@ struct SkyCloudsView: View {
     /// what sits over the top of the sky. The clouds are only drawn above it,
     /// thinning out toward it. Nil leaves them to thin out down the top half.
     var bottom: CGFloat? = nil
+    /// Where the clouds give out to the side, in global coordinates, as the
+    /// trailing edge of the part of the sky they're over. The clouds are only
+    /// drawn short of it, thinning out toward it. Nil lets them run across
+    /// the whole sky.
+    var trailing: CGFloat? = nil
     /// When non-nil, the clouds hold still as they are this many seconds in.
     /// Used for `ImageRenderer` snapshots, where animations don't run.
     var staticElapsed: Float? = nil
@@ -152,6 +163,9 @@ struct SkyCloudsView: View {
     /// How far up from `bottom` the clouds thin out, as a share of the way
     /// from the top of the sky.
     private static let bottomFade: CGFloat = 0.6
+    /// How far in from `trailing` the clouds thin out, as a share of the way
+    /// from the leading edge of the sky.
+    private static let trailingFade: CGFloat = 0.3
 
     var body: some View {
         let cover = gradient.weatherCondition?.cloudCover ?? 0
@@ -164,17 +178,18 @@ struct SkyCloudsView: View {
                 scale: scale,
                 skyHeight: skyHeight,
                 bottomFade: bottomFade,
+                trailingFade: trailing == nil ? 0 : Self.trailingFade,
                 staticElapsed: staticElapsed
             )
         }
 
         Group {
             if let bottom {
-                // Cut off, not resized, as that edge moves
+                // Cut off, not resized, as those edges move
                 GeometryReader { proxy in
-                    let height = max(bottom - proxy.frame(in: .global).minY, 0)
+                    let frame = proxy.frame(in: .global)
                     clouds(proxy.size.height, Self.bottomFade)
-                        .frame(height: height)
+                        .frame(width: width(across: frame), height: max(bottom - frame.minY, 0))
                         .clipped()
                 }
             } else {
@@ -182,12 +197,18 @@ struct SkyCloudsView: View {
                 // gone before what sits further down
                 GeometryReader { proxy in
                     clouds(proxy.size.height, 1 - 0.15 / Self.depth)
-                        .frame(height: proxy.size.height * Self.depth)
+                        .frame(width: width(across: proxy.frame(in: .global)), height: proxy.size.height * Self.depth)
                         .clipped()
                 }
             }
         }
         .allowsHitTesting(false)
+    }
+
+    /// How wide the clouds are drawn over the sky at `frame`, in global
+    /// coordinates: up to `trailing`, or nil for all the way across.
+    private func width(across frame: CGRect) -> CGFloat? {
+        trailing.map { max($0 - frame.minX, 0) }
     }
 }
 

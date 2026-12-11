@@ -17,8 +17,9 @@
 //  the middle, the pressure where the iPhone is, at its elevation rather
 //  than at sea level; the ring at that pressure brought down to sea level,
 //  to compare with the forecast's; where the iPhone is over the top of the
-//  gauge, once it knows; and no date under it. Turned off again, the pill's
-//  back on the day it was on. Elsewhere, tapping it says so.
+//  gauge, once it knows; and the elevation in place of the date. Turned off
+//  again, the pill's back on the day it was on. Elsewhere, tapping it says
+//  so.
 //
 
 import CoreLocation
@@ -54,6 +55,7 @@ struct PressureGaugeView: View {
 
     @EnvironmentObject private var weatherManager: WeatherManager
     @AppStorage("hapticEnabled") private var hapticEnabled = true
+    @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
     @State private var showsBarometerAlert = false
     /// Made the first time the barometer turns on, which asks for motion and
@@ -105,8 +107,9 @@ struct PressureGaugeView: View {
         // Today's until the days come in.
         let dayLabel = forecast.label(for: chosenDay?.date ?? date, dateStyle: dateStyle)
 
-        // No day while the barometer's on, which reads only now.
-        WeatherGaugeStage(caption: dayLabel, showsCaption: !isLive) { layout, chartOffset in
+        // The iPhone's elevation in place of the day while the barometer's
+        // on, which reads only now.
+        WeatherGaugeStage(caption: isLive ? elevationLabel : dayLabel) { layout, chartOffset in
             ZStack {
                 glass(layout: layout)
 
@@ -247,6 +250,25 @@ struct PressureGaugeView: View {
             barometer = LiveBarometer()
         }
         barometer?.start()
+    }
+
+    /// The barometer's elevation, in whole feet where the iPhone's region
+    /// measures in US units and in whole meters elsewhere, or dashes until
+    /// it's known.
+    private var elevationLabel: String {
+        let style = Measurement<UnitLength>.FormatStyle(
+            width: .abbreviated,
+            locale: locale,
+            usage: .asProvided,
+            numberFormatStyle: .number.precision(.fractionLength(0))
+        )
+        let elevation = barometer?.elevation.map { elevation in
+            let converted = elevation.converted(to: locale.measurementSystem == .us ? .feet : .meters)
+            let rounded = converted.value.rounded()
+            // Just under sea level reads 0 rather than -0.
+            return Measurement(value: rounded == 0 ? 0 : rounded, unit: converted.unit).formatted(style)
+        }
+        return String(localized: "Elevation \(elevation ?? "--")")
     }
 
     /// A day's pressures as shares of the chart's height, from the day's

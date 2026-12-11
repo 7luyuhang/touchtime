@@ -145,6 +145,8 @@ struct CloudDriftView: View {
     /// of its height, to be gone by the edge: they break up into fewer and
     /// smaller clouds, and fade. 0 leaves them cut off by it.
     var bottomFade: CGFloat = 0
+    /// The same for the view's trailing edge, as a share of its width.
+    var trailingFade: CGFloat = 0
     /// When non-nil, the clouds hold still as they are this many seconds in,
     /// rather than drifting. Used for `ImageRenderer` snapshots, where
     /// animations don't run.
@@ -177,6 +179,7 @@ struct CloudDriftView: View {
                 scale: scale,
                 skyHeight: skyHeight,
                 bottomFade: bottomFade,
+                trailingFade: trailingFade,
                 staticElapsed: staticElapsed
             )
             .id(seed)
@@ -208,6 +211,7 @@ private struct CloudDriftLayer: View {
     let scale: CGFloat
     let skyHeight: CGFloat?
     let bottomFade: CGFloat
+    let trailingFade: CGFloat
     let staticElapsed: Float?
 
     @State private var isVisible = false
@@ -241,6 +245,7 @@ private struct CloudDriftLayer: View {
                 scale: scale,
                 skyHeight: skyHeight,
                 bottomFade: bottomFade,
+                trailingFade: trailingFade,
                 elapsed: elapsed
             )
         } else {
@@ -260,6 +265,7 @@ private struct CloudDriftLayer: View {
                     scale: scale,
                     skyHeight: skyHeight,
                     bottomFade: bottomFade,
+                    trailingFade: trailingFade,
                     elapsed: Self.elapsed(at: heldDate ?? cloudDate(at: context.date))
                 )
             }
@@ -311,6 +317,7 @@ private struct CloudDriftFrame: View, Animatable {
     let scale: CGFloat
     let skyHeight: CGFloat?
     let bottomFade: CGFloat
+    let trailingFade: CGFloat
     let elapsed: Float
 
     @Environment(\.displayScale) private var displayScale
@@ -351,6 +358,9 @@ private struct CloudDriftFrame: View, Animatable {
                 // Gone by the view's bottom edge, short of the overdraw below
                 let fadeEnd = proxy.size.height - overdraw
                 let fadeStart = fadeEnd - bottomFade * (proxy.size.height - 2 * overdraw)
+                // And by its trailing edge, short of the overdraw beside it
+                let sideFadeEnd = proxy.size.width - overdraw
+                let sideFadeStart = sideFadeEnd - trailingFade * (proxy.size.width - 2 * overdraw)
 
                 // The shader runs once for each of the smaller view's
                 // pixels, and is given its sizes in that view's points
@@ -367,7 +377,8 @@ private struct CloudDriftFrame: View, Animatable {
                             .color(lit),
                             .color(shade),
                             .float2(toLight),
-                            .float2(fadeStart / reduction, fadeEnd / reduction)
+                            .float2(fadeStart / reduction, fadeEnd / reduction),
+                            .float2(sideFadeStart / reduction, sideFadeEnd / reduction)
                         )
                     )
                     .blur(radius: blur / reduction)

@@ -180,11 +180,9 @@ struct WeatherGaugeStage<Gauge: View>: View {
     /// Between the gauge's room and the caption under it.
     private static var captionSpacing: CGFloat { 12 }
 
-    /// The chosen day.
+    /// The chosen day, or the iPhone's elevation while the pressure's
+    /// barometer is on.
     let caption: String
-    /// Whether the caption shows. Hidden, it keeps its room, so the gauge
-    /// stays the same size.
-    var showsCaption = true
     /// The gauge, given its measurements, and how far down to move its chart
     /// from the bottom of its circle.
     @ViewBuilder let gauge: (_ layout: WeatherGaugeLayout, _ chartOffset: CGFloat) -> Gauge
@@ -216,8 +214,6 @@ struct WeatherGaugeStage<Gauge: View>: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .fixedSize(horizontal: false, vertical: true)
-                .opacity(showsCaption ? 1 : 0)
-                .accessibilityHidden(!showsCaption)
         }
     }
 }

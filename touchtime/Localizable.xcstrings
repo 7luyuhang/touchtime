@@ -13251,6 +13251,35 @@
         }
       }
     },
+    "Elevation %@" : {
+      "comment" : "Under the gauge on Pressure while the barometer's on, in place of the date: the iPhone's height above sea level in whole meters or feet, e.g. \"Elevation 35 m\", or \"--\" until the iPhone knows it.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標高 %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "해발 %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "海拔 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "海拔 %@"
+          }
+        }
+      }
+    },
     "Email" : {
       "localizations" : {
         "ja" : {

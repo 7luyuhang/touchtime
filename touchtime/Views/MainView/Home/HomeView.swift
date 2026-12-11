@@ -92,6 +92,10 @@ struct HomeView: View {
     // global coordinates. The clouds of the sky behind the panes stop there,
     // and the Clock tab's.
     @Binding var detailPaneTimeCardBottom: CGFloat?
+    // The same beside the list, where the clouds also stop at the detail
+    // pane's trailing edge, the fold, both in global coordinates
+    @State private var sideBySideTimeCardBottom: CGFloat?
+    @State private var detailPaneTrailing: CGFloat?
     // Bottom of the detail pane when stacked above the list, in global
     // coordinates: the fold, over which the sky fades back in
     @State private var detailPaneBottom: CGFloat?
@@ -349,6 +353,17 @@ struct HomeView: View {
         return .init(color: .black.opacity(progress * progress * (3 - 2 * progress)), location: 0.2 + progress * 0.6)
     }
 
+    /// Where the clouds over the top of the details give out, in global
+    /// coordinates: the bottom of their time card, and beside the list the
+    /// fold as well. Nil until the pane is laid out.
+    private var detailPaneCloudsEdges: (bottom: CGFloat, trailing: CGFloat?)? {
+        if splitAxis == .horizontal {
+            guard let sideBySideTimeCardBottom, let detailPaneTrailing else { return nil }
+            return (sideBySideTimeCardBottom, detailPaneTrailing)
+        }
+        return detailPaneTimeCardBottom.map { ($0, nil) }
+    }
+
     /// Behind both panes: the detail pane city's sky, fading in from under
     /// the list to full strength on the left, or at the top when stacked.
     private func splitSkyBackground(showsClouds: Bool) -> some View {
@@ -356,16 +371,19 @@ struct HomeView: View {
             Color(UIColor.systemGroupedBackground)
 
             if showSkyDot, let city = detailPaneCity {
+                let cloudsEdges = detailPaneCloudsEdges
                 SkyBackgroundView(
                     date: currentDate.addingTimeInterval(timeOffset),
                     timeZoneIdentifier: city.cityIdentifier,
                     weatherCondition: showWeather ? weatherManager.weatherData[city.cityIdentifier]?.condition : nil,
-                    // Stacked above the list, the details get the details
-                    // sheet's clouds: over their top, down to the time card
-                    showClouds: showsClouds && splitAxis == .vertical && detailPaneTimeCardBottom != nil,
+                    // The details get the details sheet's clouds: over their
+                    // top, down to the time card, and beside the list no
+                    // further across than the details
+                    showClouds: showsClouds && cloudsEdges != nil,
                     cloudVariation: city.name,
                     cloudScale: SunriseSunsetSheet.cloudScale,
-                    cloudsBottom: detailPaneTimeCardBottom,
+                    cloudsBottom: cloudsEdges?.bottom,
+                    cloudsTrailing: cloudsEdges?.trailing,
                     appliesCardChrome: false,
                     // Full screen, like the Clock tab's sky
                     starCount: 150,
@@ -416,6 +434,8 @@ struct HomeView: View {
                 onTimeCardBottomChanged: { bottom in
                     if splitAxis == .vertical {
                         detailPaneTimeCardBottom = bottom
+                    } else {
+                        sideBySideTimeCardBottom = bottom
                     }
                 }
             )
@@ -425,6 +445,13 @@ struct HomeView: View {
             } action: { bottom in
                 if splitAxis == .vertical {
                     detailPaneBottom = bottom
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.frame(in: .global).maxX + proxy.safeAreaInsets.trailing
+            } action: { trailing in
+                if splitAxis == .horizontal {
+                    detailPaneTrailing = trailing
                 }
             }
         } else {

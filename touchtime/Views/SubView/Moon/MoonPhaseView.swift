@@ -120,7 +120,7 @@ struct MoonPhaseView: View {
     @State private var currentDate: Date = Date()
     @State private var selectedMonthIndex: Int = 1
     
-    // Day whose phase name is shown in the subtitle; nil means today
+    // Day whose phase name is shown in the title; nil means today
     @State private var selectedDate: Date? = nil
     
     // Set when the user taps a day; presents the moon details sheet
@@ -226,10 +226,14 @@ struct MoonPhaseView: View {
         return isToday(date)
     }
     
-    // Phase name of the selected day (today by default), nil until prefetched
-    private var selectedDayPhaseName: String? {
+    // Phase name of the selected day (today by default): prefer the shared
+    // cache so the title always matches the grid, fall back to the same
+    // day-level computation while the cache warms up.
+    private var selectedDayPhaseName: String {
         let date = selectedDate ?? currentDate.addingTimeInterval(timeOffset)
-        return MoonPhaseCache.shared.dayInfo(for: date, calendar: calendar)?.phase.localizedName
+        let phase = MoonPhaseCache.shared.dayInfo(for: date, calendar: calendar)?.phase
+            ?? MoonDay(containing: date, calendar: calendar).phase
+        return phase.localizedName
     }
     
     // Synchronously prepare month and day data (fast, no moon calculation)
@@ -387,20 +391,19 @@ struct MoonPhaseView: View {
                 }
                 
                 ToolbarItem(placement: .title) {
-                    Text(monthYearString(for: currentDisplayedMonth))
+                    let phaseName = selectedDayPhaseName
+                    Text(phaseName)
                         .font(.headline)
                         .contentTransition(.numericText())
-                        .animation(.spring(), value: selectedMonthIndex)
+                        .animation(.spring(), value: phaseName)
                 }
                 
                 ToolbarItem(placement: .subtitle) {
-                    if let phaseName = selectedDayPhaseName {
-                        Text(phaseName)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .contentTransition(.numericText())
-                            .animation(.spring(), value: phaseName)
-                    }
+                    Text(monthYearString(for: currentDisplayedMonth))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
+                        .animation(.spring(), value: selectedMonthIndex)
                 }
             }
             .presentationDetents([.height(600)]) // Sheet Height
