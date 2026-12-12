@@ -126,10 +126,18 @@ extension HomeView {
             Label(String(localized: "Arrange"), systemImage: "list.bullet")
         }
         
-        // Only show delete for default view
-        if selectedCollectionId == nil {
-            Divider()
-            
+        Divider()
+        
+        // Delete from All Cities; inside a collection, only remove it from that collection
+        if let collectionId = selectedCollectionId {
+            Button(role: .destructive) {
+                withAnimation {
+                    removeCity(withId: clock.id, fromCollection: collectionId)
+                }
+            } label: {
+                Label(String(localized: "Remove from Collection"), systemImage: "folder.badge.minus")
+            }
+        } else {
             Button(role: .destructive, action: {
                 // Delete
                 withAnimation {

@@ -123,6 +123,12 @@ struct MoonPhaseView: View {
     // Day whose phase name is shown in the title; nil means today
     @State private var selectedDate: Date? = nil
     
+    // Whether the reset button shows, which follows `isNonTodaySelected`
+    // without animation, though the reset changes the day in one: removed
+    // animated from the iPhone Duo's vertical bar, the button leaves its
+    // glass behind, empty, at the bottom of the sheet
+    @State private var showsResetButton = false
+    
     // Set when the user taps a day; presents the moon details sheet
     @State private var detailsSelection: MoonDetailsSelection? = nil
     
@@ -174,7 +180,7 @@ struct MoonPhaseView: View {
         return calendar.isDate(date, inSameDayAs: adjustedToday)
     }
     
-    // Show the Today button when the user picked a day other than today
+    // Show the reset button when the user picked a day other than today
     private var isNonTodaySelected: Bool {
         guard let selectedDate else { return false }
         return !isToday(selectedDate)
@@ -349,33 +355,12 @@ struct MoonPhaseView: View {
                 }
                 .environment(\.monthPagerEdges, pagerEdges)
             }
-            .overlay(alignment: .bottomTrailing) {
-                ZStack {
-                    if isNonTodaySelected {
-                        Button {
-                            if hapticEnabled {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            }
-                            withAnimation(.spring()) {
-                                selectedDate = nil
-                                selectedMonthIndex = 1
-                            }
-                        } label: {
-                            Text("Today")
-                                .font(.headline)
-                                .foregroundStyle(.black)
-                                .padding(.vertical, 12)
-                                .padding(.horizontal, 16)
-                                .contentShape(Capsule(style: .continuous))
-                                .glassEffect(.regular.tint(.white).interactive())
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 4)
-                        .transition(.blurReplace.combined(with: .opacity))
-                    }
+            .onChange(of: isNonTodaySelected) { _, isNonTodaySelected in
+                var update = Transaction()
+                update.disablesAnimations = true
+                withTransaction(update) {
+                    showsResetButton = isNonTodaySelected
                 }
-                .animation(.spring(), value: isNonTodaySelected)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -404,6 +389,28 @@ struct MoonPhaseView: View {
                         .foregroundStyle(.secondary)
                         .contentTransition(.numericText())
                         .animation(.spring(), value: selectedMonthIndex)
+                }
+                
+                // Back to today
+                if showsResetButton {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            if hapticEnabled {
+                                UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                            }
+                            withAnimation(.spring()) {
+                                selectedDate = nil
+                                selectedMonthIndex = 1
+                            }
+                        } label: {
+                            Image(systemName: "arrow.counterclockwise")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(.black)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.white)
+                        .accessibilityLabel("Reset")
+                    }
                 }
             }
             .presentationDetents([.height(600)]) // Sheet Height

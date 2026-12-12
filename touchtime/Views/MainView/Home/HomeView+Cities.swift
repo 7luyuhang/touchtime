@@ -189,4 +189,19 @@ extension HomeView {
         saveWorldClocks()
         saveCollections()
     }
+
+    // Remove city from one collection only; it stays in All Cities and other collections
+    func removeCity(withId cityId: UUID, fromCollection collectionId: UUID) {
+        guard let collectionIndex = collections.firstIndex(where: { $0.id == collectionId }) else {
+            return
+        }
+
+        collections[collectionIndex].cities.removeAll { $0.id == cityId }
+        saveCollections()
+
+        if hapticEnabled {
+            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+            impactFeedback.impactOccurred()
+        }
+    }
 }
