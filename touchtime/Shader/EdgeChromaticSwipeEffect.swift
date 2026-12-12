@@ -8,8 +8,10 @@
 import SwiftUI
 
 struct EdgeChromaticSwipeEffect: ViewModifier {
+    /// The middle of the pager, in global coordinates: a paged `TabView`
+    /// hosts its pages apart from itself, out of reach of any coordinate
+    /// space named around it.
     let viewportMidX: CGFloat
-    let coordinateSpaceName: String
     let blurStrength: CGFloat
     let edgeThreshold: CGFloat
     let maxSampleOffset: CGFloat
@@ -17,12 +19,9 @@ struct EdgeChromaticSwipeEffect: ViewModifier {
 
     nonisolated private static func normalizedDistanceToCenter(
         for proxy: GeometryProxy,
-        viewportMidX: CGFloat,
-        coordinateSpaceName: String
+        viewportMidX: CGFloat
     ) -> CGFloat {
-        let distanceToCenter = abs(
-            proxy.frame(in: .named(coordinateSpaceName)).midX - viewportMidX
-        )
+        let distanceToCenter = abs(proxy.frame(in: .global).midX - viewportMidX)
         return min(distanceToCenter / max(proxy.size.width, 1), 1)
     }
 
@@ -35,10 +34,9 @@ struct EdgeChromaticSwipeEffect: ViewModifier {
 
     nonisolated private static func edgeDirection(
         for proxy: GeometryProxy,
-        viewportMidX: CGFloat,
-        coordinateSpaceName: String
+        viewportMidX: CGFloat
     ) -> CGFloat {
-        proxy.frame(in: .named(coordinateSpaceName)).midX >= viewportMidX ? 1 : -1
+        proxy.frame(in: .global).midX >= viewportMidX ? 1 : -1
     }
 
     nonisolated private static func scaleFactor(
@@ -53,8 +51,7 @@ struct EdgeChromaticSwipeEffect: ViewModifier {
         content.visualEffect { content, proxy in
             let normalizedDistance = Self.normalizedDistanceToCenter(
                 for: proxy,
-                viewportMidX: viewportMidX,
-                coordinateSpaceName: coordinateSpaceName
+                viewportMidX: viewportMidX
             )
             let chromaticProgress = Self.edgeChromaticProgress(
                 normalizedDistance: normalizedDistance,
@@ -62,8 +59,7 @@ struct EdgeChromaticSwipeEffect: ViewModifier {
             )
             let chromaticDirection = Self.edgeDirection(
                 for: proxy,
-                viewportMidX: viewportMidX,
-                coordinateSpaceName: coordinateSpaceName
+                viewportMidX: viewportMidX
             )
             let edgeShader = ShaderLibrary.EdgeRGBSplit(
                 .float2(proxy.size),
@@ -92,7 +88,6 @@ struct EdgeChromaticSwipeEffect: ViewModifier {
 extension View {
     func edgeChromaticSwipeEffect(
         viewportMidX: CGFloat,
-        coordinateSpaceName: String,
         blurStrength: CGFloat = 5.0,
         edgeThreshold: CGFloat = 0.28,
         maxSampleOffset: CGFloat = 12.0,
@@ -101,7 +96,6 @@ extension View {
         modifier(
             EdgeChromaticSwipeEffect(
                 viewportMidX: viewportMidX,
-                coordinateSpaceName: coordinateSpaceName,
                 blurStrength: blurStrength,
                 edgeThreshold: edgeThreshold,
                 maxSampleOffset: maxSampleOffset,

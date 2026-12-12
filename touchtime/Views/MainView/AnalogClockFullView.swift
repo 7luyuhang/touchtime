@@ -3428,8 +3428,6 @@ struct DigitalTimeDisplayView: View {
         case timer
     }
 
-    nonisolated private static let tabCoordinateSpaceName = "digital-time-display-tabs"
-
     let currentDate: Date
     let timeOffset: TimeInterval
     let selectedTimeZone: TimeZone
@@ -3770,7 +3768,10 @@ struct DigitalTimeDisplayView: View {
         // between the subtitle and the clock face, and the digits halfway
         // between the navigation bar and the dots.
         GeometryReader { geometry in
-            let viewportMidX = geometry.size.width / 2
+            // Globally, as the pages measure themselves: next to a vertical
+            // bar on the leading edge (the iPhone Duo's left pane) the pager
+            // doesn't start at the window's edge
+            let viewportMidX = geometry.frame(in: .global).midX
             let digitFontSize = Self.digitFontSize(forAvailableHeight: geometry.size.height)
 
             VStack(spacing: 0) {
@@ -3778,24 +3779,15 @@ struct DigitalTimeDisplayView: View {
 
                 TabView(selection: $selectedPage) {
                     stopwatchPage(digitFontSize: digitFontSize)
-                        .edgeChromaticSwipeEffect(
-                            viewportMidX: viewportMidX,
-                            coordinateSpaceName: Self.tabCoordinateSpaceName
-                        )
+                        .edgeChromaticSwipeEffect(viewportMidX: viewportMidX)
                         .tag(DisplayPage.stopwatch)
 
                     timePage(digitFontSize: digitFontSize)
-                        .edgeChromaticSwipeEffect(
-                            viewportMidX: viewportMidX,
-                            coordinateSpaceName: Self.tabCoordinateSpaceName
-                        )
+                        .edgeChromaticSwipeEffect(viewportMidX: viewportMidX)
                         .tag(DisplayPage.time)
 
                     timerPage(digitFontSize: digitFontSize)
-                        .edgeChromaticSwipeEffect(
-                            viewportMidX: viewportMidX,
-                            coordinateSpaceName: Self.tabCoordinateSpaceName
-                        )
+                        .edgeChromaticSwipeEffect(viewportMidX: viewportMidX)
                         .tag(DisplayPage.timer)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
@@ -3825,7 +3817,6 @@ struct DigitalTimeDisplayView: View {
                         .padding(.bottom, 8)
                 }
             }
-            .coordinateSpace(name: Self.tabCoordinateSpaceName)
         }
         .onChange(of: hasConfiguredTimer) { oldValue, newValue in
             if !oldValue && newValue {
