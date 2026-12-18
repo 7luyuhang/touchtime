@@ -185,8 +185,9 @@ struct CountdownItem: Identifiable, Codable, Equatable {
     /// changed again.
     var photoCrop: PhotoCrop?
     /// Reminder on the day of the event at this time of day; only the
-    /// hour and minute are meaningful, read on `reminderCity`'s clock
-    /// (the device's own without one). Nil when the reminder is off.
+    /// hour and minute are meaningful, read in
+    /// `reminderStorageTimeZone(for: reminderCity)`. Nil when the
+    /// reminder is off.
     var reminderTime: Date?
     /// The city whose clock the reminder time is set on, picked from
     /// Home's cities (a friend abroad, say); nil for local time. The
@@ -305,10 +306,42 @@ struct CountdownItem: Identifiable, Codable, Equatable {
         return next
     }
 
-    /// The time zone a reminder time is set in: `city`'s, or the device's
-    /// own for local time.
+    /// The clock a reminder time is on: `city`'s time zone, or the
+    /// device's current one for local time.
     static func reminderTimeZone(for city: WorldClock?) -> TimeZone {
         city.flatMap { TimeZone(identifier: $0.timeZoneIdentifier) } ?? .current
+    }
+
+    /// The time zone `reminderTime`'s hour and minute are read in:
+    /// `city`'s, or UTC for local time. Local time is the same hour and
+    /// minute on whatever clock the phone is on, so it is kept on one
+    /// that never changes; read on the device's clock, it would move when
+    /// the phone is taken to another time zone.
+    static func reminderStorageTimeZone(for city: WorldClock?) -> TimeZone {
+        city == nil ? .gmt : reminderTimeZone(for: city)
+    }
+
+    /// The `reminderTime` for `hour`:`minute` on `city`'s clock, or in
+    /// local time: that time on 1 January 2001, a day no time zone
+    /// changed its clocks, in the storage time zone.
+    static func storedReminderTime(hour: Int, minute: Int, in city: WorldClock?) -> Date? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = reminderStorageTimeZone(for: city)
+        return calendar.date(from: DateComponents(year: 2001, month: 1, day: 1, hour: hour, minute: minute))
+    }
+
+    /// This countdown with a local reminder time saved before local times
+    /// were kept in UTC, as the time of day it reads on the device's clock
+    /// now. Those were a moment, which read another hour once the phone
+    /// was in another time zone. Local times saved since are all on
+    /// 1 January 2001 in UTC, which no earlier one is.
+    func withLocalReminderTimeOfDay() -> CountdownItem {
+        guard reminderCity == nil, let reminderTime,
+              !(0..<86_400).contains(reminderTime.timeIntervalSinceReferenceDate) else { return self }
+        let time = Calendar.current.dateComponents([.hour, .minute], from: reminderTime)
+        var item = self
+        item.reminderTime = Self.storedReminderTime(hour: time.hour ?? 9, minute: time.minute ?? 0, in: nil)
+        return item
     }
 
     /// When a reminder at `hour`:`minute` on `city`'s clock goes off on
@@ -333,7 +366,7 @@ struct CountdownItem: Identifiable, Codable, Equatable {
         guard let reminderTime else { return nil }
         let calendar = Calendar.current
         var reminderCalendar = calendar
-        reminderCalendar.timeZone = Self.reminderTimeZone(for: reminderCity)
+        reminderCalendar.timeZone = Self.reminderStorageTimeZone(for: reminderCity)
         let time = reminderCalendar.dateComponents([.hour, .minute], from: reminderTime)
 
         // Starts two days back: a time on a clock behind this one can go

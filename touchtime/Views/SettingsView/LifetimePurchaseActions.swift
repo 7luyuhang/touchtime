@@ -22,6 +22,8 @@ struct LifetimePurchaseActions: View {
     @State private var product: Product?
     @State private var purchaseState: PurchaseState = .loading
     @State private var isRestoring = false
+    @State private var showNoPurchasesFoundAlert = false
+    @State private var showRestoreFailedAlert = false
 
     private enum PurchaseState: Equatable {
         case idle
@@ -61,6 +63,17 @@ struct LifetimePurchaseActions: View {
             if newValue {
                 onUnlock()
             }
+        }
+        // How a restore that didn't unlock Lifetime went
+        .alert(String(localized: "No Purchases Found"), isPresented: $showNoPurchasesFoundAlert) {
+            Button(String(localized: "OK"), role: .cancel) {}
+        } message: {
+            Text(String(localized: "Make sure you're signed in with the Apple Account you used for the purchase."))
+        }
+        .alert(String(localized: "Restore Failed"), isPresented: $showRestoreFailedAlert) {
+            Button(String(localized: "OK"), role: .cancel) {}
+        } message: {
+            Text(String(localized: "Please try again later."))
         }
     }
 
@@ -209,11 +222,20 @@ struct LifetimePurchaseActions: View {
         do {
             try await AppStore.sync()
             await refreshLifetimeStatus()
-            if !hasLifetimeAccess {
-                print("No lifetime purchase found.")
+            if hasLifetimeAccess {
+                // The unlock shows itself: `onUnlock` closes the store, or
+                // the store stays and thanks its owner
+                if hapticEnabled {
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                }
+            } else {
+                showNoPurchasesFoundAlert = true
             }
+        } catch StoreKitError.userCancelled {
+            // The user backed out of signing in to the App Store themselves
         } catch {
             print("Failed to restore purchases: \(error)")
+            showRestoreFailedAlert = true
         }
 
         isRestoring = false

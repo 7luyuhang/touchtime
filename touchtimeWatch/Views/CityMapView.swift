@@ -6,16 +6,21 @@
 import SwiftUI
 
 /// The iPhone app's dotted world map with the day/night line, every clock's
-/// city dotted on it and the shown city's dot in the accent color, centered
-/// above `footer`. A tap wraps the map up into the Search tab's dotted globe,
-/// facing the spot tapped, and `footer` blurs away to make room for it. The
-/// globe spins slowly and follows a drag, and a tap turns it back into the
-/// map. With Reduce Motion the map and the globe cross-fade instead, and the
-/// globe holds still.
+/// city dotted on it, Local's in yellow, and the shown city's dot bigger, in
+/// the accent color unless it's Local, centered above `footer`. A tap wraps
+/// the map up into the Search tab's dotted globe, facing the spot tapped,
+/// and `footer` blurs away to make room for it. The globe spins slowly and
+/// follows a drag, and a tap turns it back into the map. With Reduce Motion
+/// the map and the globe cross-fade instead, and the globe holds still.
 struct CityMapView<Footer: View>: View {
     let date: Date
     let timeZoneIdentifiers: [String]
     let highlightedTimeZoneIdentifier: String
+    /// Local's city, whose dot is in yellow, or nil when it isn't on the map.
+    let localTimeZoneIdentifier: String?
+    /// Whether the shown city is Local, whose dot then takes the shown
+    /// city's place.
+    let highlightsLocal: Bool
     /// Whether the map has turned, or is turning, into the globe.
     @Binding var isGlobe: Bool
     @ViewBuilder let footer: Footer
@@ -58,6 +63,8 @@ struct CityMapView<Footer: View>: View {
             CityGlobePane(
                 timeZoneIdentifiers: timeZoneIdentifiers,
                 highlightedTimeZoneIdentifier: highlightedTimeZoneIdentifier,
+                localTimeZoneIdentifier: localTimeZoneIdentifier,
+                highlightsLocal: highlightsLocal,
                 date: date,
                 isGlobe: isGlobe,
                 facing: globeFacing,
@@ -100,17 +107,23 @@ struct CityMapView<Footer: View>: View {
     @ViewBuilder
     private var map: some View {
         if let grid = DotsWorldMapCanvas.grid {
-            DotsWorldMapCanvas(timeZoneIdentifiers: timeZoneIdentifiers, date: date, sizing: .stretch)
+            let localCell = localTimeZoneIdentifier.flatMap { Self.cellIndex(of: $0, in: grid) }
+            // None in Local's cell, where a white dot would show around the
+            // edge of Local's yellow one
+            let mapIdentifiers = timeZoneIdentifiers.filter { Self.cellIndex(of: $0, in: grid) != localCell }
+            DotsWorldMapCanvas(timeZoneIdentifiers: mapIdentifiers, date: date, sizing: .stretch)
                 .overlay {
                     GeometryReader { proxy in
-                        if let coordinate = TimeZoneCoordinates.getCoordinate(for: highlightedTimeZoneIdentifier) {
-                            let layout = DotsWorldMapLayout(grid: grid, size: proxy.size)
-                            let cell = grid.cell(latitude: coordinate.latitude, longitude: coordinate.longitude)
-                            let diameter = layout.dotDiameter * 3
-                            Circle()
-                                .fill(.tint)
-                                .frame(width: diameter, height: diameter)
-                                .position(layout.cellCenter(column: cell.column, row: cell.row))
+                        let layout = DotsWorldMapLayout(grid: grid, size: proxy.size)
+                        // Over the map rather than in it, as lightening the
+                        // sky would wash the yellow out
+                        if let localCell {
+                            Self.dot(in: localCell, isHighlighted: highlightsLocal, grid: grid, layout: layout)
+                                .foregroundStyle(.yellow)
+                        }
+                        if !highlightsLocal, let highlightedCell = Self.cellIndex(of: highlightedTimeZoneIdentifier, in: grid) {
+                            Self.dot(in: highlightedCell, isHighlighted: true, grid: grid, layout: layout)
+                                .foregroundStyle(.tint)
                         }
                     }
                 }
@@ -125,6 +138,27 @@ struct CityMapView<Footer: View>: View {
                     showGlobe(facing: orientation(at: location, grid: grid))
                 }
         }
+    }
+
+    /// The row-major index of the map cell a city's dot is in.
+    private static func cellIndex(of identifier: String, in grid: DotsWorldMapGrid) -> Int? {
+        guard let coordinate = TimeZoneCoordinates.getCoordinate(for: identifier) else { return nil }
+        let cell = grid.cell(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        return cell.row * grid.columns + cell.column
+    }
+
+    /// A dot over the map in the middle of a cell: three times the plain
+    /// dots for the shown city, twice like the map's city dots otherwise.
+    private static func dot(
+        in cellIndex: Int,
+        isHighlighted: Bool,
+        grid: DotsWorldMapGrid,
+        layout: DotsWorldMapLayout
+    ) -> some View {
+        let diameter = layout.dotDiameter * (isHighlighted ? 3 : 2)
+        return Circle()
+            .frame(width: diameter, height: diameter)
+            .position(layout.cellCenter(column: cellIndex % grid.columns, row: cellIndex / grid.columns))
     }
 
     /// Facing the latitude and longitude under a point on the map.
@@ -180,6 +214,8 @@ struct CityMapView<Footer: View>: View {
 private struct CityGlobePane: View {
     let timeZoneIdentifiers: [String]
     let highlightedTimeZoneIdentifier: String
+    let localTimeZoneIdentifier: String?
+    let highlightsLocal: Bool
     let date: Date
     let isGlobe: Bool
     /// Which way the globe turns to face as it wraps up; nil to face the way
@@ -222,6 +258,8 @@ private struct CityGlobePane: View {
                 orientation: motion.orientation(at: context.date, spinSpeed: spinSpeed),
                 mapFrame: mapFrame,
                 highlightedTimeZoneIdentifier: highlightedTimeZoneIdentifier,
+                localTimeZoneIdentifier: localTimeZoneIdentifier,
+                highlightsLocal: highlightsLocal,
                 landDotOpacityScale: Self.landDotOpacityScale,
                 showsOutline: true
             )

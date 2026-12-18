@@ -11,9 +11,8 @@ import UIKit
 /// Finished stopwatch sessions, the Apple Watch's among them, newest first,
 /// opened from the Tools menu.
 /// Each row shows when the stopwatch was reset and the time it had reached;
-/// a session with laps also lists their count, and tapping it swaps the list
-/// for its laps in place. (Not a push: a pushed page gets an opaque backing
-/// that breaks the sheet's glass.)
+/// a session with laps also lists their count, and tapping it pushes its
+/// laps.
 struct StopwatchRecordsSheet: View {
     /// The Home stopwatch; once it has started, Start asks before replacing it.
     let stopwatch: StopwatchSnapshot
@@ -22,51 +21,33 @@ struct StopwatchRecordsSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var records: [StopwatchRecord] = StopwatchRecordStore.load()
-    /// The session whose laps are showing instead of the records.
-    @State private var openedRecord: StopwatchRecord? = nil
     @State private var showReplaceStopwatchConfirmation = false
 
     @AppStorage("dateStyle") private var dateStyle = "Relative"
     @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("hapticEnabled") private var hapticEnabled = true
 
-    private var isShowingLaps: Bool {
-        openedRecord != nil
-    }
-
     var body: some View {
         NavigationStack {
-            Group {
-                if let openedRecord {
-                    StopwatchLapListView(laps: openedRecord.laps)
-                        .transition(.blurReplace())
-                } else {
-                    recordsPage
-                        .transition(.blurReplace())
+            recordsPage
+                // A session reset on the Apple Watch, filed while the sheet is
+                // open: shown, and not saved over by a removal here
+                .onReceive(NotificationCenter.default.publisher(for: .stopwatchRecordsDidChange)) { _ in
+                    withAnimation(.smooth) {
+                        records = StopwatchRecordStore.load()
+                    }
                 }
-            }
-            .animation(.smooth(duration: 0.30), value: openedRecord)
-            // A session reset on the Apple Watch, filed while the sheet is
-            // open: shown, and not saved over by a removal here
-            .onReceive(NotificationCenter.default.publisher(for: .stopwatchRecordsDidChange)) { _ in
-                withAnimation(.smooth) {
-                    records = StopwatchRecordStore.load()
+                .navigationTitle(String(localized: "Stopwatch"))
+                .navigationBarTitleDisplayMode(.inline)
+                .navigationDestination(for: StopwatchRecord.self) { record in
+                    StopwatchLapListView(laps: record.laps)
+                        .navigationTitle(String(localized: "Laps"))
+                        .navigationBarTitleDisplayMode(.inline)
+                        // On the sheet's glass, as the records are
+                        .containerBackground(.clear, for: .navigation)
                 }
-            }
-            .navigationTitle(isShowingLaps ? String(localized: "Laps") : String(localized: "Stopwatch"))
-            .navigationBarTitleDisplayMode(.inline)
-            .scrollEdgeEffectStyle(.soft, for: .top)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if isShowingLaps {
-                        // Back to the records
-                        Button {
-                            triggerHaptic()
-                            openedRecord = nil
-                        } label: {
-                            Image(systemName: "chevron.left")
-                        }
-                    } else {
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
                         Button {
                             triggerHaptic()
                             dismiss()
@@ -74,27 +55,25 @@ struct StopwatchRecordsSheet: View {
                             Image(systemName: "xmark")
                         }
                     }
-                }
 
-                if !isShowingLaps && !records.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
+                    if !records.isEmpty {
+                        ToolbarItem(placement: .topBarTrailing) {
                             Menu {
-                                Button(role: .destructive) {
-                                    deleteAllRecords()
+                                Menu {
+                                    Button(role: .destructive) {
+                                        deleteAllRecords()
+                                    } label: {
+                                        Label(String(localized: "Confirm Remove"), systemImage: "checkmark.circle.badge.xmark")
+                                    }
                                 } label: {
-                                    Label(String(localized: "Confirm Remove"), systemImage: "checkmark.circle.badge.xmark")
+                                    Label(String(localized: "Remove All"), systemImage: "minus.circle")
                                 }
                             } label: {
-                                Label(String(localized: "Remove All"), systemImage: "minus.circle")
+                                Image(systemName: "ellipsis")
                             }
-                        } label: {
-                            Image(systemName: "ellipsis")
                         }
                     }
-                }
 
-                if !isShowingLaps {
                     ToolbarItem(placement: .bottomBar) {
                         Button {
                             triggerHaptic()
@@ -128,8 +107,9 @@ struct StopwatchRecordsSheet: View {
                         }
                     }
                 }
-            }
         }
+        // On the laps' page as well as the records'
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .presentationDetents([.medium, .large])
     }
 
@@ -174,45 +154,40 @@ struct StopwatchRecordsSheet: View {
         }
     }
 
-    /// Only a session with laps has somewhere to go, so only it gets the
-    /// chevron and opens on tap.
+    /// Only a session with laps has somewhere to go, so only it links to
+    /// them.
+    @ViewBuilder
     private func recordRow(_ record: StopwatchRecord) -> some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(recordedAtText(for: record))
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .blendMode(.plusLighter)
-
-                Text(StopwatchTimeFormatter.string(from: record.totalSeconds))
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .monospacedDigit()
-
-                if !record.laps.isEmpty {
-                    Text(lapCountText(for: record))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .blendMode(.plusLighter)
-                }
+        if record.laps.isEmpty {
+            recordSummary(record)
+        } else {
+            NavigationLink(value: record) {
+                recordSummary(record)
             }
+        }
+    }
+
+    private func recordSummary(_ record: StopwatchRecord) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(recordedAtText(for: record))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .blendMode(.plusLighter)
+
+            Text(StopwatchTimeFormatter.string(from: record.totalSeconds))
+                .font(.headline)
+                .foregroundStyle(.primary)
+                .monospacedDigit()
 
             if !record.laps.isEmpty {
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                Text(lapCountText(for: record))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .blendMode(.plusLighter)
             }
         }
         .padding(.vertical, 4)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard !record.laps.isEmpty else { return }
-            triggerHaptic()
-            openedRecord = record
-        }
     }
 
     /// "Today · 2:41 pm": the day in the user's date style, then the time.

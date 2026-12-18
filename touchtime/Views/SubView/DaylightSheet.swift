@@ -44,10 +44,10 @@ struct DaylightSheet: View {
         )
 
         if now < events.sunrise {
-            return String(format: String(localized: "Day starts in %@"), formatCountdown(events.sunrise.timeIntervalSince(now)))
+            return String(format: String(localized: "Day starts in %@"), Self.formatCountdown(events.sunrise.timeIntervalSince(now)))
         }
         if now < events.sunset {
-            return String(format: String(localized: "Day ends in %@"), formatCountdown(events.sunset.timeIntervalSince(now)))
+            return String(format: String(localized: "Day ends in %@"), Self.formatCountdown(events.sunset.timeIntervalSince(now)))
         }
 
         // After sunset: count down to tomorrow's sunrise.
@@ -62,10 +62,11 @@ struct DaylightSheet: View {
             date: tomorrow,
             timeZone: timeZone
         )
-        return String(format: String(localized: "Day starts in %@"), formatCountdown(tomorrowEvents.sunrise.timeIntervalSince(now)))
+        return String(format: String(localized: "Day starts in %@"), Self.formatCountdown(tomorrowEvents.sunrise.timeIntervalSince(now)))
     }
 
-    private func formatCountdown(_ interval: TimeInterval) -> String {
+    /// e.g. "2 hrs, 5 mins", rounded up to the minute
+    static func formatCountdown(_ interval: TimeInterval) -> String {
         let totalMinutes = max(Int((interval / 60).rounded(.up)), 0)
         let hours = totalMinutes / 60
         let minutes = totalMinutes % 60
@@ -171,10 +172,7 @@ private struct DaylightIndicatorBar: View {
     ]
 
     private var dayInterval: DateInterval {
-        var calendar = Calendar.current
-        calendar.timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .current
-        return calendar.dateInterval(of: .day, for: date)
-            ?? DateInterval(start: date, duration: 86400)
+        DayBarTimeline(date: date, timeZoneIdentifier: timeZoneIdentifier).day
     }
 
     private var gradientColors: [Color] {
@@ -231,34 +229,8 @@ private struct DaylightIndicatorBar: View {
         }
     }
 
-    private var dayProgress: Double {
-        let interval = dayInterval
-        guard interval.duration > 0 else { return 0 }
-        return min(max(date.timeIntervalSince(interval.start) / interval.duration, 0), 1)
-    }
-
-    // Filled sun only between civil dawn and civil dusk, outline otherwise —
-    // same rule as the Daylight widget's ring (DaylightRing.isSunFilled).
-    private var isSunFilled: Bool {
-        guard let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) else {
-            return dayProgress >= 0.23 && dayProgress <= 0.77
-        }
-        let events = SolarCalculator.events(
-            latitude: coords.latitude,
-            longitude: coords.longitude,
-            date: date,
-            timeZone: TimeZone(identifier: timeZoneIdentifier) ?? .current
-        )
-        // Polar night: events collapse to solar noon.
-        guard events.civilDusk > events.civilDawn else { return false }
-        return date >= events.civilDawn && date < events.civilDusk
-    }
-
     var body: some View {
         GeometryReader { geometry in
-            let indicatorSize: CGFloat = 22
-            let sunOffset = (geometry.size.width - indicatorSize) * CGFloat(dayProgress)
-
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(
@@ -269,6 +241,7 @@ private struct DaylightIndicatorBar: View {
                         )
                     )
                     .frame(width: geometry.size.width, height: Self.barHeight)
+                    .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 ZStack {
                     ForEach(Self.timelineStars) { star in
@@ -291,39 +264,98 @@ private struct DaylightIndicatorBar: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .allowsHitTesting(false)
 
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(.white.opacity(0.05), lineWidth: 1)
-                    .blendMode(.plusLighter)
-                    .frame(width: geometry.size.width, height: Self.barHeight)
-
-                // Sun position indicator: filled disc by day, outline at
-                // night, matching the Daylight widget's ring indicator.
-                let filled = isSunFilled
-                ZStack {
-                    Circle()
-                        .fill(.white)
-                        .background {
-                            // Shadow lives on its own layer: plusDarker on the
-                            // white disc itself would make it vanish.
-                            Circle()
-                                .fill(.black.opacity(0.05))
-                                .blur(radius: 5)
-                                .offset(y: 2.5)
-                                .blendMode(.plusDarker)
-                        }
-                        .opacity(filled ? 1 : 0)
-
-                    Circle()
-                        .stroke(.primary, lineWidth: 2.0)
-                        .opacity(filled ? 0 : 1)
-                        .blendMode(.plusLighter)
-                }
-                .frame(width: indicatorSize, height: indicatorSize)
-                .offset(x: sunOffset)
-                .animation(.spring(), value: dayProgress)
+                DayBarSun(
+                    date: date,
+                    timeZoneIdentifier: timeZoneIdentifier,
+                    cityIdentifier: cityIdentifier,
+                    barWidth: geometry.size.width
+                )
             }
             .frame(width: geometry.size.width, height: Self.barHeight)
         }
         .frame(height: Self.barHeight)
+    }
+}
+
+/// The city's local day, midnight to midnight, as the Daylight sheet lays it
+/// along its bar, leading edge to trailing.
+struct DayBarTimeline {
+    let day: DateInterval
+
+    init(date: Date, timeZoneIdentifier: String) {
+        var calendar = Calendar.current
+        calendar.timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .current
+        day = calendar.dateInterval(of: .day, for: date)
+            ?? DateInterval(start: date, duration: 86400)
+    }
+
+    /// Where `date` falls along the bar: 0 at its leading edge, 1 at its
+    /// trailing edge.
+    func fraction(of date: Date) -> Double {
+        guard day.duration > 0 else { return 0 }
+        return min(max(date.timeIntervalSince(day.start) / day.duration, 0), 1)
+    }
+}
+
+/// The sun at `date` along a day bar `barWidth` wide: a filled disc between
+/// civil dawn and civil dusk, an outline otherwise — same rule as the
+/// Daylight widget's ring (DaylightRing.isSunFilled).
+struct DayBarSun: View {
+    let date: Date
+    let timeZoneIdentifier: String
+    let cityIdentifier: String
+    let barWidth: CGFloat
+
+    private static let size: CGFloat = 22
+
+    /// Where the disc's center sits at `fraction` of the day. It keeps inside
+    /// the bar, so the day runs from half a disc in at either end.
+    static func centerX(at fraction: Double, barWidth: CGFloat) -> CGFloat {
+        size / 2 + (barWidth - size) * CGFloat(fraction)
+    }
+
+    private var dayProgress: Double {
+        DayBarTimeline(date: date, timeZoneIdentifier: timeZoneIdentifier).fraction(of: date)
+    }
+
+    private var isFilled: Bool {
+        guard let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) else {
+            return dayProgress >= 0.23 && dayProgress <= 0.77
+        }
+        let events = SolarCalculator.events(
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            date: date,
+            timeZone: TimeZone(identifier: timeZoneIdentifier) ?? .current
+        )
+        // Polar night: events collapse to solar noon.
+        guard events.civilDusk > events.civilDawn else { return false }
+        return date >= events.civilDawn && date < events.civilDusk
+    }
+
+    var body: some View {
+        let filled = isFilled
+        ZStack {
+            Circle()
+                .fill(.white)
+                .background {
+                    // Shadow lives on its own layer: plusDarker on the
+                    // white disc itself would make it vanish.
+                    Circle()
+                        .fill(.black.opacity(0.05))
+                        .blur(radius: 5)
+                        .offset(y: 2.5)
+                        .blendMode(.plusDarker)
+                }
+                .opacity(filled ? 1 : 0)
+
+            Circle()
+                .stroke(.primary, lineWidth: 2.0)
+                .opacity(filled ? 0 : 1)
+                .blendMode(.plusLighter)
+        }
+        .frame(width: Self.size, height: Self.size)
+        .offset(x: Self.centerX(at: dayProgress, barWidth: barWidth) - Self.size / 2)
+        .animation(.spring(), value: dayProgress)
     }
 }

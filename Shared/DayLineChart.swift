@@ -161,7 +161,7 @@ private struct DayLinePart: View, Animatable {
             // Following the samples as they animate, the line stays there as
             // it reshapes.
             let plot = room.offsetBy(dx: 0, dy: (lineMiddle - 0.5) * room.height)
-            let height = max(geometry.size.height, 1)
+            let width = max(geometry.size.width, 1)
             let style = StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
             let dotPoint = point(at: nowFraction, value: value(at: nowFraction), in: plot)
             let colored = coloredStretches
@@ -179,12 +179,15 @@ private struct DayLinePart: View, Animatable {
                 ZStack {
                     line(along: colored, in: plot)
                         .stroke(
-                            // Up the scale, so each point takes the color at
-                            // its value.
+                            // Along the day, each point in the color at its
+                            // value all the way across the line. Up the
+                            // scale, the line is thick enough against the
+                            // chart to run from one color at its bottom edge
+                            // to the next at its top.
                             LinearGradient(
-                                colors: colors,
-                                startPoint: UnitPoint(x: 0.5, y: plot.maxY / height),
-                                endPoint: UnitPoint(x: 0.5, y: plot.minY / height)
+                                stops: colorStops,
+                                startPoint: UnitPoint(x: plot.minX / width, y: 0.5),
+                                endPoint: UnitPoint(x: plot.maxX / width, y: 0.5)
                             ),
                             style: style
                         )
@@ -244,6 +247,23 @@ private struct DayLinePart: View, Animatable {
             stretches.append((start, 1))
         }
         return stretches
+    }
+
+    /// Each of the line's corners through the day, in the color at its value.
+    private var colorStops: [Gradient.Stop] {
+        corners(from: 0, to: 1).map { fraction in
+            Gradient.Stop(color: color(at: share(of: value(at: fraction))), location: fraction)
+        }
+    }
+
+    /// `share` of the way up the scale's colors, blended as a gradient of
+    /// them blends them, so the line matches the gauge's arc where they're
+    /// at the same value.
+    private func color(at share: Double) -> Color {
+        guard colors.count > 1 else { return colors.first ?? .clear }
+        let position = share * Double(colors.count - 1)
+        let index = min(Int(position), colors.count - 2)
+        return colors[index].mix(with: colors[index + 1], by: position - Double(index), in: .device)
     }
 
     /// What's gone by, and the rest of the day between `coloredStretches`.

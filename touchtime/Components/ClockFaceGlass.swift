@@ -12,12 +12,14 @@ import SwiftUI
 /// pinched into four points.
 struct ClockFaceGlass: View {
     let diameter: CGFloat
+    /// Whether the glass lights up under a touch
+    var isInteractive = true
 
     var body: some View {
         ResizedByScaling(size: diameter) { _ in
             Circle()
                 .fill(Color.black.opacity(0.25))
-                .glassEffect(.clear.interactive())
+                .glassEffect(.clear.interactive(isInteractive))
         }
     }
 }

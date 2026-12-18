@@ -445,9 +445,9 @@ struct StopwatchLapHistoryView: View {
 }
 
 // MARK: - Stopwatch Lap List
-/// Plain list of every recorded lap, newest first. Shown in place of the
-/// records in the Stopwatch sheet, or on its own by `StopwatchLapListSheet`;
-/// the container supplies the navigation title.
+/// Plain list of every recorded lap, newest first. Pushed from a record in
+/// the Stopwatch sheet, or shown on its own by `StopwatchLapListSheet`; the
+/// container supplies the navigation title.
 struct StopwatchLapListView: View {
     let laps: [TimeInterval]
 

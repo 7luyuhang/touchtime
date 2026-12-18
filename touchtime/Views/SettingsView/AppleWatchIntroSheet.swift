@@ -7,7 +7,7 @@ struct AppleWatchIntroSheet: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @State private var showAppleWatchSupport = false
-    // The view the watch is showing; taps on its screen move through them
+    // The view the watch is showing; taps on its screen and swipes across it move through them
     @State private var screen = AppleWatchPreviewScreen.allCases[0]
     // The page dots and the name pill come in after the watch, like the widget sheet's
     @State private var animateIndicators = false
@@ -74,7 +74,7 @@ struct AppleWatchIntroSheet: View {
                         .animation(.smooth(duration: 0.3), value: screen)
 
                         // Current view's name in a glass capsule, swapping with a
-                        // blur as taps on the watch move through the views.
+                        // blur as taps and swipes on the watch move through the views.
                         Text(screen.title)
                             .font(.subheadline.weight(.semibold))
                             .transition(.blurReplace)

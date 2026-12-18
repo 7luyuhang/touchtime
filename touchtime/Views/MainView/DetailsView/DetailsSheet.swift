@@ -54,6 +54,7 @@ struct SunriseSunsetSheet: View {
     @State private var weatherLoadAttempted = false // No Weather Data
     @State private var isWeatherExpanded = false // Track weather section expansion
     @State private var showDaylightSheet = false // Track daylight sheet
+    @State private var showGoldenHourSheet = false // Track golden hour sheet
     @State private var showDSTSheet = false // Track DST sheet
     @Namespace private var dstZoomNamespace // Pairs the DST card with the sheet that zooms out of it
     @State private var showSunCompass = false // Track sun compass presentation
@@ -327,7 +328,7 @@ struct SunriseSunsetSheet: View {
     /// half of the screen.
     private var isCoveredByPresentation: Bool {
         guard !isEmbedded else { return false }
-        return showMoonPhaseView || showWidgetIntroSheet || showDaylightSheet
+        return showMoonPhaseView || showWidgetIntroSheet || showDaylightSheet || showGoldenHourSheet
             || showDSTSheet || showSunCompass || shownWeatherInstrument != nil
     }
 
@@ -390,7 +391,8 @@ struct SunriseSunsetSheet: View {
                             currentDate: currentDate,
                             timeOffset: timeOffset,
                             dateFormat: dateFormat,
-                            showsDaylightSheet: $showDaylightSheet
+                            showsDaylightSheet: $showDaylightSheet,
+                            showsGoldenHourSheet: $showGoldenHourSheet
                         )
 
                         if let moon = moonInfo {
@@ -600,6 +602,13 @@ struct SunriseSunsetSheet: View {
                     timeOffset: timeOffset
                 )
             }
+            .sheet(isPresented: $showGoldenHourSheet) {
+                GoldenHourSheet(
+                    timeZoneIdentifier: timeZoneIdentifier,
+                    cityIdentifier: cityIdentifier,
+                    timeOffset: timeOffset
+                )
+            }
             .sheet(isPresented: $showDSTSheet) {
                 if let dst = dstInfo, let transitionDate = dst.transitionDate {
                     DSTSheet(
@@ -625,7 +634,6 @@ struct SunriseSunsetSheet: View {
                     timeZoneIdentifier: timeZoneIdentifier,
                     cityIdentifier: cityIdentifier,
                     timeOffset: timeOffset,
-                    weatherCondition: weatherConditionForSky,
                     canGoLive: cityName == String(localized: "Local")
                 )
             }

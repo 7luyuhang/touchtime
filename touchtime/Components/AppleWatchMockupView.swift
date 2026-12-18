@@ -5,7 +5,8 @@ import Metal
 import os
 #endif
 
-/// The watch app's detail views, in the order taps on the screen show them.
+/// The watch app's detail views, in the order taps on the screen and leftward
+/// swipes across the watch show them.
 nonisolated enum AppleWatchPreviewScreen: CaseIterable {
     case worldClock
     case solarCurve
@@ -37,7 +38,8 @@ nonisolated enum AppleWatchPreviewScreen: CaseIterable {
 
 /// Uses the supplied USDZ's actual display mesh, so the screenshot stays
 /// attached to the watch face throughout the three-dimensional entrance.
-/// Tapping the screen crossfades through the watch app's views.
+/// Tapping the screen, or swiping across the watch, crossfades through the
+/// watch app's views.
 struct AppleWatchMockupView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("hapticEnabled") private var hapticEnabled = true
@@ -304,10 +306,14 @@ private struct AppleWatchSceneView: UIViewRepresentable {
         private var startingYaw: Float = 0
         private var resetID = UUID()
         private let maximumYaw = Float.pi / 12
+        // How far sideways a drag has to end up for its release to move to
+        // another view, the same as the widget sheet's swipes; short of it,
+        // the drag only turns the watch.
+        private let swipeDistance: CGFloat = 30
         private static let screenFadeActionKey = "screenFade"
         private var screenIndex = 0
         // Whether the incoming slot, rather than the diffuse one, holds the
-        // screenshot on screen; each tap fades the hidden slot in.
+        // screenshot on screen; each change of view fades the hidden slot in.
         private var showsIncomingScreen = false
 
         func attachScreen(_ display: SCNNode) {
@@ -335,18 +341,20 @@ private struct AppleWatchSceneView: UIViewRepresentable {
             // testing skips; its thin bounding box covers exactly the screen.
             let hits = view.hitTest(tap.location(in: view), options: [.rootNode: displayNode, .boundingBoxOnly: true])
             guard !hits.isEmpty else { return }
-            showNextScreen()
+            showScreen(movingBy: 1)
         }
 
-        private func showNextScreen() {
+        /// Moves one view on, or back for a step of -1, round from the last
+        /// view to the first and the other way.
+        private func showScreen(movingBy step: Int) {
             guard let view, let displayNode, let material = displayNode.geometry?.firstMaterial else { return }
             let screens = AppleWatchPreviewScreen.allCases
-            let nextIndex = (screenIndex + 1) % screens.count
+            let nextIndex = (screenIndex + step + screens.count) % screens.count
             guard let screenshot = UIImage(named: screens[nextIndex].imageName) else { return }
             screenIndex = nextIndex
             onScreenChange(screens[nextIndex])
 
-            // A tap mid-fade settles the running fade before starting the next.
+            // A change mid-fade settles the running fade before starting the next.
             displayNode.removeAction(forKey: Self.screenFadeActionKey)
             let start: CGFloat = showsIncomingScreen ? 1 : 0
             material.setValue(start, forKey: AppleWatchSceneView.screenFadeKey)
@@ -402,6 +410,13 @@ private struct AppleWatchSceneView: UIViewRepresentable {
                 rotationNode.eulerAngles.y = min(max(yaw, -maximumYaw), maximumYaw)
             case .ended, .cancelled, .failed:
                 isDragging = false
+                let translation = pan.translation(in: view)
+                if pan.state == .ended, abs(translation.x) > abs(translation.y), abs(translation.x) > swipeDistance {
+                    let forward = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
+                        ? translation.x > 0
+                        : translation.x < 0
+                    showScreen(movingBy: forward ? 1 : -1)
+                }
                 if reduceMotion {
                     rotationNode.eulerAngles = SCNVector3Zero
                     pauseIfIdle()

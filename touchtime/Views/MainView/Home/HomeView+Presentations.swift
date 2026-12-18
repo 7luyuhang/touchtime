@@ -169,9 +169,9 @@ extension HomeView {
                         timeZoneIdentifier: city.timeZoneIdentifier,
                         cityIdentifier: city.cityIdentifier,
                         timeOffset: timeOffset,
-                        weatherCondition: showWeather ? weatherManager.weatherData[city.cityIdentifier]?.condition : nil,
                         canGoLive: city.name == String(localized: "Local")
                     )
+                    .environmentObject(weatherManager)
                 }
             }
             

@@ -7,7 +7,10 @@
 //  Sun Compass triangle casting its shadow. Tapping the triangle goes live
 //  for Local, as on the watch: the sun now, on a dial that turns with the
 //  iPhone like the Compass app, and the iPhone's heading before the sun's
-//  azimuth in the card.
+//  azimuth in the card. For another city, tapping it says so and offers to
+//  switch to Local, live.
+//  The moon button in the toolbar brings the moon in, on a track of its own
+//  opening inside the sun's, with its moonrise and moonset.
 //  The pill at the bottom scrubs through time, as in the moon details.
 //  Opens full screen from the details' toolbar, or from the list's on the
 //  open iPhone Duo in landscape, with the details beside the list.
@@ -24,15 +27,14 @@ struct SunCompassView: View {
     let cityIdentifier: String
     /// The time scrolled to in the main view, which scrubbing starts from.
     let timeOffset: TimeInterval
-    /// The city's weather now, which grays its sky and brings its clouds, as
-    /// in the details sheet.
-    let weatherCondition: WeatherCondition?
     /// Whether tapping the triangle goes live. Only Local does, as on the
     /// watch: turning the iPhone finds the sun over where it is, not the city's.
     let canGoLive: Bool
 
+    @EnvironmentObject private var weatherManager: WeatherManager
     @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("hapticEnabled") private var hapticEnabled = true
+    @AppStorage("showWeather") private var showWeather = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -61,21 +63,35 @@ struct SunCompassView: View {
     /// give out at. Nil until the dial is first laid out.
     @State private var dialTop: CGFloat?
     /// Whether the dial turns with the iPhone, which tapping the triangle
-    /// turns on and off. Live is now, as on the watch, and the pill rests
-    /// with its time for afterwards, as the moon details' does while its
-    /// compass is open.
+    /// turns on and off, and switching to Local turns on. Live is now, as on
+    /// the watch, and the pill rests with its time for afterwards, as the
+    /// moon details' does while its compass is open.
     @State private var isLive = false
     /// Which way the iPhone faces, which the stage turns the dial by and the
     /// card shows before the sun's azimuth. Made the first time the view goes
     /// live, which asks for location access.
     @State private var liveHeading: LiveHeading?
+    /// Whether the alert another city's triangle shows has switched the
+    /// compass to Local.
+    @State private var showsLocal = false
+    /// Whether the moon's track is open inside the sun's, which the moon
+    /// button toggles.
+    @State private var showsMoon = false
+    /// Whether the moon is on the dial: from the moon button opening its
+    /// track until the track has closed again, after `showsMoon`.
+    @State private var isMoonOnDial = false
+    /// The moon button's taps so far, so only the last one's animation takes
+    /// the moon off the dial.
+    @State private var moonTaps = 0
 
     /// An hour of scrubbing per 15 points of drag, as in the main view.
     private static let pointsPerHour: CGFloat = 15
     /// Haptic tick every hour of dragging.
     private static let hapticTickPoints: CGFloat = 15
-    /// How the time springs to a tapped sunrise or sunset.
+    /// How the time springs to a tapped sunrise, sunset, moonrise or moonset.
     private static let jumpSpring = Spring.smooth(duration: 0.8)
+    /// How long the moon's track takes to open or close.
+    private static let moonTrackDuration = 0.5
     /// At regular width (the unfolded iPhone Duo) the card and the pill keep
     /// to Slide to Adjust's width in the list's phone-wide column.
     private static let maxControlsWidth: CGFloat = 398
@@ -97,11 +113,29 @@ struct SunCompassView: View {
         isDragging || inertiaActive
     }
 
+    /// The city opened on, or Local once the alert has switched to it.
+    private var city: (name: String, timeZoneIdentifier: String, cityIdentifier: String) {
+        if showsLocal {
+            return (String(localized: "Local"), TimeZone.current.identifier, TimeZone.current.identifier)
+        }
+        return (cityName, timeZoneIdentifier, cityIdentifier)
+    }
+
+    /// The city's weather now, which grays its sky and brings its clouds, as
+    /// in the details sheet.
+    private var weatherCondition: WeatherCondition? {
+        guard showWeather else { return nil }
+        return weatherManager.weatherData[city.cityIdentifier]?.condition
+    }
+
     var body: some View {
         NavigationStack {
             TimelineView(.everyMinute) { context in
                 let date = isLive ? context.date : context.date.addingTimeInterval(timeOffset + scrubOffset)
                 let position = sunPosition(at: date)
+                let moon = isMoonOnDial
+                    ? SunCompassMoon(latitude: coordinate.latitude, longitude: coordinate.longitude, date: date)
+                    : nil
                 let dateText = isLive ? String(localized: "Now") : dateText(for: date)
 
                 VStack(spacing: 24) {
@@ -109,13 +143,16 @@ struct SunCompassView: View {
                         position: position,
                         sunriseAzimuth: SolarCalculator.sunriseAzimuth(latitude: coordinate.latitude, date: date),
                         sunPassesSouth: coordinate.latitude > SolarCalculator.subsolarPoint(date: date).latitude,
+                        showsMoon: showsMoon,
+                        moon: moon,
                         isScrubbing: isScrubbing,
-                        canGoLive: canGoLive,
+                        canGoLive: canGoLive || showsLocal,
                         isLive: $isLive,
                         liveHeading: $liveHeading,
                         onTapHorizon: { crossing in
                             jump(to: crossing, now: context.date)
-                        }
+                        },
+                        onSwitchToLocal: switchToLocal
                     ) { top in
                         dialTop = top
                     }
@@ -161,10 +198,10 @@ struct SunCompassView: View {
                     // no rain, which would cross it.
                     SkyBackgroundView(
                         date: date,
-                        timeZoneIdentifier: cityIdentifier,
+                        timeZoneIdentifier: city.cityIdentifier,
                         weatherCondition: weatherCondition,
                         showClouds: dialTop != nil,
-                        cloudVariation: cityName,
+                        cloudVariation: city.name,
                         cloudScale: SunriseSunsetSheet.cloudScale,
                         cloudsBottom: dialTop,
                         appliesCardChrome: false,
@@ -187,8 +224,14 @@ struct SunCompassView: View {
                 }
 
                 ToolbarItem(placement: .principal) {
-                    Text(cityName)
+                    Text(city.name)
                         .font(.headline)
+                }
+
+                ToolbarItem(placement: .topBarTrailing) {
+                    moonButton
+                        // Its own quick change, not the track's
+                        .animation(.smooth(duration: 0.3), value: showsMoon)
                 }
             }
         }
@@ -207,6 +250,11 @@ struct SunCompassView: View {
             if isLive {
                 stopInertia()
             }
+        }
+        // Local's weather, once switched to, may not have been asked for yet
+        .task(id: city.cityIdentifier) {
+            guard showWeather else { return }
+            await weatherManager.getWeather(for: city.cityIdentifier)
         }
     }
 
@@ -350,6 +398,41 @@ struct SunCompassView: View {
         .buttonStyle(.plain)
     }
 
+    private var moonButton: some View {
+        // One button whose tint changes, as the moon details' compass button
+        Button(action: toggleMoon) {
+            Image(systemName: "moon.fill")
+                .foregroundStyle(showsMoon ? Color.black : Color.white)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(showsMoon ? Color.white : Color.clear)
+        .accessibilityLabel("Moon")
+        .accessibilityAddTraits(showsMoon ? .isSelected : [])
+    }
+
+    private func toggleMoon() {
+        if hapticEnabled {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+
+        let opening = !showsMoon
+        if opening {
+            isMoonOnDial = true
+        }
+        moonTaps += 1
+        let tap = moonTaps
+        withAnimation(.smooth(duration: Self.moonTrackDuration)) {
+            showsMoon = opening
+        } completion: {
+            // Off once the track has closed. An earlier tap's animation
+            // counts as done when it would have ended, though a later one may
+            // still be moving the track
+            if !opening, tap == moonTaps {
+                isMoonOnDial = false
+            }
+        }
+    }
+
     private func step(byHours hours: Int) {
         stopInertia()
         if hapticEnabled {
@@ -360,19 +443,40 @@ struct SunCompassView: View {
         }
     }
 
-    /// To the sunrise or sunset of the day showing, springing there through
-    /// the hours between.
-    private func jump(to crossing: SunHorizonCrossing, now: Date) {
+    /// Local in place of the city, live, as if its own triangle had been
+    /// tapped.
+    private func switchToLocal() {
+        if hapticEnabled {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        withAnimation(.smooth) {
+            showsLocal = true
+            isLive = true
+        }
+    }
+
+    /// To the sunrise or sunset of the day showing, or the moonrise or
+    /// moonset of the moon's way across the sky showing, springing there
+    /// through the hours between.
+    private func jump(to crossing: HorizonCrossing, now: Date) {
         let date = now.addingTimeInterval(timeOffset + scrubOffset)
-        let events = SolarCalculator.events(
-            latitude: coordinate.latitude,
-            longitude: coordinate.longitude,
-            date: date,
-            timeZone: TimeZone(identifier: timeZoneIdentifier) ?? .current
-        )
-        let target = switch crossing {
-        case .sunrise: events.sunrise
-        case .sunset: events.sunset
+        let target: Date
+        switch crossing {
+        case .sunrise, .sunset:
+            let events = SolarCalculator.events(
+                latitude: coordinate.latitude,
+                longitude: coordinate.longitude,
+                date: date,
+                timeZone: TimeZone(identifier: city.timeZoneIdentifier) ?? .current
+            )
+            target = crossing == .sunrise ? events.sunrise : events.sunset
+        case .moonrise, .moonset:
+            guard let pass = MoonAstronomy.pass(
+                latitude: coordinate.latitude,
+                longitude: coordinate.longitude,
+                around: date
+            ) else { return }
+            target = crossing == .moonrise ? pass.moonrise : pass.moonset
         }
 
         if hapticEnabled {
@@ -480,12 +584,12 @@ struct SunCompassView: View {
 
     /// e.g. "Dec 1 · 4:11 pm", in the city's time zone.
     private func dateText(for date: Date) -> String {
-        let format = DetailsDateFormat(timeZoneIdentifier: timeZoneIdentifier, use24HourFormat: use24HourFormat)
+        let format = DetailsDateFormat(timeZoneIdentifier: city.timeZoneIdentifier, use24HourFormat: use24HourFormat)
         return "\(format.monthDay(date)) · \(format.time(date))"
     }
 
     private var coordinate: (latitude: Double, longitude: Double) {
-        TimeZoneCoordinates.getCoordinate(for: cityIdentifier) ?? (latitude: 51.5074, longitude: -0.1278)
+        TimeZoneCoordinates.getCoordinate(for: city.cityIdentifier) ?? (latitude: 51.5074, longitude: -0.1278)
     }
 
     private func sunPosition(at date: Date) -> SolarCalculator.Position {
@@ -550,11 +654,12 @@ private struct InfoValue: View {
 // MARK: - Stage
 
 /// The dial, north up, with the sun on it and the triangle in its middle, in
-/// the optical middle between the title and the card. Tapping the triangle
-/// goes live for Local, as on the watch: the dial turns with the iPhone like
-/// a compass, under the triangle pointing where the iPhone faces. Apart from
-/// the rest of the view, which only changes by the minute or while scrubbed,
-/// as the heading changes many times a second.
+/// the optical middle between the title and the card, and with the moon
+/// brought in, the moon on its own track inside the sun's. Tapping the
+/// triangle goes live for Local, as on the watch: the dial turns with the
+/// iPhone like a compass, under the triangle pointing where the iPhone faces.
+/// Apart from the rest of the view, which only changes by the minute or while
+/// scrubbed, as the heading changes many times a second.
 private struct SunCompassStage: View {
     /// The watch's Sun Compass color: the triangle's tint and the sun's color
     /// while live.
@@ -573,8 +678,13 @@ private struct SunCompassStage: View {
     /// Whether the sun goes round clockwise that day, passing south of
     /// overhead, rather than counterclockwise by the north.
     let sunPassesSouth: Bool
-    /// Whether the time is following the finger, which the sun keeps up with
-    /// rather than easing after.
+    /// Whether the moon's track is open inside the sun's, which the tracks
+    /// follow.
+    let showsMoon: Bool
+    /// The moon, from its track starting to open until it has closed again.
+    let moon: SunCompassMoon?
+    /// Whether the time is following the finger, which the sun and the moon
+    /// keep up with rather than easing after.
     let isScrubbing: Bool
     /// Whether tapping the triangle goes live, or says only Local can.
     let canGoLive: Bool
@@ -583,8 +693,11 @@ private struct SunCompassStage: View {
     @Binding var isLive: Bool
     /// Which way the iPhone faces, made the first time the view goes live.
     @Binding var liveHeading: LiveHeading?
-    /// Called with the sunrise or sunset dot tapped.
-    let onTapHorizon: (SunHorizonCrossing) -> Void
+    /// Called with the sunrise, sunset, moonrise or moonset dot tapped.
+    let onTapHorizon: (HorizonCrossing) -> Void
+    /// Called from the alert that says only Local can go live, to switch to
+    /// Local and go live there.
+    let onSwitchToLocal: () -> Void
     /// Called with the top of the dial, in global coordinates, whenever it
     /// moves.
     let onDialTopChanged: (CGFloat) -> Void
@@ -601,6 +714,8 @@ private struct SunCompassStage: View {
     /// The sun's azimuth, counting whole turns like `displayedHeading`, so
     /// it moves the shorter way round.
     @State private var displayedAzimuth: Double?
+    /// The moon's, likewise, while it's on the dial.
+    @State private var displayedMoonAzimuth: Double?
     /// The dial label the heading last passed, in labels from north counting
     /// whole turns. Felt once until the heading is well away from it, however
     /// it wavers over it.
@@ -620,49 +735,13 @@ private struct SunCompassStage: View {
             let layout = CompassDialLayout(diameter: diameter)
 
             ZStack {
-                ZStack {
-                    CompassDial(layout: layout, heading: displayedHeading, flippedLabels: flippedLabels)
+                MoonTrackLayout(diameter: diameter, moonTrackProgress: showsMoon ? 1 : 0) { layout in
+                    ZStack {
+                        sunDial(layout: layout, sunAzimuth: sunAzimuth)
 
-                    if let sunriseAzimuth {
-                        SunDayGlow(
-                            sunriseAzimuth: sunriseAzimuth,
-                            heading: displayedHeading,
-                            passesSouth: sunPassesSouth,
-                            layout: layout
-                        )
-                        .transition(.opacity)
-
-                        SunHorizonDots(
-                            sunriseAzimuth: sunriseAzimuth,
-                            heading: displayedHeading,
-                            layout: layout,
-                            onTap: onTapHorizon
-                        )
-                        // Resting while live, as the pill does
-                        .allowsHitTesting(!isLive)
-                        .transition(.opacity)
-                    }
-
-                    SunOrbit(
-                        azimuth: sunAzimuth,
-                        isFilled: position.altitude > SolarCalculator.civilTwilightAltitude,
-                        isLive: isLive,
-                        liveColor: Self.liveColor,
-                        layout: layout
-                    )
-                    // Over a horizon dot, taps go through to it
-                    .allowsHitTesting(false)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Sun Position")
-                .accessibilityValue(accessibilityValue)
-                .accessibilityActions {
-                    if sunriseAzimuth != nil && !isLive {
-                        Button("Sunrise") {
-                            onTapHorizon(.sunrise)
-                        }
-                        Button("Sunset") {
-                            onTapHorizon(.sunset)
+                        // Not there at all while the track is shut
+                        if let moon, layout.moonTrackProgress > 0 {
+                            moonTrack(moon, layout: layout)
                         }
                     }
                 }
@@ -724,10 +803,135 @@ private struct SunCompassStage: View {
             let turn = (newAzimuth - oldAzimuth + 540).truncatingRemainder(dividingBy: 360) - 180
             displayedAzimuth = (displayedAzimuth ?? oldAzimuth) + turn
         }
+        .onChange(of: moon?.position.azimuth) { oldAzimuth, newAzimuth in
+            guard let oldAzimuth, let newAzimuth, let displayedMoonAzimuth else {
+                // Straight there, coming onto the dial
+                displayedMoonAzimuth = newAzimuth
+                return
+            }
+            let turn = (newAzimuth - oldAzimuth + 540).truncatingRemainder(dividingBy: 360) - 180
+            self.displayedMoonAzimuth = displayedMoonAzimuth + turn
+        }
         // Untitled, as on the watch. Verbatim, so the string catalog doesn't
         // gain an empty key
-        .alert(Text(verbatim: ""), isPresented: $showsSunCompassAlert, actions: {}) {
+        .alert(Text(verbatim: ""), isPresented: $showsSunCompassAlert) {
+            Button("Cancel", role: .cancel) {}
+            Button("Switch to Local", action: onSwitchToLocal)
+        } message: {
             Text("Sun Compass is only available for Local.")
+        }
+    }
+
+    /// The dial, with the sun on its track and its way across the sky lit
+    /// between its sunrise and sunset dots, read out as one.
+    private func sunDial(layout: CompassDialLayout, sunAzimuth: Double) -> some View {
+        ZStack {
+            CompassDial(layout: layout, heading: displayedHeading, flippedLabels: flippedLabels)
+
+            if let sunriseAzimuth {
+                RiseSetGlow(
+                    riseAzimuth: sunriseAzimuth,
+                    // It sets as far round the other way as it rises
+                    way: sunPassesSouth ? 360 - 2 * sunriseAzimuth : -2 * sunriseAzimuth,
+                    heading: displayedHeading,
+                    track: layout.sunTrack,
+                    layout: layout
+                )
+                .transition(.opacity)
+
+                HorizonDots(
+                    riseAzimuth: sunriseAzimuth,
+                    setAzimuth: 360 - sunriseAzimuth,
+                    heading: displayedHeading,
+                    track: layout.sunTrack,
+                    rising: .sunrise,
+                    setting: .sunset,
+                    layout: layout,
+                    onTap: onTapHorizon
+                )
+                // Resting while live, as the pill does
+                .allowsHitTesting(!isLive)
+                .transition(.opacity)
+            }
+
+            SunOrbit(
+                azimuth: sunAzimuth,
+                isFilled: position.altitude > SolarCalculator.civilTwilightAltitude,
+                isLive: isLive,
+                liveColor: Self.liveColor,
+                layout: layout
+            )
+            // Over a horizon dot, taps go through to it
+            .allowsHitTesting(false)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Sun Position")
+        .accessibilityValue(accessibilityValue)
+        .accessibilityActions {
+            if sunriseAzimuth != nil && !isLive {
+                Button("Sunrise") {
+                    onTapHorizon(.sunrise)
+                }
+                Button("Sunset") {
+                    onTapHorizon(.sunset)
+                }
+            }
+        }
+    }
+
+    /// The moon on its track, with its way across the sky lit between its
+    /// moonrise and moonset dots as the sun's is, read out as the sun is.
+    private func moonTrack(_ moon: SunCompassMoon, layout: CompassDialLayout) -> some View {
+        ZStack {
+            if let pass = moon.pass {
+                RiseSetGlow(
+                    riseAzimuth: pass.riseAzimuth,
+                    way: pass.way,
+                    heading: displayedHeading,
+                    track: layout.moonTrack,
+                    layout: layout
+                )
+                .transition(.opacity)
+
+                HorizonDots(
+                    riseAzimuth: pass.riseAzimuth,
+                    setAzimuth: pass.setAzimuth,
+                    heading: displayedHeading,
+                    track: layout.moonTrack,
+                    dotScale: layout.moonTrackProgress,
+                    rising: .moonrise,
+                    setting: .moonset,
+                    layout: layout,
+                    onTap: onTapHorizon
+                )
+                .allowsHitTesting(!isLive)
+                .transition(.opacity)
+            }
+
+            MoonOrbit(
+                azimuth: (displayedMoonAzimuth ?? moon.position.azimuth) - displayedHeading,
+                imageName: moon.imageName,
+                layout: layout
+            )
+            .allowsHitTesting(false)
+        }
+        .animation(isScrubbing ? nil : .smooth, value: displayedMoonAzimuth)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Moon Position")
+        .accessibilityValue(String(
+            format: String(localized: "Azimuth %@, altitude %@"),
+            degreesText(moon.position.azimuth),
+            degreesText(moon.apparentAltitude)
+        ))
+        .accessibilityActions {
+            if moon.pass != nil && !isLive {
+                Button("Moonrise") {
+                    onTapHorizon(.moonrise)
+                }
+                Button("Moonset") {
+                    onTapHorizon(.moonset)
+                }
+            }
         }
     }
 
@@ -790,6 +994,23 @@ private struct SunCompassStage: View {
         if hapticEnabled {
             UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6)
         }
+    }
+}
+
+/// Lays the dial out afresh each frame as the moon's track opens or closes,
+/// so the rings, the glows, the dots, the sun and the moon all move together.
+private struct MoonTrackLayout<Content: View>: View, Animatable {
+    let diameter: CGFloat
+    var moonTrackProgress: CGFloat
+    @ViewBuilder let content: (CompassDialLayout) -> Content
+
+    var animatableData: CGFloat {
+        get { moonTrackProgress }
+        set { moonTrackProgress = newValue }
+    }
+
+    var body: some View {
+        content(CompassDialLayout(diameter: diameter, moonTrackProgress: moonTrackProgress))
     }
 }
 

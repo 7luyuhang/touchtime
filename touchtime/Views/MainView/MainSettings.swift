@@ -374,6 +374,21 @@ struct SettingsView: View {
         )
     }
 
+    /// The Clock section's tiles. The UTC hand is only on the face while the
+    /// additional time is UTC.
+    private var clockFeatureOptions: [ClockFeatureGrid.Option] {
+        var options = [
+            ClockFeatureGrid.Option(feature: .arcIndicator, isOn: $showArcIndicator),
+            ClockFeatureGrid.Option(feature: .sunriseSunsetLines, isOn: $showSunriseSunsetLines),
+            ClockFeatureGrid.Option(feature: .goldenHourLines, isOn: goldenHourBinding, isLocked: !hasLifetimeAccess),
+            ClockFeatureGrid.Option(feature: .minuteHand, isOn: minuteHandBinding, isLocked: !hasLifetimeAccess)
+        ]
+        if additionalTimeDisplay == "UTC" {
+            options.append(ClockFeatureGrid.Option(feature: .utcHand, isOn: $showUTCHand))
+        }
+        return options
+    }
+
     private var secondsPulseBinding: Binding<Bool> {
         Binding(
             get: { hasLifetimeAccess && secondsPulse },
@@ -894,55 +909,12 @@ struct SettingsView: View {
                 
                 // Analog Time Section
                 Section(header: Text("Clock")) {
-                    TouchTimeToggle(isOn: $showArcIndicator) {
-                        HStack(spacing: 12) {
-                            SystemIconImage(systemName: "circle", topColor: .gray, bottomColor: .gray, style: .plain)
-                            Text("Arc Indicator")
-                        }
-                    }
-
-                    TouchTimeToggle(isOn: $showSunriseSunsetLines) {
-                        HStack(spacing: 12) {
-                            SystemIconImage(systemName: "circle.and.line.horizontal", topColor: .gray, bottomColor: .gray, style: .plain)
-                            Text(String(localized: "Sunrise & Sunset Lines"))
-                        }
-                    }
-
-                    TouchTimeToggle(isOn: goldenHourBinding) {
-                        HStack(spacing: 12) {
-                            SystemIconImage(systemName: "angle", topColor: .gray, bottomColor: .gray, style: .plain)
-                            Text(String(localized: "Golden Hour Lines"))
-                            Spacer()
-                            if !hasLifetimeAccess {
-                                Image(systemName: "lock.fill")
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                    }
-                    
-                    TouchTimeToggle(isOn: minuteHandBinding) {
-                        HStack(spacing: 12) {
-                            SystemIconImage(systemName: "hand.raised.fill", topColor: .gray, bottomColor: .gray, style: .plain)
-                            Text(String(localized: "Minute Hand"))
-                            Spacer()
-                            if !hasLifetimeAccess {
-                                Image(systemName: "lock.fill")
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                    }
-
-                    if additionalTimeDisplay == "UTC" {
-                        TouchTimeToggle(isOn: $showUTCHand) {
-                            HStack(spacing: 12) {
-                                SystemIconImage(systemName: "line.diagonal", topColor: .gray, bottomColor: .gray, style: .plain)
-                                Text(String(localized: "UTC Hand"))
-                            }
-                        }
-                    }
-                    
+                    ClockFeatureGrid(
+                        options: clockFeatureOptions,
+                        date: currentDate,
+                        weatherCondition: weatherConditionForSky
+                    )
+                    .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 14, trailing: 16))
                 }
                 
                 // Hourly Notification

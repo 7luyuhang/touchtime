@@ -19,6 +19,7 @@ struct SolarTimeSection: View {
     let timeOffset: TimeInterval
     let dateFormat: DetailsDateFormat
     @Binding var showsDaylightSheet: Bool
+    @Binding var showsGoldenHourSheet: Bool
 
     var body: some View {
         VStack(alignment: .leading){
@@ -47,7 +48,8 @@ struct SolarTimeSection: View {
                     isWeatherClear: isWeatherClear,
                     currentDate: currentDate,
                     timeOffset: timeOffset,
-                    dateFormat: dateFormat
+                    dateFormat: dateFormat,
+                    showsGoldenHourSheet: $showsGoldenHourSheet
                 )
                 .padding(.horizontal, 16)
                 .transition(.blurReplace().combined(with: .opacity))

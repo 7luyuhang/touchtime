@@ -109,6 +109,8 @@ struct CityDetailView: View {
                             date: date,
                             timeZoneIdentifiers: mapCities.map(\.cityIdentifier),
                             highlightedTimeZoneIdentifier: city.cityIdentifier,
+                            localTimeZoneIdentifier: mapCities.first(where: \.isLocal)?.cityIdentifier,
+                            highlightsLocal: city.isLocal,
                             isGlobe: $showsGlobe
                         ) {
                             clock(date: date)
@@ -280,7 +282,7 @@ struct CityDetailView: View {
             // list button with a reset button in the same leading corner.
             if isAdjusted || showsLaterDay {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Current Time", systemImage: "xmark") {
+                    Button("Current Time", systemImage: "arrow.uturn.backward") {
                         currentTimeTaps += 1
                         showCurrentTime()
                         withAnimation(.smooth) {

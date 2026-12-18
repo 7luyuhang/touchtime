@@ -236,7 +236,7 @@ struct WeatherGaugeDays: View {
         ZStack {
             // Clear of the pill, so as not to fill its cutouts back in.
             ZStack {
-                days(count: dayCount)
+                days(count: dayCount, weight: .semibold)
                 pill(angle: pillAngle)
                     .blendMode(.destinationOut)
             }
@@ -245,7 +245,9 @@ struct WeatherGaugeDays: View {
             if !dayNumbers.isEmpty {
                 ZStack {
                     pill(angle: pillAngle)
-                    days(count: dayCount)
+                    // Bolder than the days around it: cut out of the pill,
+                    // the same weight reads thinner.
+                    days(count: dayCount, weight: .bold)
                         .blendMode(.destinationOut)
                 }
                 .compositingGroup()
@@ -254,15 +256,16 @@ struct WeatherGaugeDays: View {
         .foregroundStyle(.white)
     }
 
-    /// Each day at its place around the gauge, spaced for `count`.
-    private func days(count: Int) -> some View {
+    /// Each day at its place around the gauge, spaced for `count`, in
+    /// `weight`.
+    private func days(count: Int, weight: Font.Weight) -> some View {
         ZStack {
             ForEach(dayNumbers.indices, id: \.self) { index in
                 Text(dayNumbers[index], format: .number)
                     .placed(at: WeatherGaugeScale.angle(day: index, of: count), radius: layout.labelRadius)
             }
         }
-        .font(.system(size: layout.labelFontSize, weight: .semibold, design: .rounded))
+        .font(.system(size: layout.labelFontSize, weight: weight, design: .rounded))
         // The whole gauge's, for the pill to mask.
         .frame(width: layout.diameter, height: layout.diameter)
     }

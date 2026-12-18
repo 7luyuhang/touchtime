@@ -83,7 +83,7 @@ struct WorldClockView: View {
                 // place, as it takes the back button's on a city's details.
                 ToolbarItem(placement: .topBarLeading) {
                     if adjustedDate != nil {
-                        Button("Current Time", systemImage: "xmark") {
+                        Button("Current Time", systemImage: "arrow.uturn.backward") {
                             currentTimeTaps += 1
                             showCurrentTime()
                         }

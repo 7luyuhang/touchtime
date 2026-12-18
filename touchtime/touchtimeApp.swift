@@ -91,6 +91,9 @@ struct touchtimeApp: App {
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange).receive(on: DispatchQueue.main)) { _ in
                     Task { await AlarmSupport.resyncCityAlarms() }
+                    // And countdown reminder alarms on local time move to
+                    // the new clock
+                    CountdownReminderManager.shared.reschedule(for: countdownStore.countdowns)
                 }
                 // Injected app-wide, so sheets that take only part of the
                 // window still know which way up it is
@@ -108,7 +111,8 @@ struct touchtimeApp: App {
                 HourlyNotificationManager.shared.syncEnabledWithAuthorization()
                 HourlyNotificationManager.shared.reschedule()
                 // Repeating countdown reminders roll forward to their next
-                // occurrence after one has fired.
+                // occurrence after one has fired, and alarms on local time
+                // move to the clock of a time zone the phone was taken to.
                 CountdownReminderManager.shared.reschedule(for: countdownStore.countdowns)
                 // Daylight saving or travel may have shifted the device's
                 // clock against the cities alarms were set from

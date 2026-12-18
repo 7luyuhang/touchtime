@@ -15990,6 +15990,62 @@
         }
       }
     },
+    "Golden hour ends in %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゴールデンアワー終了まで%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "골든 아워 종료까지 %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黄金时刻将在%@后结束"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黃金時刻將在%@後結束"
+          }
+        }
+      }
+    },
+    "Golden hour lasts %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゴールデンアワーは%@続きます"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "골든 아워 %@ 지속"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黄金时刻持续%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黃金時刻持續%@"
+          }
+        }
+      }
+    },
     "Golden Hour Lines" : {
       "localizations" : {
         "ja" : {
@@ -22107,6 +22163,35 @@
         }
       }
     },
+    "Make sure you're signed in with the Apple Account you used for the purchase." : {
+      "comment" : "Message of the alert shown when Restore Purchases finds no Lifetime purchase on the Apple Account.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "購入時に使用したApple Accountでサインインしていることを確認してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "구입할 때 사용한 Apple 계정으로 로그인했는지 확인하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请确认登录的是购买时使用的 Apple 账户。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請確認登入的是購買時使用的 Apple 帳號。"
+          }
+        }
+      }
+    },
     "Malabo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24394,6 +24479,34 @@
         }
       }
     },
+    "Moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "달"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月亮"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月亮"
+          }
+        }
+      }
+    },
     "Moon & Sun Azimuth" : {
       "localizations" : {
         "ja" : {
@@ -24538,6 +24651,34 @@
     "Moon Phase Images" : {
 
     },
+    "Moon Position" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月の位置"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "달 위치"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月亮位置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月亮位置"
+          }
+        }
+      }
+    },
     "Moon Time" : {
       "localizations" : {
         "ja" : {
@@ -24562,6 +24703,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "月亮時"
+          }
+        }
+      }
+    },
+    "Moonrise" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月の出"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "월출"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月出"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月出"
+          }
+        }
+      }
+    },
+    "Moonset" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月の入"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "월몰"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月落"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月落"
           }
         }
       }
@@ -26235,6 +26432,35 @@
         }
       }
     },
+    "No Purchases Found" : {
+      "comment" : "Title of the alert shown when Restore Purchases finds no Lifetime purchase on the Apple Account.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "購入が見つかりません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "구입 항목을 찾을 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到购买记录"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到購買記錄"
+          }
+        }
+      }
+    },
     "No Recent Timers" : {
       "localizations" : {
         "ja" : {
@@ -26488,6 +26714,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "諾羅尼亞"
+          }
+        }
+      }
+    },
+    "Not started yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ始まっていません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 시작되지 않음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未开始"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未開始"
           }
         }
       }
@@ -29003,6 +29257,35 @@
         }
       }
     },
+    "Please try again later." : {
+      "comment" : "Message of the alert shown when Restore Purchases couldn't complete, for example with no connection to the App Store.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "しばらくしてからもう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "나중에 다시 시도해 주세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请稍后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請稍後再試。"
+          }
+        }
+      }
+    },
     "Plymouth" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31036,6 +31319,35 @@
         }
       }
     },
+    "Restore Failed" : {
+      "comment" : "Title of the alert shown when Restore Purchases couldn't complete, for example with no connection to the App Store.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "復元できませんでした"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "복원 실패"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢復失敗"
+          }
+        }
+      }
+    },
     "Restore Purchases" : {
       "localizations" : {
         "ja" : {
@@ -31232,6 +31544,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "里基泰阿"
+          }
+        }
+      }
+    },
+    "Rings even in Silent mode or Focus" : {
+      "comment" : "Countdown reminder Alert Type menu: subtitle under Alarm, saying how it differs from a notification.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "消音モードや集中モードでも鳴ります"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "무음 모드나 집중 모드에서도 울립니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "静音和专注模式下也会响铃"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "靜音和專注模式下也會響鈴"
           }
         }
       }
@@ -36079,6 +36420,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "滑動切換時區，與世界保持同步"
+          }
+        }
+      }
+    },
+    "Switch to Local" : {
+      "comment" : "Button in the alert shown when the sun compass's glass triangle is tapped for a city other than Local: shows Local's sun compass instead, live",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在地に切り替え"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 위치로 전환"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到本地"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換至本地"
           }
         }
       }

@@ -32,7 +32,8 @@ struct ReminderTimeSheet: View {
     @State private var wheelTime: Date
 
     /// `time` is the saved reminder time: the wheels start on its hour and
-    /// minute on `city`'s clock.
+    /// minute on `city`'s clock. `onConfirm` gets the picked time saved
+    /// the same way.
     init(time: Date, city: WorldClock?, reminderDay: Date, onConfirm: @escaping (Date, WorldClock?) -> Void) {
         let homeCities = Self.loadHomeCities()
         // Home's copy of the city carries any rename since it was picked;
@@ -48,7 +49,7 @@ struct ReminderTimeSheet: View {
         _city = State(initialValue: city)
 
         var calendar = Calendar.current
-        calendar.timeZone = CountdownItem.reminderTimeZone(for: city)
+        calendar.timeZone = CountdownItem.reminderStorageTimeZone(for: city)
         let components = calendar.dateComponents([.hour, .minute], from: time)
         _wheelTime = State(initialValue: Self.wheelDate(hour: components.hour ?? 9, minute: components.minute ?? 0))
     }
@@ -87,7 +88,7 @@ struct ReminderTimeSheet: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         triggerHaptic()
-                        onConfirm(reminderDate, city)
+                        onConfirm(storedTime, city)
                         dismiss()
                     } label: {
                         Image(systemName: "checkmark")
@@ -184,6 +185,13 @@ struct ReminderTimeSheet: View {
     private var reminderDate: Date {
         let time = Calendar.current.dateComponents([.hour, .minute], from: wheelTime)
         return CountdownItem.reminderDate(on: reminderDay, hour: time.hour ?? 0, minute: time.minute ?? 0, in: city) ?? wheelTime
+    }
+
+    /// The wheels' time as the countdown saves it (see
+    /// `CountdownItem.reminderTime`).
+    private var storedTime: Date {
+        let time = Calendar.current.dateComponents([.hour, .minute], from: wheelTime)
+        return CountdownItem.storedReminderTime(hour: time.hour ?? 0, minute: time.minute ?? 0, in: city) ?? reminderDate
     }
 
     /// The reminder time on the device's own clock, for the capsule.
