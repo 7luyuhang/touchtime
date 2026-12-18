@@ -843,6 +843,8 @@ private struct SunCompassStage: View {
                     riseAzimuth: sunriseAzimuth,
                     setAzimuth: 360 - sunriseAzimuth,
                     heading: displayedHeading,
+                    discAzimuth: sunAzimuth,
+                    discDiameter: layout.sunDiameter,
                     track: layout.sunTrack,
                     rising: .sunrise,
                     setting: .sunset,
@@ -883,6 +885,9 @@ private struct SunCompassStage: View {
     /// moonrise and moonset dots as the sun's is, read out as the sun is.
     private func moonTrack(_ moon: SunCompassMoon, layout: CompassDialLayout) -> some View {
         ZStack {
+            // Where the moon is around the dial, turned with it.
+            let moonAzimuth = (displayedMoonAzimuth ?? moon.position.azimuth) - displayedHeading
+
             if let pass = moon.pass {
                 RiseSetGlow(
                     riseAzimuth: pass.riseAzimuth,
@@ -897,6 +902,8 @@ private struct SunCompassStage: View {
                     riseAzimuth: pass.riseAzimuth,
                     setAzimuth: pass.setAzimuth,
                     heading: displayedHeading,
+                    discAzimuth: moonAzimuth,
+                    discDiameter: MoonOrbit.diameter(in: layout),
                     track: layout.moonTrack,
                     dotScale: layout.moonTrackProgress,
                     rising: .moonrise,
@@ -909,7 +916,7 @@ private struct SunCompassStage: View {
             }
 
             MoonOrbit(
-                azimuth: (displayedMoonAzimuth ?? moon.position.azimuth) - displayedHeading,
+                azimuth: moonAzimuth,
                 imageName: moon.imageName,
                 layout: layout
             )

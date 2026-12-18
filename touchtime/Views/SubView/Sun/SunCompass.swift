@@ -150,12 +150,18 @@ enum HorizonCrossing {
 
 /// Where the sun or the moon rises and sets, small glass dots on its track,
 /// turned with the dial. Tapping one goes to it rising or setting there.
+/// Each fades out as the sun or the moon comes over it, rather than showing
+/// through.
 struct HorizonDots: View, Animatable {
     /// Degrees clockwise from north that it rises and sets at.
     var riseAzimuth: Double
     var setAzimuth: Double
     /// How far the dial is turned counterclockwise, in degrees.
     var heading: Double
+    /// Degrees clockwise from the top of the dial that the sun or the moon is
+    /// at, and how wide it is.
+    var discAzimuth: Double
+    let discDiameter: CGFloat
     let track: CompassTrack
     /// How far the dots have grown in, as the moon track opens.
     var dotScale: CGFloat = 1
@@ -165,11 +171,11 @@ struct HorizonDots: View, Animatable {
     let layout: CompassDialLayout
     let onTap: (HorizonCrossing) -> Void
 
-    var animatableData: AnimatablePair<AnimatablePair<Double, Double>, Double> {
-        get { AnimatablePair(AnimatablePair(riseAzimuth, setAzimuth), heading) }
+    var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>> {
+        get { AnimatablePair(AnimatablePair(riseAzimuth, setAzimuth), AnimatablePair(heading, discAzimuth)) }
         set {
             (riseAzimuth, setAzimuth) = (newValue.first.first, newValue.first.second)
-            heading = newValue.second
+            (heading, discAzimuth) = (newValue.second.first, newValue.second.second)
         }
     }
 
@@ -183,17 +189,30 @@ struct HorizonDots: View, Animatable {
 
     private func dot(atAzimuth azimuth: Double, for crossing: HorizonCrossing) -> some View {
         let diameter = layout.horizonDotDiameter * dotScale
+        let center = layout.point(atDegrees: azimuth - heading, radius: track.radius)
 
         return Color.clear
             .frame(width: diameter, height: diameter)
             // Clear, as the triangle's glass is
             .glassEffect(.clear, in: Circle())
+            .opacity(visibility(ofDotAt: center, diameter: diameter))
             .frame(width: track.horizonDotTapDiameter, height: track.horizonDotTapDiameter)
             .contentShape(Circle())
             .onTapGesture {
                 onTap(crossing)
             }
-            .position(layout.point(atDegrees: azimuth - heading, radius: track.radius))
+            .position(center)
+    }
+
+    /// How much of a dot `diameter` wide at `center` shows: all of it until
+    /// the sun's or the moon's edge reaches it, then fading out, gone once
+    /// the edge is over its middle.
+    private func visibility(ofDotAt center: CGPoint, diameter: CGFloat) -> Double {
+        guard diameter > 0 else { return 0 }
+        let discCenter = layout.point(atDegrees: discAzimuth, radius: track.radius)
+        // From the disc's edge to the dot's middle
+        let gap = hypot(center.x - discCenter.x, center.y - discCenter.y) - discDiameter / 2
+        return smoothstep(from: 0, to: diameter / 2, value: gap)
     }
 }
 
@@ -264,6 +283,11 @@ struct MoonOrbit: View, Animatable {
     let imageName: String
     let layout: CompassDialLayout
 
+    /// As big as the sun once the track is open, just inside its lines.
+    static func diameter(in layout: CompassDialLayout) -> CGFloat {
+        max(layout.moonTrack.width - CompassDialLayout.lineWidth, 0)
+    }
+
     var animatableData: Double {
         get { azimuth }
         set { azimuth = newValue }
@@ -271,8 +295,7 @@ struct MoonOrbit: View, Animatable {
 
     var body: some View {
         let track = layout.moonTrack
-        // As big as the sun once the track is open, just inside its lines
-        let diameter = max(track.width - CompassDialLayout.lineWidth, 0)
+        let diameter = Self.diameter(in: layout)
 
         Image(imageName)
             .resizable()

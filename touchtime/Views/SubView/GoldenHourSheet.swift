@@ -135,6 +135,11 @@ private struct GoldenHourBar: View {
         return date < goldenHour.start
     }
 
+    private var isAfterGoldenHour: Bool {
+        guard let goldenHour else { return false }
+        return date > goldenHour.end
+    }
+
     private var fillProgress: Double {
         guard let goldenHour, goldenHour.duration > 0 else { return 0 }
         let fraction = date.timeIntervalSince(goldenHour.start) / goldenHour.duration
@@ -153,12 +158,17 @@ private struct GoldenHourBar: View {
             .opacity(isInGoldenHour ? 1 : 0)
             .frame(width: geometry.size.width, height: Self.barHeight, alignment: .leading)
             .overlay {
-                Text("Not started yet")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .blendMode(.plusLighter)
-                    .opacity(isBeforeGoldenHour ? 1 : 0)
-                    .animation(.spring(), value: isBeforeGoldenHour)
+                ZStack {
+                    Text("Not started yet")
+                        .opacity(isBeforeGoldenHour ? 1 : 0)
+                        .animation(.spring(), value: isBeforeGoldenHour)
+                    Text("Already ended")
+                        .opacity(isAfterGoldenHour ? 1 : 0)
+                        .animation(.spring(), value: isAfterGoldenHour)
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+                .blendMode(.plusLighter)
             }
             .clipShape(Self.barShape)
             .glassEffect(.clear, in: Self.barShape)
