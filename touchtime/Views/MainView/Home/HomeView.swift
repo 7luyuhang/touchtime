@@ -372,23 +372,25 @@ struct HomeView: View {
 
             if showSkyDot, let city = detailPaneCity {
                 let cloudsEdges = detailPaneCloudsEdges
-                SkyBackgroundView(
-                    date: currentDate.addingTimeInterval(timeOffset),
-                    timeZoneIdentifier: city.cityIdentifier,
-                    weatherCondition: showWeather ? weatherManager.weatherData[city.cityIdentifier]?.condition : nil,
-                    // The details get the details sheet's clouds: over their
-                    // top, down to the time card, and beside the list no
-                    // further across than the details
-                    showClouds: showsClouds && cloudsEdges != nil,
-                    cloudVariation: city.name,
-                    cloudScale: SunriseSunsetSheet.cloudScale,
-                    cloudsBottom: cloudsEdges?.bottom,
-                    cloudsTrailing: cloudsEdges?.trailing,
-                    appliesCardChrome: false,
-                    // Full screen, like the Clock tab's sky
-                    starCount: 150,
-                    starsMotion: StarsView.Motion(timeOffset: timeOffset, timeZoneIdentifier: city.cityIdentifier)
-                )
+                TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                    SkyBackgroundView(
+                        date: currentDate.addingTimeInterval(timeOffset),
+                        timeZoneIdentifier: city.cityIdentifier,
+                        weatherCondition: showWeather ? weatherManager.weatherData[city.cityIdentifier]?.condition : nil,
+                        // The details get the details sheet's clouds: over their
+                        // top, down to the time card, and beside the list no
+                        // further across than the details
+                        showClouds: showsClouds && cloudsEdges != nil,
+                        cloudVariation: city.name,
+                        cloudScale: SunriseSunsetSheet.cloudScale,
+                        cloudsBottom: cloudsEdges?.bottom,
+                        cloudsTrailing: cloudsEdges?.trailing,
+                        appliesCardChrome: false,
+                        // Full screen, like the Clock tab's sky
+                        starCount: 150,
+                        starsMotion: StarsView.Motion(timeOffset: timeOffset, timeZoneIdentifier: city.cityIdentifier)
+                    )
+                }
                 .mask {
                     LinearGradient(
                         stops: Self.splitSkyFadeStops,
@@ -421,24 +423,26 @@ struct HomeView: View {
     @ViewBuilder
     private var cityDetailPane: some View {
         if let city = detailPaneCity {
-            SunriseSunsetSheet(
-                cityName: city.name,
-                timeZoneIdentifier: city.timeZoneIdentifier,
-                cityIdentifier: city.cityIdentifier,
-                initialDate: currentDate,
-                timeOffset: timeOffset,
-                splitAxis: splitAxis,
-                // Above the list its cards line up with the list's: they sit
-                // 16pt inside this column, the list's 20pt inside its own
-                columnWidth: usesPhoneColumn ? Self.maximumColumnWidth - 8 : nil,
-                onTimeCardBottomChanged: { bottom in
-                    if splitAxis == .vertical {
-                        detailPaneTimeCardBottom = bottom
-                    } else {
-                        sideBySideTimeCardBottom = bottom
+            TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                SunriseSunsetSheet(
+                    cityName: city.name,
+                    timeZoneIdentifier: city.timeZoneIdentifier,
+                    cityIdentifier: city.cityIdentifier,
+                    initialDate: currentDate,
+                    timeOffset: timeOffset,
+                    splitAxis: splitAxis,
+                    // Above the list its cards line up with the list's: they sit
+                    // 16pt inside this column, the list's 20pt inside its own
+                    columnWidth: usesPhoneColumn ? Self.maximumColumnWidth - 8 : nil,
+                    onTimeCardBottomChanged: { bottom in
+                        if splitAxis == .vertical {
+                            detailPaneTimeCardBottom = bottom
+                        } else {
+                            sideBySideTimeCardBottom = bottom
+                        }
                     }
-                }
-            )
+                )
+            }
             .environmentObject(weatherManager)
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.frame(in: .global).maxY + proxy.safeAreaInsets.bottom

@@ -8,9 +8,9 @@ import SwiftUI
 extension HomeView {
     // Get displayed pinned countdowns based on selected collection: every
     // pinned countdown on All Cities, only the ones added to the collection
-    // otherwise, both in the order arranged in ArrangeListView
-    var displayedCountdowns: [CountdownItem] {
-        let pinned = countdownStore.pinnedCountdowns(at: currentDate.addingTimeInterval(timeOffset))
+    // otherwise, both in the order arranged in ArrangeListView, as of `now`
+    func displayedCountdowns(at now: Date) -> [CountdownItem] {
+        let pinned = countdownStore.pinnedCountdowns(at: now)
         if let collectionId = selectedCollectionId,
            let collection = collections.first(where: { $0.id == collectionId }) {
             return pinned.filter { collection.contains(countdownId: $0.id) }
@@ -18,10 +18,17 @@ extension HomeView {
         return pinned // Default - show all pinned countdowns
     }
 
+    /// How many countdown cards the current view shows. The time only puts
+    /// them in order, so they are counted without the scrubbed offset, which
+    /// HomeView stays clear of reading (see `TimeOffsetReader`).
+    var displayedCountdownCount: Int {
+        displayedCountdowns(at: currentDate).count
+    }
+
     /// True when the current view has countdown cards to show, so the list
     /// still has content without clocks or a timer.
     var hasPinnedCountdowns: Bool {
-        !displayedCountdowns.isEmpty
+        displayedCountdownCount > 0
     }
 
     /// Commits edits made in the countdown editor opened from a pinned

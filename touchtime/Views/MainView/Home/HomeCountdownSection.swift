@@ -15,8 +15,9 @@ import UIKit
 /// `now`.
 struct HomeCountdownSection: View {
     let countdowns: [CountdownItem]
-    /// Reference "now" (current time plus the Slide to Adjust offset)
-    /// used for the counts.
+    /// Reference "now" used for the counts, which are in whole days: the
+    /// start of the day the current time plus the Slide to Adjust offset
+    /// falls on (see `HomeCountdownDayReader`).
     let now: Date
     /// Set by Home after Collapse in a card's context menu, and kept after
     /// the app is quit: two or more cards then fold into one stack, like
@@ -203,6 +204,38 @@ private extension CountdownPreviewCard {
             isRepeating: item.repeatFrequency != .never,
             pausedAt: item.pausedAt
         )
+    }
+}
+
+// MARK: - Scrubbed day
+
+/// Builds Home's countdown cards for the day the scrubbed time falls on.
+///
+/// Thin wrapper, like the rows' in HomeRows.swift: it is the only layer that
+/// reads the per-frame time bindings. The cards count whole days, so it
+/// hands `content` the start of that day, in a view of its own that SwiftUI
+/// leaves alone on frames where the day did not change.
+struct HomeCountdownDayReader<Content: View>: View {
+    @Binding var currentDate: Date
+    @Binding var timeOffset: TimeInterval
+    @ViewBuilder let content: (Date) -> Content
+
+    var body: some View {
+        HomeCountdownDayContent(
+            day: Calendar.current.startOfDay(for: currentDate.addingTimeInterval(timeOffset)),
+            content: content
+        )
+    }
+}
+
+/// `content` for `day`: apart from `HomeCountdownDayReader`, so it's built
+/// again only for another day, or from another `content`.
+private struct HomeCountdownDayContent<Content: View>: View {
+    let day: Date
+    let content: (Date) -> Content
+
+    var body: some View {
+        content(day)
     }
 }
 

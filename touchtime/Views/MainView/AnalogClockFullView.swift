@@ -707,8 +707,9 @@ struct AnalogClockFullView: View {
     }
 
     /// Once the time is adjusted, Slide to Adjust floats the offset and its
-    /// reset button above itself, in the middle
-    private var showsTimeOffsetControls: Bool {
+    /// reset button above itself, in the middle. Asked with the offset from
+    /// a `TimeOffsetReader`, as this view's body stays clear of reading it.
+    private func showsTimeOffsetControls(timeOffset: TimeInterval) -> Bool {
         continuousScrollMode && timeOffset != 0 && !showScrollTimeButtons
     }
 
@@ -1309,7 +1310,7 @@ struct AnalogClockFullView: View {
                 )
             } else {
                 AnalogClockFaceView(
-                    date: context.date.addingTimeInterval(timeOffset),
+                    now: context.date,
                     timeOffset: $timeOffset,
                     showScrollTimeButtons: $showScrollTimeButtons,
                     selectedTimeZone: selectedTimeZone,
@@ -1336,7 +1337,7 @@ struct AnalogClockFullView: View {
     private func digitalTimeDisplay(isInOwnPane: Bool, centeringHeight: CGFloat? = nil) -> some View {
         DigitalTimeDisplayView(
             currentDate: currentDate,
-            timeOffset: timeOffset,
+            timeOffset: $timeOffset,
             selectedTimeZone: selectedTimeZone,
             use24HourFormat: use24HourFormat,
             weather: weatherManager.weatherData[selectedCityIdentifier],
@@ -1396,48 +1397,51 @@ struct AnalogClockFullView: View {
             // Slide to Adjust)
             if selectedDisplayPage == .time,
                !isCameraBackgroundEnabled,
-               !(isAboveSlideToAdjust && showsTimeOffsetControls),
                selectedCityId != nil {
-                HStack(spacing: 4) {
-                    Image(systemName: "location.fill")
-                        .font(.footnote.weight(.medium))
-                    Text({
-                        if showTimeInsteadOfCityName {
-                            // Show "Local" when hands show time
-                            return String(localized: "Local")
-                        } else {
-                            // Show local time when hands show city names
-                            let formatter = DateFormatter()
-                            formatter.locale = Locale(identifier: "en_US_POSIX")
-                            formatter.timeZone = TimeZone.current
-                            if use24HourFormat {
-                                formatter.dateFormat = "HH:mm"
-                            } else {
-                                formatter.dateFormat = "h:mm"
-                            }
-                            return formatter.string(from: currentDate.addingTimeInterval(timeOffset))
-                        }
-                    }())
-                    .font(.subheadline.weight(.medium))
+                TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                    if !(isAboveSlideToAdjust && showsTimeOffsetControls(timeOffset: timeOffset)) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "location.fill")
+                                .font(.footnote.weight(.medium))
+                            Text({
+                                if showTimeInsteadOfCityName {
+                                    // Show "Local" when hands show time
+                                    return String(localized: "Local")
+                                } else {
+                                    // Show local time when hands show city names
+                                    let formatter = DateFormatter()
+                                    formatter.locale = Locale(identifier: "en_US_POSIX")
+                                    formatter.timeZone = TimeZone.current
+                                    if use24HourFormat {
+                                        formatter.dateFormat = "HH:mm"
+                                    } else {
+                                        formatter.dateFormat = "h:mm"
+                                    }
+                                    return formatter.string(from: currentDate.addingTimeInterval(timeOffset))
+                                }
+                            }())
+                            .font(.subheadline.weight(.medium))
 
-                    let additionalText = selectedAdditionalTimeText
-                    let shouldShowAdditionalText = showTimeInsteadOfCityName
-                        ? (additionalTimeDisplay == "Time Difference" && !additionalText.isEmpty)
-                        : (!additionalText.isEmpty || additionalTimeDisplay == "UTC")
-                    if shouldShowAdditionalText {
-                        Text("·")
-                            .font(.subheadline.weight(.medium))
-                        Text(additionalText)
-                            .font(.subheadline.weight(.medium))
-                            .contentTransition(.numericText())
-                            .animation(.smooth(duration: 0.25), value: additionalText)
+                            let additionalText = selectedAdditionalTimeText
+                            let shouldShowAdditionalText = showTimeInsteadOfCityName
+                                ? (additionalTimeDisplay == "Time Difference" && !additionalText.isEmpty)
+                                : (!additionalText.isEmpty || additionalTimeDisplay == "UTC")
+                            if shouldShowAdditionalText {
+                                Text("·")
+                                    .font(.subheadline.weight(.medium))
+                                Text(additionalText)
+                                    .font(.subheadline.weight(.medium))
+                                    .contentTransition(.numericText())
+                                    .animation(.smooth(duration: 0.25), value: additionalText)
+                            }
+                        }
+                        .foregroundStyle(.secondary)
+                        .blendMode(.plusLighter)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .padding(.bottom, 16)
                     }
                 }
-                .foregroundStyle(.secondary)
-                .blendMode(.plusLighter)
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .padding(.bottom, 16)
             }
             Spacer()
         }
@@ -1494,14 +1498,17 @@ struct AnalogClockFullView: View {
             )
         }
         .overlay(alignment: .top) { // Zoom Slider
-            AnalogClockCameraZoomSlider(
-                // Gives way to the time offset controls, as the local time does
-                isVisible: isCameraBackgroundEnabled && !isCaptureButtonHidden && !showsTimeOffsetControls,
-                // The iPhone Duo, folded or open either way up
-                alignsWithButtonBottoms: isFolded || horizontalSizeClass == .regular,
-                zoomFactor: $cameraSessionController.zoomFactor,
-                zoomFactorRange: cameraSessionController.zoomFactorRange
-            )
+            TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                AnalogClockCameraZoomSlider(
+                    // Gives way to the time offset controls, as the local time does
+                    isVisible: isCameraBackgroundEnabled && !isCaptureButtonHidden
+                        && !showsTimeOffsetControls(timeOffset: timeOffset),
+                    // The iPhone Duo, folded or open either way up
+                    alignsWithButtonBottoms: isFolded || horizontalSizeClass == .regular,
+                    zoomFactor: $cameraSessionController.zoomFactor,
+                    zoomFactorRange: cameraSessionController.zoomFactorRange
+                )
+            }
         }
     }
 
@@ -1651,39 +1658,45 @@ struct AnalogClockFullView: View {
                 // around it is empty and reads as part of the gap above the clock.
                 let clockFaceInset: CGFloat = 12
                 let sectionHeight = (geometry.size.height - size) / 2
-                let displayDate = currentDate.addingTimeInterval(timeOffset)
                 // Where the clouds drawn over the sky give out, if any are
                 let drawnCloudsBottom = skyCloudsBottom(
                     faceTop: splitAxis == .horizontal
                         ? sideBySideFaceTop(in: geometry) + clockFaceInset
                         : geometry.frame(in: .global).minY + sectionHeight + clockFaceInset
                 )
-                let skyGradient = SkyColorGradient(
-                    date: displayDate,
-                    timeZoneIdentifier: selectedCityIdentifier,
-                    weatherCondition: weatherConditionForSky(at: selectedCityIdentifier)
-                )
+                // Whose sky it is, looked up here rather than on every frame
+                // of a scrub
+                let skyCityIdentifier = selectedCityIdentifier
+                let skyCityName = selectedCityName
+                let skyWeatherCondition = weatherConditionForSky(at: skyCityIdentifier)
                 
                 ZStack {
-                    // Background
-                    AnalogClockCameraBackgroundLayer(
-                        isCameraBackgroundEnabled: isCameraBackgroundEnabled,
-                        staticCameraFrame: staticCameraFrame,
-                        cameraSessionController: cameraSessionController,
-                        cameraSaturation: cameraPreviewFilter == .blackAndWhite
-                            ? CameraFilterParameters.blackAndWhiteSaturation
-                            : 1,
-                        cameraContrast: cameraPreviewFilter == .blackAndWhite
-                            ? CameraFilterParameters.blackAndWhiteContrast
-                            : 1,
-                        isBlurFilterEnabled: cameraPreviewFilter == .blur,
-                        showSkyDot: showSkyDot,
-                        skyGradient: skyGradient,
-                        cloudsBottom: drawnCloudsBottom,
-                        cloudVariation: selectedCityName,
-                        selectedTimeZoneIdentifier: selectedCityIdentifier,
-                        timeOffset: timeOffset
-                    )
+                    // Background: the sky at the adjusted time, the only part
+                    // of this screen's backdrop a scrub redraws
+                    TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                        AnalogClockCameraBackgroundLayer(
+                            isCameraBackgroundEnabled: isCameraBackgroundEnabled,
+                            staticCameraFrame: staticCameraFrame,
+                            cameraSessionController: cameraSessionController,
+                            cameraSaturation: cameraPreviewFilter == .blackAndWhite
+                                ? CameraFilterParameters.blackAndWhiteSaturation
+                                : 1,
+                            cameraContrast: cameraPreviewFilter == .blackAndWhite
+                                ? CameraFilterParameters.blackAndWhiteContrast
+                                : 1,
+                            isBlurFilterEnabled: cameraPreviewFilter == .blur,
+                            showSkyDot: showSkyDot,
+                            skyGradient: SkyColorGradient(
+                                date: currentDate.addingTimeInterval(timeOffset),
+                                timeZoneIdentifier: skyCityIdentifier,
+                                weatherCondition: skyWeatherCondition
+                            ),
+                            cloudsBottom: drawnCloudsBottom,
+                            cloudVariation: skyCityName,
+                            selectedTimeZoneIdentifier: skyCityIdentifier,
+                            timeOffset: timeOffset
+                        )
+                    }
                     .overlay(alignment: .top) {
                         // Square darkening gradient at the top of the sky
                         if !isCameraBackgroundEnabled && showSkyDot {
@@ -1830,56 +1843,69 @@ struct AnalogClockFullView: View {
             }
             // Before the sheets and the cover, whose own weather keeps moving
             .weatherPaused(isCoveredByPresentation)
+            // The sheets that show the adjusted time read the offset through a
+            // TimeOffsetReader as well: read here once, it would have this
+            // view follow every scrub from then on
             .sheet(isPresented: $showDetailsSheet) {
                 if let cityId = selectedCityId,
                    let city = displayedClocks.first(where: { $0.id == cityId }) {
-                    SunriseSunsetSheet(
-                        cityName: city.localizedCityName,
-                        timeZoneIdentifier: city.timeZoneIdentifier,
-                        cityIdentifier: city.cityIdentifier,
-                        initialDate: currentDate,
-                        timeOffset: timeOffset
-                    )
+                    TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                        SunriseSunsetSheet(
+                            cityName: city.localizedCityName,
+                            timeZoneIdentifier: city.timeZoneIdentifier,
+                            cityIdentifier: city.cityIdentifier,
+                            initialDate: currentDate,
+                            timeOffset: timeOffset
+                        )
+                    }
                     .environmentObject(weatherManager)
                 } else {
-                    SunriseSunsetSheet(
-                        cityName: String(localized: "Local"),
-                        timeZoneIdentifier: TimeZone.current.identifier,
-                        initialDate: currentDate,
-                        timeOffset: timeOffset
-                    )
+                    TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                        SunriseSunsetSheet(
+                            cityName: String(localized: "Local"),
+                            timeZoneIdentifier: TimeZone.current.identifier,
+                            initialDate: currentDate,
+                            timeOffset: timeOffset
+                        )
+                    }
                     .environmentObject(weatherManager)
                 }
             }
             .sheet(isPresented: $showMoonPhaseView) {
-                MoonPhaseView(
-                    cityName: selectedCityName,
-                    timeZoneIdentifier: selectedTimeZone.identifier,
-                    cityIdentifier: selectedCityIdentifier,
-                    timeOffset: timeOffset
-                )
+                TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                    MoonPhaseView(
+                        cityName: selectedCityName,
+                        timeZoneIdentifier: selectedTimeZone.identifier,
+                        cityIdentifier: selectedCityIdentifier,
+                        timeOffset: timeOffset
+                    )
+                }
             }
             .sheet(isPresented: $showShareSheet) {
                 // Empty when there is no local time and no cities to share
                 if worldClocks.isEmpty && !showLocalTime {
                     ShareCitiesEmptyView()
                 } else {
-                    ShareCitiesSheet(
-                        worldClocks: $worldClocks,
-                        showSheet: $showShareSheet,
-                        currentDate: currentDate,
-                        timeOffset: timeOffset
-                    )
+                    TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                        ShareCitiesSheet(
+                            worldClocks: $worldClocks,
+                            showSheet: $showShareSheet,
+                            currentDate: currentDate,
+                            timeOffset: timeOffset
+                        )
+                    }
                     .environmentObject(weatherManager)
                 }
             }
             .sheet(isPresented: $showArrangeListSheet) {
-                ArrangeListView(
-                    worldClocks: $worldClocks,
-                    showSheet: $showArrangeListSheet,
-                    currentDate: currentDate,
-                    timeOffset: timeOffset
-                )
+                TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                    ArrangeListView(
+                        worldClocks: $worldClocks,
+                        showSheet: $showArrangeListSheet,
+                        currentDate: currentDate,
+                        timeOffset: timeOffset
+                    )
+                }
             }
             .onChange(of: showArrangeListSheet) { oldValue, newValue in
                 if oldValue && !newValue {
@@ -2107,7 +2133,8 @@ struct DoubleTapClockFaceTip: Tip {
 
 // MARK: - Analog Clock Face View
 struct AnalogClockFaceView: View {
-    let date: Date
+    /// The time right now, which the face shows `timeOffset` away from.
+    let now: Date
     @Binding var timeOffset: TimeInterval
     @Binding var showScrollTimeButtons: Bool
     let selectedTimeZone: TimeZone
@@ -2152,6 +2179,13 @@ struct AnalogClockFaceView: View {
     
     private let doubleTapTip = DoubleTapClockFaceTip()
 
+    /// The adjusted time the face shows. Worked out here, from the offset
+    /// the face reads anyway, rather than handed in by the Clock tab's root
+    /// view, which stays clear of reading it (see `TimeOffsetReader`).
+    private var date: Date {
+        now.addingTimeInterval(timeOffset)
+    }
+
     private func angleDegrees(at location: CGPoint, in size: CGFloat) -> Double {
         let center = CGPoint(x: size / 2, y: size / 2)
         let dx = Double(location.x - center.x)
@@ -2174,8 +2208,8 @@ struct AnalogClockFaceView: View {
         guard let oldTimeZone = TimeZone(identifier: oldTimeZoneId),
               let newTimeZone = TimeZone(identifier: newTimeZoneId) else { return }
 
-        let oldOffset = Double(oldTimeZone.secondsFromGMT(for: originalDate))
-        let newOffset = Double(newTimeZone.secondsFromGMT(for: originalDate))
+        let oldOffset = Double(oldTimeZone.secondsFromGMT(for: now))
+        let newOffset = Double(newTimeZone.secondsFromGMT(for: now))
         let deltaDegrees = normalizedAngleDelta((newOffset - oldOffset) / 240.0)
         guard deltaDegrees != 0 else { return }
 
@@ -2452,7 +2486,7 @@ struct AnalogClockFaceView: View {
     }
 
     private func clockHandAngle(in timeZone: TimeZone) -> Double {
-        let baseTime = getTime(in: timeZone, at: originalDate)
+        let baseTime = getTime(in: timeZone, at: now)
         let hourAngle = Double(baseTime.hour) * 15.0
         let minuteAngle = Double(baseTime.minute) * 0.25
         return hourAngle + minuteAngle + clockHandTimeOffsetDegrees
@@ -2506,11 +2540,6 @@ struct AnalogClockFaceView: View {
         }
         
         return result
-    }
-    
-    // 计算原始日期（不带偏移）
-    private var originalDate: Date {
-        date.addingTimeInterval(-timeOffset)
     }
     
     // Moon phase for the displayed day in the selected city, the same
@@ -2610,7 +2639,7 @@ struct AnalogClockFaceView: View {
             if showArcIndicator && timeOffset != 0 {
                 TimeOffsetArcView(
                     timeOffset: timeOffset,
-                    currentDate: originalDate,
+                    currentDate: now,
                     timeZone: selectedTimeZone,
                     size: size
                 )
@@ -3429,7 +3458,9 @@ struct DigitalTimeDisplayView: View {
     }
 
     let currentDate: Date
-    let timeOffset: TimeInterval
+    /// Only read by the Time page's digits and date, through a
+    /// `TimeOffsetReader`: a scrub redraws those two texts, not the pager.
+    @Binding var timeOffset: TimeInterval
     let selectedTimeZone: TimeZone
     let use24HourFormat: Bool
     let weather: CurrentWeather?
@@ -3461,7 +3492,7 @@ struct DigitalTimeDisplayView: View {
 
     init(
         currentDate: Date,
-        timeOffset: TimeInterval,
+        timeOffset: Binding<TimeInterval>,
         selectedTimeZone: TimeZone,
         use24HourFormat: Bool,
         weather: CurrentWeather?,
@@ -3484,7 +3515,7 @@ struct DigitalTimeDisplayView: View {
         onTimeTap: @escaping () -> Void
     ) {
         self.currentDate = currentDate
-        self.timeOffset = timeOffset
+        _timeOffset = timeOffset
         self.selectedTimeZone = selectedTimeZone
         self.use24HourFormat = use24HourFormat
         self.weather = weather
@@ -3505,10 +3536,6 @@ struct DigitalTimeDisplayView: View {
         self.isInOwnPane = isInOwnPane
         self.centeringHeight = centeringHeight
         self.onTimeTap = onTimeTap
-    }
-
-    private var adjustedDate: Date {
-        currentDate.addingTimeInterval(timeOffset)
     }
 
     private var hasConfiguredTimer: Bool {
@@ -3550,7 +3577,12 @@ struct DigitalTimeDisplayView: View {
         digitsBlockHeight(digitFontSize: digitFontSize(forAvailableHeight: height))
     }
 
-    private func formattedCurrentTime() -> String {
+    /// The time the Time page shows: the current one, `timeOffset` away.
+    private func adjustedDate(timeOffset: TimeInterval) -> Date {
+        currentDate.addingTimeInterval(timeOffset)
+    }
+
+    private func formattedTime(at date: Date) -> String {
         let formatter = DateFormatter()
         formatter.timeZone = selectedTimeZone
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -3559,11 +3591,11 @@ struct DigitalTimeDisplayView: View {
         } else {
             formatter.dateFormat = "h:mm"
         }
-        return formatter.string(from: adjustedDate)
+        return formatter.string(from: date)
     }
 
-    private func formattedDateText() -> String {
-        adjustedDate.formattedDate(style: dateStyle, timeZone: selectedTimeZone)
+    private func formattedDateText(at date: Date) -> String {
+        date.formattedDate(style: dateStyle, timeZone: selectedTimeZone)
     }
 
     private func timerRemainingSeconds(at date: Date) -> Int {
@@ -3612,13 +3644,15 @@ struct DigitalTimeDisplayView: View {
     private func timePage(digitFontSize: CGFloat) -> some View {
         VStack(spacing: 0) {
             Button(action: onTimeTap) {
-                Text(formattedCurrentTime())
-                    .font(.system(size: digitFontSize))
-                    .fontWeight(.light)
-                    .fontDesign(.rounded)
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                    .contentTransition(.numericText())
+                TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                    Text(formattedTime(at: adjustedDate(timeOffset: timeOffset)))
+                        .font(.system(size: digitFontSize))
+                        .fontWeight(.light)
+                        .fontDesign(.rounded)
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .contentTransition(.numericText())
+                }
             }
             .buttonStyle(.plain)
             .contentShape(Rectangle())
@@ -3630,11 +3664,13 @@ struct DigitalTimeDisplayView: View {
                         useCelsius: useCelsius
                     )
                 }
-                Text(formattedDateText())
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .blendMode(.plusLighter)
-                    .contentTransition(.numericText())
+                TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                    Text(formattedDateText(at: adjustedDate(timeOffset: timeOffset)))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .blendMode(.plusLighter)
+                        .contentTransition(.numericText())
+                }
             }
         }
     }
@@ -3703,8 +3739,9 @@ struct DigitalTimeDisplayView: View {
 
     @ViewBuilder
     private func stopwatchPage(digitFontSize: CGFloat) -> some View {
-        // Digits only redraw every frame while the stopwatch is running
-        TimelineView(.animation(paused: !stopwatch.isRunning)) { context in
+        // Digits only redraw while the stopwatch is running, as often as the
+        // hands on its face
+        TimelineView(.animation(minimumInterval: StopwatchClockFaceView.redrawInterval, paused: !stopwatch.isRunning)) { context in
             VStack(spacing: 0) {
                 Button(action: onStopwatchTap) {
                     Text(StopwatchTimeFormatter.string(from: stopwatch.elapsed(at: context.date)))
@@ -3718,7 +3755,7 @@ struct DigitalTimeDisplayView: View {
                         .blendMode(stopwatch.hasStarted ? .normal : .plusLighter)
                         // Roll the digits back to zero on Reset only. `hasStarted`
                         // also flips on Start, so the animation is nil for that
-                        // direction; per-frame TimelineView updates never animate.
+                        // direction; the TimelineView's own updates never animate.
                         .contentTransition(.numericText(countsDown: true))
                         .animation(
                             stopwatch.hasStarted ? nil : .spring(duration: 0.25),

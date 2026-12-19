@@ -152,6 +152,12 @@ struct StopwatchClockFaceView: View {
     /// The lap hand and the sweep that follows it.
     let lapHandColor: Color
 
+    /// How often the hands redraw while the stopwatch runs, and the digits
+    /// above the face with them: 30 times a second rather than on every
+    /// frame. The tip of the seconds hand moves about half a point between
+    /// two redraws.
+    static let redrawInterval: TimeInterval = 1.0 / 30
+
     private var numberRingRadius: CGFloat {
         size / 2 - 36
     }
@@ -185,8 +191,8 @@ struct StopwatchClockFaceView: View {
             )
             .allowsHitTesting(false)
 
-            // Hands redraw every frame only while the stopwatch is running
-            TimelineView(.animation(paused: !stopwatch.isRunning)) { context in
+            // Hands only redraw while the stopwatch is running
+            TimelineView(.animation(minimumInterval: Self.redrawInterval, paused: !stopwatch.isRunning)) { context in
                 let elapsed = stopwatch.elapsed(at: context.date)
                 let totalAngle = Self.secondsAngle(for: elapsed)
 

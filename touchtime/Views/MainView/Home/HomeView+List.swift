@@ -231,41 +231,45 @@ extension HomeView {
 
     private var countdownSection: some View {
         // Countdown Preview Section: pinned countdowns live below the
-        // timer, narrowed to the selected collection like the cities
-        HomeCountdownSection(
-            countdowns: displayedCountdowns,
-            now: currentDate.addingTimeInterval(timeOffset),
-            isCollapsed: isCountdownStackCollapsed,
-            // Neither animated; the stack slides the cards in
-            // and out itself
-            onCollapse: {
-                if displayedCountdowns.count > 1 {
-                    isCountdownStackCollapsed = true
+        // timer, narrowed to the selected collection like the cities. They
+        // count whole days, so they're built for the day the scrubbed time
+        // falls on, and again only once a scrub reaches another day
+        HomeCountdownDayReader(currentDate: $currentDate, timeOffset: $timeOffset) { day in
+            HomeCountdownSection(
+                countdowns: displayedCountdowns(at: day),
+                now: day,
+                isCollapsed: isCountdownStackCollapsed,
+                // Neither animated; the stack slides the cards in
+                // and out itself
+                onCollapse: {
+                    if displayedCountdownCount > 1 {
+                        isCountdownStackCollapsed = true
+                    }
+                },
+                onExpand: {
+                    isCountdownStackCollapsed = false
+                },
+                onTap: { item in
+                    if hapticEnabled {
+                        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                        impactFeedback.impactOccurred()
+                    }
+                    editingHomeCountdown = item
+                },
+                onUnpin: { item in
+                    unpinCountdown(item)
+                },
+                onShare: { item in
+                    countdownShareData = CountdownShareData(
+                        item: item,
+                        now: currentDate.addingTimeInterval(timeOffset)
+                    )
+                },
+                onArrange: {
+                    showArrangeListSheet = true
                 }
-            },
-            onExpand: {
-                isCountdownStackCollapsed = false
-            },
-            onTap: { item in
-                if hapticEnabled {
-                    let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-                    impactFeedback.impactOccurred()
-                }
-                editingHomeCountdown = item
-            },
-            onUnpin: { item in
-                unpinCountdown(item)
-            },
-            onShare: { item in
-                countdownShareData = CountdownShareData(
-                    item: item,
-                    now: currentDate.addingTimeInterval(timeOffset)
-                )
-            },
-            onArrange: {
-                showArrangeListSheet = true
-            }
-        )
+            )
+        }
     }
 
     @ViewBuilder

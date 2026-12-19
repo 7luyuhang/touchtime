@@ -1338,6 +1338,23 @@ struct ScrollTimeDotsIndicator: View, Animatable {
     }
 }
 
+// MARK: - Time Offset Reader
+/// Builds `content` from the time offset, reading it in a body of its own.
+///
+/// A view that reads `timeOffset` in its body is run again on every frame of
+/// a scrub, and rebuilds everything it declares. The List and Clock tabs'
+/// root views are far too large for that, so they never read the offset:
+/// where one only hands it on, to the sky or a sheet, it gives the binding
+/// to this reader instead, and a scrub rebuilds just `content`.
+struct TimeOffsetReader<Content: View>: View {
+    @Binding var timeOffset: TimeInterval
+    @ViewBuilder let content: (TimeInterval) -> Content
+
+    var body: some View {
+        content(timeOffset)
+    }
+}
+
 // MARK: - Event Editor View
 struct EventEditView: UIViewControllerRepresentable {
     @Binding var event: EKEvent?
