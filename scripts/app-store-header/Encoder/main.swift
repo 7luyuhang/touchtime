@@ -4,8 +4,8 @@
 //
 //  Turns the render app's screenshots into the header video: checks each
 //  one against the frame number it shows, cuts the canvas out of it, scales
-//  that up to the header's size, and writes the frames out as H.264 with a
-//  silent audio track.
+//  that up to the header's size, and writes the frames out as H.264. The
+//  header has no sound, so the video has no audio track.
 //
 //  Usage: encode <frames directory> <frames per second> <output.mp4>
 //
@@ -22,7 +22,6 @@ let headerSize = CGSize(width: 3840, height: 1646)
 /// five times the data to keep; the App Store encodes its own copies from
 /// this one anyway.
 let videoQuality = 0.9
-let audioSampleRate = 48_000
 
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data("encode: \(message)\n".utf8))
@@ -78,36 +77,6 @@ func headerImage(from screenshot: CIImage) -> CIImage {
     return scaled.cropped(to: CGRect(origin: .zero, size: headerSize))
 }
 
-/// Silence from one sample to another, for the audio track.
-func silence(from start: Int, to end: Int) throws -> CMSampleBuffer {
-    let bytesPerFrame = 4
-    let format = try CMAudioFormatDescription(audioStreamBasicDescription: AudioStreamBasicDescription(
-        mSampleRate: Float64(audioSampleRate),
-        mFormatID: kAudioFormatLinearPCM,
-        mFormatFlags: kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked,
-        mBytesPerPacket: UInt32(bytesPerFrame),
-        mFramesPerPacket: 1,
-        mBytesPerFrame: UInt32(bytesPerFrame),
-        mChannelsPerFrame: 2,
-        mBitsPerChannel: 16,
-        mReserved: 0
-    ))
-    let data = try CMBlockBuffer(length: (end - start) * bytesPerFrame)
-    try data.fillDataBytes(with: 0)
-    let timing = CMSampleTimingInfo(
-        duration: CMTime(value: 1, timescale: CMTimeScale(audioSampleRate)),
-        presentationTimeStamp: CMTime(value: CMTimeValue(start), timescale: CMTimeScale(audioSampleRate)),
-        decodeTimeStamp: .invalid
-    )
-    return try CMSampleBuffer(
-        dataBuffer: data,
-        formatDescription: format,
-        numSamples: end - start,
-        sampleTimings: [timing],
-        sampleSizes: [bytesPerFrame]
-    )
-}
-
 /// Writes the screenshots at `frameURLs`, in order, out as the header video.
 func writeVideo(from frameURLs: [URL], framesPerSecond: Int, to outputURL: URL) throws {
     // The screenshots are sRGB and the video is Rec. 709. They're converted
@@ -160,40 +129,9 @@ func writeVideo(from frameURLs: [URL], framesPerSecond: Int, to outputURL: URL) 
         ]
     )
 
-    // The header plays muted, and App Store Connect asks for no sound; the
-    // silent track is there for whatever expects a video to have one.
-    let audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-        AVFormatIDKey: kAudioFormatMPEG4AAC,
-        AVSampleRateKey: audioSampleRate,
-        AVNumberOfChannelsKey: 2,
-        AVEncoderBitRateKey: 128_000,
-    ])
-
     writer.add(videoInput)
-    writer.add(audioInput)
     guard writer.startWriting() else { fail("couldn't start writing: \(String(describing: writer.error))") }
     writer.startSession(atSourceTime: .zero)
-
-    // The writer takes its two tracks in step, and stops taking one while
-    // it waits for more of the other. So the silence goes in whenever
-    // there's room for it, a second at a time, and is finished with as soon
-    // as it's all in: the picture never waits for a turn of the silence's,
-    // and the writer never for more silence than there is.
-    let silentSampleCount = frameURLs.count * audioSampleRate / framesPerSecond
-    var silentSamplesWritten = 0
-    func writeSilenceIfReady() throws {
-        while silentSamplesWritten < silentSampleCount, audioInput.isReadyForMoreMediaData {
-            let end = min(silentSamplesWritten + audioSampleRate, silentSampleCount)
-            guard audioInput.append(try silence(from: silentSamplesWritten, to: end)) else {
-                fail("couldn't write the silence: \(String(describing: writer.error))")
-            }
-            silentSamplesWritten = end
-            if end == silentSampleCount {
-                audioInput.markAsFinished()
-            }
-        }
-    }
-    let pause = 0.002
 
     for (index, url) in frameURLs.enumerated() {
         let buffer = autoreleasepool { () -> CVPixelBuffer in
@@ -217,10 +155,8 @@ func writeVideo(from frameURLs: [URL], framesPerSecond: Int, to outputURL: URL) 
             return buffer
         }
 
-        try writeSilenceIfReady()
         while !videoInput.isReadyForMoreMediaData {
-            Thread.sleep(forTimeInterval: pause)
-            try writeSilenceIfReady()
+            Thread.sleep(forTimeInterval: 0.002)
         }
         let time = CMTimeMultiply(frameDuration, multiplier: Int32(index))
         guard pixelBuffers.append(buffer, withPresentationTime: time) else {
@@ -229,11 +165,6 @@ func writeVideo(from frameURLs: [URL], framesPerSecond: Int, to outputURL: URL) 
     }
     videoInput.markAsFinished()
 
-    try writeSilenceIfReady()
-    while silentSamplesWritten < silentSampleCount {
-        Thread.sleep(forTimeInterval: pause)
-        try writeSilenceIfReady()
-    }
     writer.endSession(atSourceTime: CMTimeMultiply(frameDuration, multiplier: Int32(frameURLs.count)))
     let finished = DispatchSemaphore(value: 0)
     writer.finishWriting { finished.signal() }

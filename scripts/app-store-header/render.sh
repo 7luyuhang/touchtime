@@ -1,8 +1,8 @@
 #!/bin/bash
 #
-# Renders the App Store product page header video: 3840 x 1646, a seamless
-# loop of the Slide to Adjust control on Liquid Glass, sliding a day through
-# the sky behind it.
+# Renders the App Store product page header video: 3840 x 1646, without
+# sound, a seamless loop of a day passing through the app's sky, its clouds
+# and its stars.
 #
 # Builds the render app out of the app's own sky, star and cloud sources,
 # steps it through the loop in a simulator made for the purpose, with a

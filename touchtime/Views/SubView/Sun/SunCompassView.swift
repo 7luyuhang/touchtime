@@ -6,11 +6,12 @@
 //  on the dial's track where it is in the sky, and in the middle the watch's
 //  Sun Compass triangle casting its shadow. Tapping the triangle goes live
 //  for Local, as on the watch: the sun now, on a dial that turns with the
-//  iPhone like the Compass app, and the iPhone's heading before the sun's
-//  azimuth in the card. For another city, tapping it says so and offers to
-//  switch to Local, live.
+//  iPhone like the Compass app, and the iPhone's heading before the azimuths
+//  in the cards. For another city, tapping it says so and offers to switch
+//  to Local, live.
 //  The moon button in the toolbar brings the moon in, on a track of its own
-//  opening inside the sun's, with its moonrise and moonset.
+//  opening inside the sun's, with its moonrise and moonset, and its card a
+//  swipe from the sun's.
 //  The pill at the bottom scrubs through time, as in the moon details.
 //  Opens full screen from the details' toolbar, or from the list's on the
 //  open iPhone Duo in landscape, with the details beside the list.
@@ -68,14 +69,14 @@ struct SunCompassView: View {
     /// moon details' does while its compass is open.
     @State private var isLive = false
     /// Which way the iPhone faces, which the stage turns the dial by and the
-    /// card shows before the sun's azimuth. Made the first time the view goes
-    /// live, which asks for location access.
+    /// cards show before the sun's and the moon's azimuths. Made the first
+    /// time the view goes live, which asks for location access.
     @State private var liveHeading: LiveHeading?
     /// Whether the alert another city's triangle shows has switched the
     /// compass to Local.
     @State private var showsLocal = false
-    /// Whether the moon's track is open inside the sun's, which the moon
-    /// button toggles.
+    /// Whether the moon's track is open inside the sun's, and its card a
+    /// swipe from the sun's, which the moon button toggles.
     @State private var showsMoon = false
     /// Whether the moon is on the dial: from the moon button opening its
     /// track until the track has closed again, after `showsMoon`.
@@ -83,6 +84,8 @@ struct SunCompassView: View {
     /// The moon button's taps so far, so only the last one's animation takes
     /// the moon off the dial.
     @State private var moonTaps = 0
+    /// The card swiped to, the sun's unless the moon's is.
+    @State private var scrolledCard: Card? = .sun
 
     /// An hour of scrubbing per 15 points of drag, as in the main view.
     private static let pointsPerHour: CGFloat = 15
@@ -95,6 +98,16 @@ struct SunCompassView: View {
     /// At regular width (the unfolded iPhone Duo) the card and the pill keep
     /// to Slide to Adjust's width in the list's phone-wide column.
     private static let maxControlsWidth: CGFloat = 398
+    /// Beside the content, with the cards' dots in it on the right.
+    private static let margin: CGFloat = 24
+    /// Of the border the cards scroll inside.
+    private nonisolated static let cardCornerRadius: CGFloat = 20
+
+    /// The cards under the dial.
+    private enum Card {
+        case sun
+        case moon
+    }
 
     private var scrubOffset: TimeInterval {
         accumulatedOffset + TimeInterval(dragOffset / Self.pointsPerHour) * 3600
@@ -158,7 +171,7 @@ struct SunCompassView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                    infoCard(for: position)
+                    infoCards(sun: position, moon: showsMoon ? moon : nil)
                         .frame(maxWidth: horizontalSizeClass == .regular ? Self.maxControlsWidth : nil)
 
                     VStack(spacing: 16) {
@@ -189,7 +202,7 @@ struct SunCompassView: View {
                     }
                     .frame(maxWidth: horizontalSizeClass == .regular ? Self.maxControlsWidth : nil)
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, Self.margin)
                 .padding(.top, 16)
                 .background {
                     // The clouds over the top, down to the dial, sized like the
@@ -211,6 +224,7 @@ struct SunCompassView: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
+            .keepsNavigationBarAsCardsScroll()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -258,29 +272,147 @@ struct SunCompassView: View {
         }
     }
 
-    /// The sun's direction and height, bordered like the moon details' card.
-    private func infoCard(for position: SolarCalculator.Position) -> some View {
+    /// The sun's card, and with the moon brought in, the moon's a swipe up
+    /// from it in the same border, the sun's titles then naming the sun, and
+    /// dots beside the border for which is showing. Bordered like the moon
+    /// details' card.
+    private func infoCards(sun position: SolarCalculator.Position, moon: SunCompassMoon?) -> some View {
+        let sunCard = infoCard(
+            azimuthTitle: moon == nil ? "Azimuth" : "Sun Azimuth",
+            azimuth: position.azimuth,
+            altitudeTitle: moon == nil ? "Altitude" : "Sun Altitude",
+            altitude: sunAltitudeText(for: position.altitude)
+        )
+        let moonCard = moon.map { moon in
+            infoCard(
+                azimuthTitle: "Moon Azimuth",
+                azimuth: moon.position.azimuth,
+                altitudeTitle: "Moon Altitude",
+                altitude: moonAltitudeText(for: moon)
+            )
+        }
+
+        // Unseen, making the border as tall as the taller card, which the
+        // cards then scroll through a page at a time
+        return ZStack {
+            sunCard
+            moonCard
+        }
+        .hidden()
+        .overlay {
+            ScrollView(.vertical) {
+                VStack(spacing: 0) {
+                    sunCard
+                        .containerRelativeFrame(.vertical)
+                        .overlay {
+                            if moonCard != nil {
+                                cardsDivider
+                            }
+                        }
+                        .id(Card.sun)
+
+                    if let moonCard {
+                        moonCard
+                            .containerRelativeFrame(.vertical)
+                            .id(Card.moon)
+                            .transition(.opacity)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.paging)
+            // The one more than half in, so the dots change halfway through
+            // a swipe
+            .scrollPosition(id: $scrolledCard, anchor: .center)
+            .scrollIndicators(.hidden)
+            // Still while the sun's card is alone
+            .scrollBounceBehavior(.basedOnSize, axes: .vertical)
+            // Within the border's corners, which the divider between the
+            // cards would otherwise cross
+            .clipShape(RoundedRectangle(cornerRadius: Self.cardCornerRadius, style: .continuous))
+        }
+        .background {
+            RoundedRectangle(cornerRadius: Self.cardCornerRadius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+                .blendMode(.plusLighter)
+        }
+        .overlay(alignment: .trailing) {
+            if moon != nil {
+                cardDots
+                    // In the margin beside the border
+                    .frame(width: Self.margin)
+                    .offset(x: Self.margin)
+                    .transition(.blurReplace)
+            }
+        }
+        .onChange(of: scrolledCard) { _, card in
+            // Swiped to, rather than back to the sun's as the moon's goes
+            if card != nil, showsMoon, hapticEnabled {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+        }
+    }
+
+    /// A direction and height.
+    private func infoCard(
+        azimuthTitle: LocalizedStringKey,
+        azimuth: Double,
+        altitudeTitle: LocalizedStringKey,
+        altitude: String
+    ) -> some View {
         VStack(spacing: 0) {
-            infoRow("Azimuth") {
-                AzimuthValue(azimuth: position.azimuth, liveHeading: isLive ? liveHeading : nil, isScrubbing: isScrubbing)
+            infoRow(azimuthTitle) {
+                AzimuthValue(azimuth: azimuth, liveHeading: isLive ? liveHeading : nil, isScrubbing: isScrubbing)
             }
 
-            Divider()
-                .overlay(.white.opacity(0.10))
-                .blendMode(.plusLighter)
+            cardDivider
                 .padding(.vertical, 16)
 
-            infoRow("Altitude") {
-                InfoValue(text: altitudeText(for: position.altitude), isScrubbing: isScrubbing)
+            infoRow(altitudeTitle) {
+                InfoValue(text: altitude, isScrubbing: isScrubbing)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 16)
-        .background {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
-                .blendMode(.plusLighter)
+    }
+
+    private var cardDivider: some View {
+        Divider()
+            .overlay(.white.opacity(0.10))
+            .blendMode(.plusLighter)
+    }
+
+    /// Under the sun's card, from border to border, between it and the
+    /// moon's as they scroll. Faded out within a corner's radius of the
+    /// border's top and bottom, where it would lie along the border as
+    /// either card comes to rest.
+    private var cardsDivider: some View {
+        Color.clear
+            .overlay(alignment: .bottom) {
+                cardDivider
+            }
+            .visualEffect { content, proxy in
+                // The sun's card's frame, the divider along its bottom
+                let card = proxy.frame(in: .scrollView(axis: .vertical))
+                let fromBorder = min(-card.minY, card.maxY)
+                return content.opacity(min(max(fromBorder / Self.cardCornerRadius, 0), 1))
+            }
+    }
+
+    /// Which card is showing, the sun's above the moon's as they scroll.
+    private var cardDots: some View {
+        VStack(spacing: 8) {
+            cardDot(isShowing: scrolledCard != .moon)
+            cardDot(isShowing: scrolledCard == .moon)
         }
+        .animation(.smooth(duration: 0.2), value: scrolledCard)
+    }
+
+    private func cardDot(isShowing: Bool) -> some View {
+        Circle()
+            .fill(.white.opacity(isShowing ? 1 : 0.3))
+            .frame(width: 6, height: 6)
+            .blendMode(.plusLighter)
     }
 
     private func infoRow(_ title: LocalizedStringKey, @ViewBuilder value: () -> some View) -> some View {
@@ -289,6 +421,8 @@ struct SunCompassView: View {
                 .font(.headline)
                 .foregroundStyle(.secondary)
                 .blendMode(.plusLighter)
+                // The sun's, as the moon comes and goes
+                .contentTransition(.numericText())
 
             Spacer()
 
@@ -296,11 +430,20 @@ struct SunCompassView: View {
         }
     }
 
-    private func altitudeText(for altitude: Double) -> String {
+    private func sunAltitudeText(for altitude: Double) -> String {
         guard altitude > SolarCalculator.horizonAltitude else {
             return String(localized: "Below Horizon")
         }
         return degreesText(max(0, SolarCalculator.apparentAltitude(geometric: altitude)))
+    }
+
+    /// Below the horizon by the same measure as its moonrise and moonset, as
+    /// in the moon details.
+    private func moonAltitudeText(for moon: SunCompassMoon) -> String {
+        guard moon.position.altitude > MoonAstronomy.riseSetAltitude else {
+            return String(localized: "Below Horizon")
+        }
+        return degreesText(max(0, moon.apparentAltitude))
     }
 
     private var scrubber: some View {
@@ -423,6 +566,10 @@ struct SunCompassView: View {
         let tap = moonTaps
         withAnimation(.smooth(duration: Self.moonTrackDuration)) {
             showsMoon = opening
+            if !opening {
+                // Back from the moon's card as it goes
+                scrolledCard = .sun
+            }
         } completion: {
             // Off once the track has closed. An earlier tap's animation
             // counts as done when it would have ended, though a later one may
@@ -599,9 +746,9 @@ struct SunCompassView: View {
 
 // MARK: - Card
 
-/// The sun's azimuth, and live, once the iPhone's heading is known, the
-/// heading before it, with the azimuth grayed like the card's titles. A view
-/// of its own, so only it redraws as the iPhone turns.
+/// The sun's or the moon's azimuth, and live, once the iPhone's heading is
+/// known, the heading before it, with the azimuth grayed like the card's
+/// titles. A view of its own, so only it redraws as the iPhone turns.
 private struct AzimuthValue: View {
     let azimuth: Double
     /// Nil unless live.
@@ -1028,4 +1175,20 @@ private func degreesText(_ degrees: Double) -> String {
         usage: .asProvided,
         numberFormatStyle: .number.precision(.fractionLength(0))
     ))
+}
+
+// MARK: - Navigation Bar Minimization
+
+private extension View {
+    /// From iOS 27 the navigation bar can minimize as a scroll view scrolls,
+    /// the cards' here as they're swiped to the moon's, taking the title with
+    /// it and giving the dial the height.
+    @ViewBuilder
+    func keepsNavigationBarAsCardsScroll() -> some View {
+        if #available(iOS 27.0, *) {
+            toolbarMinimizationBehavior(.never, for: .navigationBar)
+        } else {
+            self
+        }
+    }
 }

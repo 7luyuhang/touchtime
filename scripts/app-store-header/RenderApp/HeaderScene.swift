@@ -2,9 +2,9 @@
 //  HeaderScene.swift
 //  App Store product page header
 //
-//  One frame of the header: the app's sky at one moment of the day, its
-//  stars and clouds, and the Slide to Adjust control on Liquid Glass in the
-//  middle. All of it is drawn by the app's own sky, star and cloud code.
+//  One frame of the header: the app's sky at one moment of the day, with its
+//  stars and its clouds. All of it is drawn by the app's own sky, star and
+//  cloud code.
 //
 
 import SwiftUI
@@ -18,11 +18,23 @@ struct HeaderScene: View {
     /// of its height. The same as in the app's skies.
     private static let poleHeight = 0.4
 
-    /// How far down the canvas the clouds reach, as a share of its height,
-    /// and how much of that they take to thin out, so they keep to the top
-    /// and are gone by the control.
-    private static let cloudDepth = 0.5
-    private static let cloudFade = 0.7
+    /// Where the clouds are, down the canvas as shares of its height. On a
+    /// phone the App Store lays the status bar and the page's buttons over
+    /// the top two fifths of the header, so the clouds are at their thickest
+    /// below the buttons, with fewer of them behind the buttons, none behind
+    /// the status bar, and the horizon left clear.
+    ///
+    /// Where the clouds begin, with none of them above it.
+    private static let cloudTop = 0.2
+    /// Where there are as many of them as the sky has.
+    private static let cloudFull = 0.55
+    /// Where they start to thin out toward the horizon.
+    private static let cloudThinning = 0.65
+    /// Where the last of them are gone.
+    private static let cloudBottom = 1.0
+    /// How many steps the sky's cloud cover grows in, from none at `cloudTop`
+    /// to all of it at `cloudFull`.
+    private static let cloudSteps = 8
 
     var body: some View {
         let sky = SkyColorGradient(date: moment.date, timeZoneIdentifier: HeaderTimeline.timeZoneIdentifier)
@@ -37,13 +49,11 @@ struct HeaderScene: View {
                     .blendMode(.plusLighter)
 
                 clouds(over: sky, in: proxy.size)
-
-                SlidePill(tapeOffset: moment.tapeOffset)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .clipped()
-        // The app's skies are dark-mode only, and so is its glass over them
+        // The app's skies are dark-mode only
         .environment(\.colorScheme, .dark)
     }
 
@@ -76,8 +86,8 @@ struct HeaderScene: View {
         }
     }
 
-    /// The clouds across the top of the sky: this loop's, and the next
-    /// loop's as they take over from them.
+    /// The clouds across the sky: this loop's, and the next loop's as they
+    /// take over from them.
     private func clouds(over sky: SkyColorGradient, in size: CGSize) -> some View {
         let skylight = sky.cloudLighting(cover: HeaderTimeline.cloudCover)
         // In colors fitted to the display beforehand, as the sky's are
@@ -91,21 +101,49 @@ struct HeaderScene: View {
             ForEach(moment.clouds.indices, id: \.self) { index in
                 let pass = moment.clouds[index]
                 if pass.weight > 0 {
-                    CloudDriftView(
-                        cover: HeaderTimeline.cloudCover,
-                        lighting: lighting,
-                        skyHeight: size.height,
-                        bottomFade: Self.cloudFade,
-                        staticElapsed: pass.elapsed
-                    )
-                    .opacity(pass.weight)
-                    // Added up, the two sets make one sky's worth of cloud
-                    .blendMode(.plusLighter)
+                    // Toward the horizon the app's clouds thin out by
+                    // themselves, breaking up into fewer and smaller ones.
+                    // Toward the top they do the same here: the same clouds
+                    // are drawn under less and less cover, each where the
+                    // sky's cover has come down to it
+                    ForEach(1...Self.cloudSteps, id: \.self) { step in
+                        CloudDriftView(
+                            cover: HeaderTimeline.cloudCover * Float(step) / Float(Self.cloudSteps),
+                            lighting: lighting,
+                            skyHeight: size.height,
+                            bottomFade: 1 - Self.cloudThinning / Self.cloudBottom,
+                            staticElapsed: pass.elapsed
+                        )
+                        .opacity(pass.weight)
+                        .mask { Self.cloudShare(ofStep: step) }
+                        // Added up, the steps make one set of clouds, and
+                        // the two sets one sky's worth of cloud
+                        .blendMode(.plusLighter)
+                    }
                 }
             }
         }
         .compositingGroup()
-        .frame(height: size.height * Self.cloudDepth)
+        .frame(height: size.height * Self.cloudBottom)
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    /// How much of a step's clouds shows, down the height the clouds are
+    /// drawn over: all of them where the sky's cover has grown to the
+    /// step's, and none from where it's a step less or a step more, so that
+    /// from one step to the next the one's clouds turn into the other's. The
+    /// last step's, under the whole of the sky's cover, stay from there on
+    /// down.
+    private static func cloudShare(ofStep step: Int) -> LinearGradient {
+        func point(_ step: Int) -> UnitPoint {
+            let down = cloudTop + (cloudFull - cloudTop) * Double(step) / Double(cloudSteps)
+            return UnitPoint(x: 0.5, y: down / cloudBottom)
+        }
+        let isLast = step == cloudSteps
+        return LinearGradient(
+            colors: isLast ? [.clear, .black] : [.clear, .black, .clear],
+            startPoint: point(step - 1),
+            endPoint: point(isLast ? step : step + 1)
+        )
     }
 }

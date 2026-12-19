@@ -3,9 +3,8 @@
 //  App Store product page header
 //
 //  A simulator-only app that shows the header one frame at a time, for
-//  render.sh to take a screenshot of each. Liquid Glass is drawn by the
-//  system's compositor and shows up in no offscreen render, so the frames
-//  are taken off the screen itself.
+//  render.sh to take a screenshot of each, so the video is of the sky as
+//  the app's own code puts it on a screen.
 //
 
 import SwiftUI

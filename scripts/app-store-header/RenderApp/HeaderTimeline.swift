@@ -3,9 +3,9 @@
 //  App Store product page header
 //
 //  One loop of the header video: a day in the sky over one city, from noon
-//  round to the next noon, as the tick tape slides through it. Every frame
-//  is a pure function of its number, and frame `frameCount` would be frame 0
-//  again, so the video loops without a seam.
+//  round to the next noon. Every frame is a pure function of its number,
+//  and frame `frameCount` would be frame 0 again, so the video loops without
+//  a seam.
 //
 
 import Foundation
@@ -14,10 +14,6 @@ import Foundation
 struct HeaderMoment {
     /// The moment of the city's day the sky is drawn at.
     let date: Date
-    /// How far the tick tape has slid, in the app's points, whatever size
-    /// the header draws the control at. Later in the day is further right,
-    /// as it is under a finger in the app.
-    let tapeOffset: Double
     /// How far the stars have turned around the pole, in degrees.
     let starTurn: Double
     /// The clouds, as two sets of them to draw on top of each other: this
@@ -40,15 +36,12 @@ struct HeaderTimeline {
     /// to light the night.
     static let timeZoneIdentifier = "Europe/Copenhagen"
     private static let day = DateComponents(year: 2027, month: 3, day: 21, hour: 12)
-    /// How much of that sky is under cloud.
+    /// How much of that sky is under cloud, where its clouds are thickest.
     static let cloudCover: Float = 0.4
 
-    /// How far the tape slides in one loop, in the app's points. A whole
-    /// number of the tape's 50-point pattern (five ticks, 10 points apart),
-    /// so the ticks are back where they started when the loop is.
-    private static let tapeTravel = 600.0
-    /// How much the slide eases off around noon and midnight, as a share of
-    /// its mean speed: it never stops, but lingers on the day and the night.
+    /// How much the sky's passage eases off around noon and midnight, as a
+    /// share of its mean pace: it never stops, but lingers on the day and
+    /// the night.
     private static let easing = 0.65
     /// How far the stars turn in one loop, in degrees. A real night would
     /// swing them half way round; this is a slower sky, for a calmer header.
@@ -84,8 +77,8 @@ struct HeaderTimeline {
     func moment(atFrame frame: Int) -> HeaderMoment {
         // 0 at the loop's first frame, 1 where it starts over
         let phase = Double(frame) / Double(frameCount)
-        // How far the slide has got: with the phase at noon and at midnight,
-        // slowest there and fastest half way between them
+        // How far round the sky has got: with the phase at noon and at
+        // midnight, slowest there and fastest half way between them
         let progress = phase - Self.easing * sin(4 * .pi * phase) / (4 * .pi)
 
         let date = progress < 0.5
@@ -97,12 +90,17 @@ struct HeaderTimeline {
         // This loop's clouds, and the ones the next loop starts with, which
         // are where this loop's were a loop ago
         let elapsed = Self.cloudRate * seconds
+        // Half a frame on where a frame would fall on the handover's middle,
+        // with each set at exactly half: halved, every odd level of a set's
+        // colors rounds up, and that frame would come out a touch brighter
+        // than the ones around it
+        let handoverPhase = phase + (frameCount.isMultiple(of: 2) ? 0.5 / Double(frameCount) : 0)
         let handover = Self.smoothstep(
-            (phase - Self.cloudHandover.lowerBound) / (Self.cloudHandover.upperBound - Self.cloudHandover.lowerBound)
+            (handoverPhase - Self.cloudHandover.lowerBound)
+                / (Self.cloudHandover.upperBound - Self.cloudHandover.lowerBound)
         )
         return HeaderMoment(
             date: date,
-            tapeOffset: Self.tapeTravel * progress,
             // Out of sight by day, so where they start over doesn't show
             starTurn: Self.starTurn * (progress - 0.5),
             clouds: [
@@ -136,9 +134,9 @@ struct HeaderTimeline {
 ///
 /// The sky stands nearly still through the middle of the day and of the
 /// night and turns over in the couple of hours around sunset and sunrise, so
-/// a slide at an even pace through the clock would rush the part worth
-/// seeing. Paced by color instead, the sky and its clouds change as much in
-/// one second of the slide as in any other.
+/// a video at an even pace through the clock would rush the part worth
+/// seeing. Paced by color instead, the sky and its clouds change as much
+/// over one share of the passage as over any other.
 private struct SkyPassage {
     /// How many steps the passage is measured in: one every half minute.
     private static let stepCount = 1440

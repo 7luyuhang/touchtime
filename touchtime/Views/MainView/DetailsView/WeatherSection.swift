@@ -15,7 +15,6 @@ struct WeatherSection: View {
     let dailyWeather: DayWeather?
     let weeklyWeather: [DayWeather]
     let hourlyWeather: [HourWeather]
-    let recentPressureTrends: [PressureTrend]
     let loadAttempted: Bool
     let timeZoneIdentifier: String
     /// What the city's weather is looked up by, for the cards' complications.
@@ -111,7 +110,8 @@ struct WeatherSection: View {
                 PressureCard(
                     pressure: weather.pressure,
                     trend: weather.pressureTrend,
-                    recentTrends: recentPressureTrends,
+                    hourlyWeather: hourlyWeather,
+                    currentDate: currentDate,
                     timeZoneIdentifier: timeZoneIdentifier,
                     cityIdentifier: cityIdentifier,
                     shownInstrument: $shownInstrument

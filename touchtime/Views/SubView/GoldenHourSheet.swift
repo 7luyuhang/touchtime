@@ -49,7 +49,7 @@ struct GoldenHourSheet: View {
         if now >= goldenHour.start && now < goldenHour.end {
             return String(
                 format: String(localized: "Golden hour ends in %@"),
-                DaylightSheet.formatCountdown(goldenHour.end.timeIntervalSince(now))
+                DaylightSheet.formatCountdown(Self.shownTimeLeft(until: goldenHour.end, from: now))
             )
         }
         return String(
@@ -58,13 +58,22 @@ struct GoldenHourSheet: View {
         )
     }
 
+    /// From the current minute to the minute the golden hour ends, so the time
+    /// left agrees with the clock and the end time on the Golden Hour card.
+    /// Never under a minute: the golden hour runs a few seconds into the
+    /// minute it ends.
+    private static func shownTimeLeft(until end: Date, from now: Date) -> TimeInterval {
+        max(wholeMinutes(end) - wholeMinutes(now), 1) * 60
+    }
+
     /// From the minute the golden hour starts to the minute it ends, so the
     /// length agrees with the times on the Golden Hour card.
     private static func shownDuration(of goldenHour: DateInterval) -> TimeInterval {
-        func wholeMinutes(_ date: Date) -> TimeInterval {
-            (date.timeIntervalSinceReferenceDate / 60).rounded(.down)
-        }
-        return (wholeMinutes(goldenHour.end) - wholeMinutes(goldenHour.start)) * 60
+        (wholeMinutes(goldenHour.end) - wholeMinutes(goldenHour.start)) * 60
+    }
+
+    private static func wholeMinutes(_ date: Date) -> TimeInterval {
+        (date.timeIntervalSinceReferenceDate / 60).rounded(.down)
     }
 
     var body: some View {

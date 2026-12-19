@@ -1098,17 +1098,6 @@ struct CountdownDetailsView: View {
             }
             .navigationTitle(isEditing ? "" : String(localized: "New Countdown"))
             .navigationBarTitleDisplayMode(.inline)
-            // Only a new countdown raises the keyboard on arrival, in Event
-            // Name; an existing one, or one shared from another phone,
-            // already has a name and opens with its form in view. Focusing
-            // while the sheet is still animating in brings the keyboard up
-            // mid-transition, so wait for the presentation to settle first.
-            .task {
-                guard !isEditing, !isReceived else { return }
-                try? await Task.sleep(for: .milliseconds(250))
-                guard !Task.isCancelled else { return }
-                focusedField = .title
-            }
             .onDisappear {
                 // No explicit save button when editing: commit changes on dismiss.
                 guard isEditing, hasChanges, !trimmedTitle.isEmpty else { return }

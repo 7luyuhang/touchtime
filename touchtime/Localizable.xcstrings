@@ -24563,6 +24563,35 @@
         }
       }
     },
+    "Moon Altitude" : {
+      "comment" : "In the sun compass's moon card: how high the moon is above the horizon, with its degrees, e.g. 34°",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月の高度"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "달 고도"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月亮高度角"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月亮高度角"
+          }
+        }
+      }
+    },
     "Moon Azimuth" : {
       "localizations" : {
         "ja" : {
@@ -35850,6 +35879,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "日"
+          }
+        }
+      }
+    },
+    "Sun Altitude" : {
+      "comment" : "In the sun compass's sun card, with the moon's card beside it: how high the sun is above the horizon, with its degrees, e.g. 34°",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "太陽の高度"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "태양 고도"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "太阳高度角"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "太陽高度角"
           }
         }
       }

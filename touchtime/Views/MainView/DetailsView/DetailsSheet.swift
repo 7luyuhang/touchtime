@@ -131,10 +131,6 @@ struct SunriseSunsetSheet: View {
         weatherManager.hourlyWeatherData[cityIdentifier] ?? []
     }
 
-    private var recentPressureTrends: [PressureTrend] {
-        weatherManager.recentPressureTrendsData[cityIdentifier] ?? []
-    }
-
     private var weatherConditionForSky: WeatherCondition? {
         guard showWeather else { return nil }
         return currentWeather?.condition
@@ -369,7 +365,6 @@ struct SunriseSunsetSheet: View {
                             dailyWeather: dailyWeather,
                             weeklyWeather: weeklyWeather,
                             hourlyWeather: hourlyWeather,
-                            recentPressureTrends: recentPressureTrends,
                             loadAttempted: weatherLoadAttempted,
                             timeZoneIdentifier: timeZoneIdentifier,
                             cityIdentifier: cityIdentifier,
@@ -494,7 +489,6 @@ struct SunriseSunsetSheet: View {
                 guard showWeather else { return }
                 await weatherManager.getWeather(for: cityIdentifier)
                 weatherLoadAttempted = true
-                await weatherManager.getRecentPressureTrends(for: cityIdentifier)
             }
             .onReceive(timer) { now in
                 let calendar = Calendar.current
