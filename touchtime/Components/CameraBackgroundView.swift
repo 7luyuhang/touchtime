@@ -84,7 +84,7 @@ final class CameraSessionController: NSObject, ObservableObject {
     private let videoOutputQueue = DispatchQueue(label: "com.touchtime.camera.videoOutput", qos: .userInteractive)
     private let videoFrameDelegate = VideoFrameDelegate()
     /// The video output has sent a frame since the session started, so there
-    /// is one to capture. It starts a little after the preview.
+    /// is one to capture
     @Published private(set) var hasVideoFrame = false
     /// The zoom as the Camera app counts it: 1x on the main camera, 0.5x on
     /// the ultra wide
@@ -221,12 +221,10 @@ final class CameraSessionController: NSObject, ObservableObject {
                     self.session.addInput(input)
 
                     if self.session.canAddOutput(self.videoDataOutput) {
+                        // Not deferred to start after the preview, though only
+                        // capturing reads its frames: the capture button waits
+                        // for the first one
                         self.session.addOutput(self.videoDataOutput)
-                        // Only capturing reads its frames, so the preview
-                        // shouldn't wait for it to start
-                        if self.videoDataOutput.isDeferredStartSupported {
-                            self.videoDataOutput.isDeferredStartEnabled = true
-                        }
                         self.applyVideoOutputRotationAngle()
                     }
 
@@ -269,6 +267,13 @@ final class CameraSessionController: NSObject, ObservableObject {
         return await withCheckedContinuation { continuation in
             sessionQueue.async { [self] in
                 if self.session.isRunning {
+                    // It may have started again by itself after an
+                    // interruption, with no frame counted since it stopped
+                    self.videoFrameDelegate.notifyOnNextFrame { [weak self] in
+                        DispatchQueue.main.async {
+                            self?.hasVideoFrame = true
+                        }
+                    }
                     DispatchQueue.main.async {
                         self.isSessionRunning = true
                         self.sessionState = .running
@@ -315,7 +320,10 @@ final class CameraSessionController: NSObject, ObservableObject {
 
     func stopRunning() {
         sessionQueue.async {
-            if !self.session.isRunning {
+            // An interrupted session, as once the app has left for the
+            // background, isn't running, but starts again by itself when the
+            // interruption ends unless it's stopped as well
+            guard self.session.isRunning || self.session.isInterrupted else {
                 DispatchQueue.main.async {
                     self.isSessionRunning = false
                     self.hasVideoFrame = false
@@ -328,9 +336,7 @@ final class CameraSessionController: NSObject, ObservableObject {
                 self.sessionState = .stopping
             }
 
-            if self.session.isRunning {
-                self.session.stopRunning()
-            }
+            self.session.stopRunning()
 
             DispatchQueue.main.async {
                 self.isSessionRunning = false
@@ -513,6 +519,14 @@ private final class VideoFrameDelegate: NSObject, AVCaptureVideoDataOutputSample
     func reset(onNextFrame: @escaping @Sendable () -> Void) {
         lock.lock()
         _pixelBuffer = nil
+        self.onNextFrame = onNextFrame
+        lock.unlock()
+    }
+
+    /// Calls `onNextFrame` on the video output queue once the next frame
+    /// arrives, keeping the latest one
+    func notifyOnNextFrame(_ onNextFrame: @escaping @Sendable () -> Void) {
+        lock.lock()
         self.onNextFrame = onNextFrame
         lock.unlock()
     }

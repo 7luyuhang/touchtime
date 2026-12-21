@@ -32,13 +32,11 @@ struct DSTCard: View {
                         .blendMode(.plusLighter)
                         .frame(width: 24)
 
-                    HStack(spacing: 4) {
-                        Text("DST")
-                        Text(isStart ? String(localized: "Starts") : String(localized: "Ends"))
-                    }
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
-                    .blendMode(.plusLighter)
+                    Text(isStart ? String(localized: "DST Starts") : String(localized: "DST Ends"))
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
+                        .blendMode(.plusLighter)
+                        .minimumScaleFactor(0.8)
                 }
                 Spacer()
 
@@ -53,6 +51,9 @@ struct DSTCard: View {
                     }
                 }
                 .monospacedDigit()
+                // Without it, the stack can offer the title only half the row
+                // and cut it short even when the whole row fits
+                .layoutPriority(1)
 
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))

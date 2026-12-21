@@ -76,11 +76,12 @@ struct SunCompassView: View {
     /// compass to Local.
     @State private var showsLocal = false
     /// Whether the moon's track is open inside the sun's, and its card a
-    /// swipe from the sun's, which the moon button toggles.
-    @State private var showsMoon = false
-    /// Whether the moon is on the dial: from the moon button opening its
-    /// track until the track has closed again, after `showsMoon`.
-    @State private var isMoonOnDial = false
+    /// swipe from the sun's, which the moon button toggles. Left open, it's
+    /// open again the next time the compass opens.
+    @State private var showsMoon = UserDefaults.standard.bool(forKey: Self.showsMoonKey)
+    /// Whether the moon is on the dial: while its track is open, and until
+    /// it has closed again after `showsMoon`.
+    @State private var isMoonOnDial = UserDefaults.standard.bool(forKey: Self.showsMoonKey)
     /// The moon button's taps so far, so only the last one's animation takes
     /// the moon off the dial.
     @State private var moonTaps = 0
@@ -95,6 +96,8 @@ struct SunCompassView: View {
     private static let jumpSpring = Spring.smooth(duration: 0.8)
     /// How long the moon's track takes to open or close.
     private static let moonTrackDuration = 0.5
+    /// Keeps `showsMoon` for the next time the compass opens.
+    private static let showsMoonKey = "sunCompassShowsMoon"
     /// At regular width (the unfolded iPhone Duo) the card and the pill keep
     /// to Slide to Adjust's width in the list's phone-wide column.
     private static let maxControlsWidth: CGFloat = 398
@@ -559,6 +562,7 @@ struct SunCompassView: View {
         }
 
         let opening = !showsMoon
+        UserDefaults.standard.set(opening, forKey: Self.showsMoonKey)
         if opening {
             isMoonOnDial = true
         }
@@ -950,7 +954,7 @@ private struct SunCompassStage: View {
             let turn = (newAzimuth - oldAzimuth + 540).truncatingRemainder(dividingBy: 360) - 180
             displayedAzimuth = (displayedAzimuth ?? oldAzimuth) + turn
         }
-        .onChange(of: moon?.position.azimuth) { oldAzimuth, newAzimuth in
+        .onChange(of: moon?.position.azimuth, initial: true) { oldAzimuth, newAzimuth in
             guard let oldAzimuth, let newAzimuth, let displayedMoonAzimuth else {
                 // Straight there, coming onto the dial
                 displayedMoonAzimuth = newAzimuth

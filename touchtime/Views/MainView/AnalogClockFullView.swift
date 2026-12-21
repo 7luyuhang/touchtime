@@ -16,17 +16,6 @@ import TipKit
 import Photos
 
 struct AnalogClockFullView: View {
-    private enum CameraPreviewFilter {
-        case standard
-        case blur
-        case blackAndWhite
-    }
-
-    private enum CameraFilterParameters {
-        static let blackAndWhiteSaturation = 0.0
-        static let blackAndWhiteContrast = 1.25
-    }
-
     // Regular width (the unfolded iPhone Duo, either way up): the clock, and
     // Slide to Adjust under it, stop at about a phone's width, leaving the
     // rest of the space to the digital time above and the controls below
@@ -919,12 +908,8 @@ struct AnalogClockFullView: View {
     private var cameraControls: some View {
         AnalogClockCameraToolbarControls(
             isCameraBackgroundEnabled: isCameraBackgroundEnabled,
-            isStandardSelected: cameraPreviewFilter == .standard,
-            isBlurSelected: cameraPreviewFilter == .blur,
-            isBlackAndWhiteSelected: cameraPreviewFilter == .blackAndWhite,
-            onSelectStandard: { setCameraFilter(.standard) },
-            onSelectBlur: { setCameraFilter(.blur) },
-            onSelectBlackAndWhite: { setCameraFilter(.blackAndWhite) },
+            filter: cameraPreviewFilter,
+            onSelectFilter: setCameraFilter,
             onFlipCamera: handleCameraFlip,
             onEnableCamera: handleCameraToggle
         )
@@ -1197,6 +1182,14 @@ struct AnalogClockFullView: View {
         disableCameraBackground()
     }
 
+    /// Closes the camera behind the clock as the details sheet over it turns
+    /// into one itself, including a toggle that is still preparing: only one
+    /// camera runs at a time.
+    private func handleDetailsCameraOpened() {
+        guard isCameraBackgroundEnabled || isCameraPreparing else { return }
+        disableCameraBackground()
+    }
+
     private func handleCameraFlip() {
         triggerLightHaptic()
         cameraSessionController.flipCamera()
@@ -1219,38 +1212,12 @@ struct AnalogClockFullView: View {
         }
     }
 
-    private func hasPhotoLibraryAddAccess(_ status: PHAuthorizationStatus) -> Bool {
-        switch status {
-        case .authorized, .limited:
-            return true
-        case .notDetermined, .denied, .restricted:
-            return false
-        @unknown default:
-            return false
-        }
-    }
-
-    private func requestPhotoLibraryAddAccess() async -> Bool {
-        let currentStatus = PHPhotoLibrary.authorizationStatus(for: .addOnly)
-        if currentStatus != .notDetermined {
-            return hasPhotoLibraryAddAccess(currentStatus)
-        }
-
-        let updatedStatus = await withCheckedContinuation { continuation in
-            PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-                continuation.resume(returning: status)
-            }
-        }
-
-        return hasPhotoLibraryAddAccess(updatedStatus)
-    }
-
     private func handleCapturePhoto() {
         guard cameraSessionController.hasVideoFrame else { return }
         triggerLightHaptic()
 
         Task { @MainActor in
-            let hasPhotoAccess = await requestPhotoLibraryAddAccess()
+            let hasPhotoAccess = await PHPhotoLibrary.requestAddAccess()
             guard hasPhotoAccess else {
                 showCameraAlert(
                     title: String(localized: "Photo Access Needed"),
@@ -1678,12 +1645,8 @@ struct AnalogClockFullView: View {
                             isCameraBackgroundEnabled: isCameraBackgroundEnabled,
                             staticCameraFrame: staticCameraFrame,
                             cameraSessionController: cameraSessionController,
-                            cameraSaturation: cameraPreviewFilter == .blackAndWhite
-                                ? CameraFilterParameters.blackAndWhiteSaturation
-                                : 1,
-                            cameraContrast: cameraPreviewFilter == .blackAndWhite
-                                ? CameraFilterParameters.blackAndWhiteContrast
-                                : 1,
+                            cameraSaturation: cameraPreviewFilter.saturation,
+                            cameraContrast: cameraPreviewFilter.contrast,
                             isBlurFilterEnabled: cameraPreviewFilter == .blur,
                             showSkyDot: showSkyDot,
                             skyGradient: SkyColorGradient(
@@ -1855,7 +1818,8 @@ struct AnalogClockFullView: View {
                             timeZoneIdentifier: city.timeZoneIdentifier,
                             cityIdentifier: city.cityIdentifier,
                             initialDate: currentDate,
-                            timeOffset: timeOffset
+                            timeOffset: timeOffset,
+                            onCameraOpened: handleDetailsCameraOpened
                         )
                     }
                     .environmentObject(weatherManager)
@@ -1865,7 +1829,8 @@ struct AnalogClockFullView: View {
                             cityName: String(localized: "Local"),
                             timeZoneIdentifier: TimeZone.current.identifier,
                             initialDate: currentDate,
-                            timeOffset: timeOffset
+                            timeOffset: timeOffset,
+                            onCameraOpened: handleDetailsCameraOpened
                         )
                     }
                     .environmentObject(weatherManager)

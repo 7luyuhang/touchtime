@@ -362,6 +362,9 @@ private struct WindMarks: View, Animatable {
                 .position(layout.point(atDegrees: direction + 180, radius: layout.trackRadius))
         }
         .frame(width: layout.diameter, height: layout.diameter)
+        // Flattened into one image first: drawn piece by piece in the sheet,
+        // the ring and the arrow pale where the lines run in under them.
+        .drawingGroup()
     }
 
     /// A line along the radius at `degrees`, from `radius` in to where it fades

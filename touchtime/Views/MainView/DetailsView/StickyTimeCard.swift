@@ -19,6 +19,9 @@ struct StickyTimeCard: View {
     let weather: CurrentWeather?
     let skyWeatherCondition: WeatherCondition?
     let dateFormat: DetailsDateFormat
+    /// Off over the camera, where the card is clear glass alone, whether or
+    /// not the sky is on in Settings.
+    var showsSky = true
 
     @AppStorage("showWeather") private var showWeather = false
     @AppStorage("useCelsius") private var useCelsius = true
@@ -85,7 +88,7 @@ struct StickyTimeCard: View {
                 .padding(.bottom, -4)
             }
             .background(
-                showSkyDot ?
+                showSkyDot && showsSky ?
                 StickyTimeSky(
                     date: currentDate.addingTimeInterval(timeOffset),
                     timeZoneIdentifier: cityIdentifier,

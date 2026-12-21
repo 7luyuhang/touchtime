@@ -173,7 +173,8 @@ private struct DotsGlobePane: View {
                 timeZoneIdentifiers: timeZoneIdentifiers,
                 date: date,
                 morph: isGlobe ? 1 : 0,
-                orientation: motion.orientation(at: context.date, spinSpeed: spinSpeed)
+                orientation: motion.orientation(at: context.date, spinSpeed: spinSpeed),
+                showsOutline: true
             )
         }
         .onGeometryChange(for: CGSize.self) { proxy in
