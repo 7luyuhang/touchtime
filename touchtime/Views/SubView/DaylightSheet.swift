@@ -13,10 +13,17 @@ struct DaylightSheet: View {
     /// What the sun over the city is looked up by.
     let cityIdentifier: String
     let timeOffset: TimeInterval
+    let dateFormat: DetailsDateFormat
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @State private var currentDate: Date = Date()
+    @State private var currentDetent = Self.todayDetent
+
+    /// Just tall enough for today's bar. Pulled up from there, the sheet opens
+    /// up to the whole year.
+    private static let todayHeight: CGFloat = 200
+    private static let todayDetent = PresentationDetent.height(todayHeight)
 
     // Timer to keep the sun indicator and countdown live
     let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -27,6 +34,47 @@ struct DaylightSheet: View {
 
     private var timeZone: TimeZone {
         TimeZone(identifier: timeZoneIdentifier) ?? .current
+    }
+
+    /// The months of the year in the city: the current one by its today, the
+    /// others by their middle day.
+    private var months: [DaylightMonth] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = .current
+        calendar.timeZone = timeZone
+        let names = calendar.standaloneMonthSymbols
+        let shortNames = calendar.shortStandaloneMonthSymbols
+        let today = calendar.dateComponents([.year, .month], from: adjustedDate)
+
+        return (1...12).map { month in
+            let isCurrent = month == today.month
+            let middle = DateComponents(year: today.year, month: month, day: 15, hour: 12)
+            let date = isCurrent ? adjustedDate : calendar.date(from: middle) ?? adjustedDate
+            return DaylightMonth(
+                id: month,
+                name: names[month - 1],
+                shortName: shortNames[month - 1],
+                date: date,
+                daylight: daylightText(on: date),
+                isCurrent: isCurrent
+            )
+        }
+    }
+
+    /// How long the sun is up, in whole minutes like the card the sheet opens
+    /// from.
+    private func daylightText(on date: Date) -> String {
+        guard let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) else {
+            return ""
+        }
+        let events = SolarCalculator.events(
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            date: date,
+            timeZone: timeZone
+        )
+        let minutes = (events.sunset.timeIntervalSince(events.sunrise) / 60).rounded(.down)
+        return Self.formatCountdown(minutes * 60)
     }
 
     // Countdown to the next sunrise (day starts) or sunset (day ends)
@@ -65,6 +113,46 @@ struct DaylightSheet: View {
         return String(format: String(localized: "Day starts in %@"), Self.formatCountdown(tomorrowEvents.sunrise.timeIntervalSince(now)))
     }
 
+    /// The longest day of the city's year and how long the sun is up on it.
+    private var longestDaylightText: String? {
+        guard let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) else {
+            return nil
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+
+        // The first day of summer, which starts in June or, south of the
+        // equator, in December
+        let summerDay = DateComponents(
+            year: calendar.component(.year, from: adjustedDate),
+            month: coords.latitude < 0 ? 12 : 6,
+            day: 30
+        )
+        guard let date = calendar.date(from: summerDay) else {
+            return nil
+        }
+        let solstice = SeasonPeriod(containing: date, latitude: coords.latitude, timeZone: timeZone).start
+        let events = SolarCalculator.events(
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            date: solstice,
+            timeZone: timeZone
+        )
+
+        // The events are cut off at midnight, but far enough north the sun sets
+        // later than that, if at all. The day is twice its longer half then
+        let morning = events.solarNoon.timeIntervalSince(events.sunrise)
+        let afternoon = events.sunset.timeIntervalSince(events.solarNoon)
+        let isCutOff = abs(morning - afternoon) > 60
+        let duration = isCutOff ? min(max(morning, afternoon) * 2, 86400) : morning + afternoon
+
+        return String(
+            format: String(localized: "Longest daylight: %@ · %@"),
+            DaylightCard.formatDuration(duration),
+            dateFormat.monthDay(solstice)
+        )
+    }
+
     /// e.g. "2 hrs, 5 mins", rounded up to the minute
     static func formatCountdown(_ interval: TimeInterval) -> String {
         let totalMinutes = max(Int((interval / 60).rounded(.up)), 0)
@@ -84,25 +172,44 @@ struct DaylightSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 24) {
-                DaylightIndicatorBar(
-                    date: adjustedDate,
-                    timeZoneIdentifier: timeZoneIdentifier,
-                    cityIdentifier: cityIdentifier
-                )
+        // Here and not in the GeometryReader, which runs for every frame the
+        // sheet is pulled
+        let months = self.months
+        let caption = currentDetent == .large ? longestDaylightText : countdownText
 
-                if let countdown = countdownText {
-                    Text(countdown)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
+        NavigationStack {
+            GeometryReader { geometry in
+                VStack(spacing: 24) {
+                    DaylightYear(
+                        months: months,
+                        timeZoneIdentifier: timeZoneIdentifier,
+                        cityIdentifier: cityIdentifier,
+                        // The detent's height has the navigation bar in it
+                        pull: max(geometry.size.height + geometry.safeAreaInsets.top - Self.todayHeight, 0)
+                    )
+
+                    if let caption {
+                        ZStack {
+                            Text(caption)
+                                .font(.subheadline.weight(.medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .foregroundStyle(.secondary)
+                                .id(caption)
+                                .transition(.blurReplace)
+                        }
                         .blendMode(.plusLighter)
-                        .contentTransition(.numericText(countsDown: true))
-                        .animation(.spring(), value: countdown)
+                        // As wide as the sheet, or the line that goes would
+                        // jump to where the one that comes starts
+                        .frame(maxWidth: .infinity)
+                        .animation(.spring(), value: caption)
+                        .geometryGroup()
+                    }
                 }
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
-            .padding(.horizontal, 24)
-            .frame(maxHeight: .infinity, alignment: .center)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -123,12 +230,160 @@ struct DaylightSheet: View {
             }
             .onReceive(timer) { now in
                 let calendar = Calendar.current
-                if calendar.component(.minute, from: now) != calendar.component(.minute, from: currentDate) {
+                if !calendar.isDate(now, equalTo: currentDate, toGranularity: .minute) {
                     currentDate = now
                 }
             }
-            .presentationDetents([.height(200)])
+            .onChange(of: currentDetent) { _, newDetent in
+                if newDetent == .large && hapticEnabled {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            }
         }
+        .presentationDetents([Self.todayDetent, .large], selection: $currentDetent)
+        .presentationDragIndicator(.visible)
+    }
+}
+
+/// A month of the year the Daylight sheet opens up to, shown by one of its
+/// days.
+private struct DaylightMonth: Identifiable {
+    /// 1 to 12
+    let id: Int
+    let name: String
+    let shortName: String
+    let date: Date
+    let daylight: String
+    let isCurrent: Bool
+}
+
+/// The year's months, a bar each, one under the other, with the hours of the
+/// day above them. There is only today's bar until the sheet is pulled up:
+/// then the other months come in around it as there's room for them.
+private struct DaylightYear: View {
+    let months: [DaylightMonth]
+    let timeZoneIdentifier: String
+    let cityIdentifier: String
+    /// How much taller the sheet is than today's bar alone needs it.
+    let pull: CGFloat
+
+    // What the months' names take beside the bars, and the hours above them
+    @ScaledMetric(relativeTo: .subheadline) private var namesWidth: CGFloat = 44
+    @ScaledMetric(relativeTo: .caption2) private var hoursHeight: CGFloat = 34
+
+    var body: some View {
+        // Today's bar first makes room for its name and the hours. It gets a
+        // little thinner too, as all twelve have to fit on the shortest iPhone
+        let openness = min(pull / 50, 1)
+        let barHeight = 36 - 4 * openness
+        // All that was pulled, and half of the margins above and below
+        let height = 36 + pull + 24 * openness
+        let barsHeight = height - hoursHeight * openness
+
+        // Today's bar moves steadily from the one place there was to its own
+        // among the twelve. The others keep close to it until they can spread
+        // out over the whole height, and wait at the edge while they don't fit
+        let currentMonth = months.first(where: \.isCurrent)?.id ?? 1
+        let lastY = barsHeight - barHeight
+        let step = lastY / 11
+        let spacing = max(step, barHeight + 4)
+
+        ZStack(alignment: .top) {
+            DayBarHours()
+                .frame(height: hoursHeight - 10)
+                .padding(.leading, namesWidth)
+                .comesIntoFocus(2 * openness - 1, blur: 10)
+                .blendMode(.plusLighter)
+
+            ForEach(months) { month in
+                let y = step * CGFloat(currentMonth - 1) + spacing * CGFloat(month.id - currentMonth)
+                // How much of its bar is out from behind its neighbor
+                let room = (spacing - max(-y, y - lastY)) / barHeight
+
+                DaylightIndicatorBar(
+                    date: month.date,
+                    timeZoneIdentifier: timeZoneIdentifier,
+                    cityIdentifier: cityIdentifier,
+                    showsSun: month.isCurrent,
+                    starShift: month.isCurrent ? 0 : 0.618 * CGFloat(month.id)
+                )
+                // The others have the size they end up with all along, or they
+                // would all be drawn anew when the sheet is let go
+                .frame(height: month.isCurrent ? barHeight : 32)
+                .padding(.leading, month.isCurrent ? namesWidth * openness : namesWidth)
+                .comesIntoFocus(room, blur: 16)
+                .overlay(alignment: .leading) {
+                    Text(month.shortName)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(month.isCurrent ? .primary : .secondary)
+                        .comesIntoFocus(min(2 * room - 1, 2 * openness - 1), blur: 10)
+                        .blendMode(.plusLighter)
+                }
+                .accessibilityElement()
+                .accessibilityLabel(month.name)
+                .accessibilityValue(month.daylight)
+                .accessibilityHidden(room < 1)
+                // Let go, the sheet springs to a detent and takes groups and
+                // glass along, but can leave a lone text or shape to jump
+                // there ahead of them
+                .geometryGroup()
+                .offset(y: height - barsHeight + min(max(y, 0), lastY))
+                // Today's in front, and each behind its neighbor on that side
+                .zIndex(-Double(abs(month.id - currentMonth)))
+            }
+        }
+        .frame(height: height, alignment: .top)
+    }
+}
+
+private extension View {
+    /// Fades the view in out of a blur as `focus` goes from 0 to 1, right
+    /// under the finger. Let go, the sheet is laid out at its detent at once
+    /// and UIKit springs it there, but leaves the blur and the opacity to
+    /// animate on their own.
+    func comesIntoFocus(_ focus: CGFloat, blur radius: CGFloat) -> some View {
+        let focus = min(max(focus, 0), 1)
+        let isLetGo = UIView.inheritedAnimationDuration > 0
+        return animation(isLetGo ? .smooth(duration: focus > 0 ? 0.25 : 0.15) : nil) {
+            $0.blur(radius: radius * (1 - focus))
+                .opacity(min(2 * focus, 1))
+        }
+    }
+}
+
+/// The hours along the top of the day bars: a tick each, numbered every six.
+private struct DayBarHours: View {
+    @AppStorage("use24HourFormat") private var use24HourFormat = false
+
+    private func number(for hour: Int) -> String {
+        if use24HourFormat {
+            return String(format: "%02d", hour % 24)
+        }
+        return String(hour % 12 == 0 ? 12 : hour % 12)
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ForEach(0...24, id: \.self) { hour in
+                let isNumbered = hour.isMultiple(of: 6)
+
+                VStack(spacing: 4) {
+                    if isNumbered {
+                        Text(number(for: hour))
+                            .font(.caption2.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    Capsule()
+                        .fill(.white.opacity(isNumbered ? 0.5 : 0.2))
+                        .frame(width: 1.5, height: 5)
+                }
+                .fixedSize()
+                .frame(width: 0, height: geometry.size.height, alignment: .bottom)
+                .offset(x: DayBarSun.centerX(at: Double(hour) / 24, barWidth: geometry.size.width))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -138,12 +393,15 @@ private struct DaylightIndicatorBar: View {
     let date: Date
     let timeZoneIdentifier: String
     let cityIdentifier: String
+    let showsSun: Bool
+    /// How far along the bar the stars are moved, in bar widths, so that the
+    /// bars of a year don't all have the same ones.
+    let starShift: CGFloat
 
     private static let sampleCount = 288 // one sky sample every 5 minutes
     // Gaussian smoothing window (±30 min) applied to the sampled sky colors
     // in OKLab space, softening the night/twilight/day seams.
     private static let smoothingRadius = 6
-    private static let barHeight: CGFloat = 36
 
     private struct TimelineStar: Identifiable {
         let id: Int
@@ -171,25 +429,25 @@ private struct DaylightIndicatorBar: View {
         .init(id: 13, x: 0.980, y: 0.72, size: 0.8)
     ]
 
-    private var dayInterval: DateInterval {
-        DayBarTimeline(date: date, timeZoneIdentifier: timeZoneIdentifier).day
+    /// The sky over the city through the day, midnight to midnight.
+    private var skies: [SkyColorGradient] {
+        let day = DayBarTimeline(date: date, timeZoneIdentifier: timeZoneIdentifier).day
+        return (0...Self.sampleCount).map { index in
+            let sampleDate = day.start.addingTimeInterval(
+                Double(index) / Double(Self.sampleCount) * day.duration
+            )
+            return SkyColorGradient(date: sampleDate, timeZoneIdentifier: cityIdentifier)
+        }
     }
 
-    private var gradientColors: [Color] {
-        let interval = dayInterval
-        let samples: [SIMD3<Double>] = (0...Self.sampleCount).map { index in
-            let sampleDate = interval.start.addingTimeInterval(
-                Double(index) / Double(Self.sampleCount) * interval.duration
-            )
-            let stops = SkyColorGradient(
-                date: sampleDate,
-                timeZoneIdentifier: cityIdentifier
-            ).oklabStops
+    private static func gradientColors(of skies: [SkyColorGradient]) -> [Color] {
+        let samples = skies.map { sky in
+            let stops = sky.oklabStops
             // Blend the mid-sky and lower-sky stops so daytime stays blue
             // while sunrise/sunset keep their warm horizon glow.
             return (stops[2] + stops[3]) * 0.5
         }
-        return Self.gaussianSmoothed(samples).map { SkyColorGradient.color(fromOKLab: $0) }
+        return gaussianSmoothed(samples).map { SkyColorGradient.color(fromOKLab: $0) }
     }
 
     // Gaussian blur along the time axis, performed in OKLab so hues blend
@@ -215,65 +473,56 @@ private struct DaylightIndicatorBar: View {
         }
     }
 
-    private var starMaskColors: [Color] {
-        let interval = dayInterval
-        return (0...Self.sampleCount).map { index in
-            let sampleDate = interval.start.addingTimeInterval(
-                Double(index) / Double(Self.sampleCount) * interval.duration
-            )
-            let starOpacity = SkyColorGradient(
-                date: sampleDate,
-                timeZoneIdentifier: cityIdentifier
-            ).starOpacity
-            return .white.opacity(starOpacity)
-        }
+    /// The day laid along the bar as the sun and the hours are, from half a
+    /// disc in at either end.
+    private static func dayGradient(_ colors: [Color], barWidth: CGFloat) -> LinearGradient {
+        let inset = DayBarSun.centerX(at: 0, barWidth: barWidth) / max(barWidth, 1)
+        return LinearGradient(
+            colors: colors,
+            startPoint: UnitPoint(x: inset, y: 0.5),
+            endPoint: UnitPoint(x: 1 - inset, y: 0.5)
+        )
     }
 
     var body: some View {
+        // Here and not in the GeometryReader, as the bar's width changes while
+        // the sheet is pulled and its sky doesn't
+        let skies = self.skies
+        let skyColors = Self.gradientColors(of: skies)
+        let starMaskColors = skies.map { Color.white.opacity($0.starOpacity) }
+
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: gradientColors,
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(width: geometry.size.width, height: Self.barHeight)
+                    .fill(Self.dayGradient(skyColors, barWidth: geometry.size.width))
                     .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 ZStack {
                     ForEach(Self.timelineStars) { star in
                         StarParticle(size: star.size)
                             .position(
-                                x: star.x * geometry.size.width,
-                                y: star.y * Self.barHeight
+                                x: (star.x + starShift).truncatingRemainder(dividingBy: 1) * geometry.size.width,
+                                y: star.y * geometry.size.height
                             )
                     }
                 }
-                .frame(width: geometry.size.width, height: Self.barHeight)
                 .mask {
-                    LinearGradient(
-                        colors: starMaskColors,
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
+                    Self.dayGradient(starMaskColors, barWidth: geometry.size.width)
                 }
                 .blendMode(.plusLighter)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .allowsHitTesting(false)
 
-                DayBarSun(
-                    date: date,
-                    timeZoneIdentifier: timeZoneIdentifier,
-                    cityIdentifier: cityIdentifier,
-                    barWidth: geometry.size.width
-                )
+                if showsSun {
+                    DayBarSun(
+                        date: date,
+                        timeZoneIdentifier: timeZoneIdentifier,
+                        cityIdentifier: cityIdentifier,
+                        barWidth: geometry.size.width
+                    )
+                }
             }
-            .frame(width: geometry.size.width, height: Self.barHeight)
         }
-        .frame(height: Self.barHeight)
     }
 }
 
@@ -355,6 +604,7 @@ struct DayBarSun: View {
                 .blendMode(.plusLighter)
         }
         .frame(width: Self.size, height: Self.size)
+        .geometryGroup()
         .offset(x: Self.centerX(at: dayProgress, barWidth: barWidth) - Self.size / 2)
         .animation(.spring(), value: dayProgress)
     }

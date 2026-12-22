@@ -54,8 +54,11 @@ struct DaylightCard: View {
 
     private var duration: String {
         guard let start = sunrise, let end = sunset else { return "-" }
+        return Self.formatDuration(end.timeIntervalSince(start))
+    }
 
-        let duration = end.timeIntervalSince(start)
+    /// e.g. "9h 16m", in whole minutes
+    static func formatDuration(_ duration: TimeInterval) -> String {
         let hours = Int(duration) / 3600
         let minutes = Int(duration) % 3600 / 60
 

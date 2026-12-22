@@ -55,14 +55,16 @@ struct touchtimeApp: App {
                 .environment(\.windowBottomInset, windowBottomInset)
                 .background {
                     // Outside the tab view, so without any bar, and ignoring
-                    // the keyboard
+                    // the keyboard. The reading is taken inside
+                    // `ignoresSafeArea`: outside it, the inset would still
+                    // include the keyboard.
                     Color.clear
-                        .ignoresSafeArea(.keyboard)
                         .onGeometryChange(for: CGFloat.self) { proxy in
                             proxy.safeAreaInsets.bottom
                         } action: { inset in
                             windowBottomInset = inset
                         }
+                        .ignoresSafeArea(.keyboard)
                 }
                 .onAppear {
                     // Force dark mode for all windows when app appears

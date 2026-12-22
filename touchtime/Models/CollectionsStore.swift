@@ -56,6 +56,24 @@ enum CollectionsStore {
         }
     }
     
+    /// Follows the city list being replaced with `clocks`, as Reset Cities
+    /// does: each city becomes the list's clock for it, with that one's id
+    /// and name, and a city no longer in the list leaves its collections.
+    static func matchCities(to clocks: [WorldClock]) {
+        let collections = load()
+        let matched = collections.map { collection in
+            var collection = collection
+            collection.cities = collection.cities.compactMap { city in
+                clocks.first { $0.cityIdentifier == city.cityIdentifier }
+            }
+            return collection
+        }
+        
+        if matched != collections {
+            save(matched)
+        }
+    }
+    
     /// Drops references to countdowns that no longer exist, called on every
     /// countdown mutation so deleted countdowns leave their collections.
     static func pruneCountdowns(keeping countdownIds: [UUID]) {

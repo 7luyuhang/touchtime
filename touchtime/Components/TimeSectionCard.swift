@@ -164,6 +164,11 @@ struct TimePreviewCard<OverlayContent: View>: View {
                     .blendMode(.plusLighter)
                     .contentTransition(.numericText())
             }
+        } else if additionalTimeDisplay == "AM/PM" {
+            DayPeriodLabel(date: date, timeZone: resolvedTimeZone)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .blendMode(.plusLighter)
         } else {
             Text(additionalTimeText)
                 .font(.subheadline)

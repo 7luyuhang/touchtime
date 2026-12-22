@@ -102,13 +102,11 @@ extension HomeView {
             }
             
             // Share as Image: full-screen preview of one city card with
-            // frame, share and save actions, from the row's context menu
+            // frame, share and save actions, from the row's context menu.
+            // The card can sit on a photo added there.
             .fullScreenCover(item: $cityShareData) { share in
-                ShareAsImageView(title: share.cityName) { aspectRatio, frameCornerRadius in
-                    cityShareCard(for: share, aspectRatio: aspectRatio, frameCornerRadius: frameCornerRadius)
-                } render: { aspectRatio in
-                    renderCityShareImage(for: share, aspectRatio: aspectRatio)
-                }
+                CityShareAsImageView(share: share)
+                    .environmentObject(weatherManager)
             }
 
             // Event Editor Sheet

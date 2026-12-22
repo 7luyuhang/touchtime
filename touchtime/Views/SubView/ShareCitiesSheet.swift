@@ -337,9 +337,15 @@ struct ShareCitiesSheet: View {
     }
     
     /// The share card for a city at the export size of the given frame: the
-    /// row's card replica on its sky backdrop, with the local time as the
-    /// footer. The share screen previews it live and renders it for the file.
-    private func cityShareCard(for share: CityShareData, aspectRatio: ShareAspectRatio, frameCornerRadius: CGFloat = 0) -> some View {
+    /// row's card replica on its sky backdrop, or on the photo added on the
+    /// share screen, with the local time as the footer. The share screen
+    /// previews it live and renders it for the file.
+    private func cityShareCard(
+        for share: CityShareData,
+        aspectRatio: ShareAspectRatio,
+        frameCornerRadius: CGFloat = 0,
+        photo: SharePhoto? = nil
+    ) -> some View {
         let timeZoneIdentifier = share.timeZoneIdentifier
         let targetTimeZone = TimeZone(identifier: timeZoneIdentifier) ?? TimeZone.current
         let weather = showWeather ? weatherManager.weatherData[share.cityIdentifier] : nil
@@ -386,7 +392,8 @@ struct ShareCitiesSheet: View {
             showSkyDot: showSkyDot,
             additionalTimeText: additionalText,
             aspectRatio: aspectRatio,
-            frameCornerRadius: frameCornerRadius
+            frameCornerRadius: frameCornerRadius,
+            photo: photo
         )
         .environmentObject(weatherManager)
         .environment(\.colorScheme, .dark)
@@ -394,9 +401,11 @@ struct ShareCitiesSheet: View {
     
     /// Renders the city share card into the image that gets saved or
     /// shared, falling back to a placeholder if rendering fails.
-    private func renderCityShareImage(for share: CityShareData, aspectRatio: ShareAspectRatio) -> UIImage {
+    private func renderCityShareImage(for share: CityShareData, aspectRatio: ShareAspectRatio, photo: SharePhoto? = nil) -> UIImage {
         // Rendered apart from the app's views, so with none of their environment
-        let renderer = ImageRenderer(content: cityShareCard(for: share, aspectRatio: aspectRatio).followsAppLanguage())
+        let renderer = ImageRenderer(
+            content: cityShareCard(for: share, aspectRatio: aspectRatio, photo: photo).followsAppLanguage()
+        )
         renderer.scale = 3
         return renderer.uiImage ?? UIImage(systemName: "photo") ?? UIImage()
     }
@@ -616,12 +625,17 @@ struct ShareCitiesSheet: View {
             }
         }
         // Share as Image: the same full-screen preview as the Home cards,
-        // with frame, share and save actions
+        // with frame, share and save actions, and a photo to sit on
         .fullScreenCover(item: $cityShareData) { share in
-            ShareAsImageView(title: share.cityName) { aspectRatio, frameCornerRadius in
-                cityShareCard(for: share, aspectRatio: aspectRatio, frameCornerRadius: frameCornerRadius)
-            } render: { aspectRatio in
-                renderCityShareImage(for: share, aspectRatio: aspectRatio)
+            ShareAsImageView(title: share.cityName) { aspectRatio, frameCornerRadius, photo in
+                cityShareCard(
+                    for: share,
+                    aspectRatio: aspectRatio,
+                    frameCornerRadius: frameCornerRadius,
+                    photo: photo
+                )
+            } render: { aspectRatio, photo in
+                renderCityShareImage(for: share, aspectRatio: aspectRatio, photo: photo)
             }
         }
         // Share as Image for a countdown: the same full-screen preview as

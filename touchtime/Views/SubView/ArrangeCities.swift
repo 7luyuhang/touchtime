@@ -704,8 +704,15 @@ struct ArrangeListView: View {
                             Button(role: .destructive) {
                                 withAnimation {
                                     worldClocks.removeAll { $0.id == clock.id }
+                                    // From the collections too, in this screen's
+                                    // own copy of them: the next save here would
+                                    // undo a change made through `CollectionsStore`
+                                    for index in collections.indices {
+                                        collections[index].cities.removeAll { $0.id == clock.id }
+                                    }
                                 }
                                 saveWorldClocks()
+                                saveCollections()
                                 if hapticEnabled {
                                     let impactFeedback = UIImpactFeedbackGenerator(style: .light)
                                     impactFeedback.impactOccurred()

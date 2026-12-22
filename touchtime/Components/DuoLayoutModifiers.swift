@@ -37,6 +37,10 @@ extension View {
 /// for the search field in its bottom safe area until it's shown again.
 /// Taking the window's bottom inset instead keeps bottom controls in place.
 /// Has to be inside the navigation stack, which takes its insets from UIKit.
+///
+/// The keyboard is ignored along with the container: ignoring the container
+/// alone does nothing while the keyboard is up, and the window's inset would
+/// then land on top of the keyboard's, pushing everything up.
 @available(iOS 27.1, *)
 struct VerticalBarBottomInset: ViewModifier {
     let isActive: Bool
@@ -47,7 +51,7 @@ struct VerticalBarBottomInset: ViewModifier {
         let applies = isActive && verticalBarEdge != nil
         content
             .safeAreaPadding(.bottom, applies ? windowBottomInset : 0)
-            .ignoresSafeArea(.container, edges: applies ? .bottom : [])
+            .ignoresSafeArea(.all, edges: applies ? .bottom : [])
     }
 }
 

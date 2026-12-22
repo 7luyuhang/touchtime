@@ -3136,6 +3136,34 @@
         }
       }
     },
+    "AM/PM" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AM/PM"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AM/PM"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AM/PM"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AM/PM"
+          }
+        }
+      }
+    },
     "Amman" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4454,6 +4482,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "奧斯汀"
+          }
+        }
+      }
+    },
+    "Autumn" : {
+      "comment" : "Season in a city’s details, followed by the dates it starts and ends.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "秋"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "가을"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "秋季"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "秋季"
           }
         }
       }
@@ -9938,6 +9995,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法建立 Google Meet 連結，請再試一次。"
+          }
+        }
+      }
+    },
+    "Couldn't load the tips." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チップを読み込めませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "후원 옵션을 불러올 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法加载支持选项。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法載入支持選項。"
           }
         }
       }
@@ -21439,6 +21524,35 @@
         }
       }
     },
+    "Longest daylight: %@ · %@" : {
+      "comment" : "Under the year in the Daylight sheet: how long the sun is up on the longest day, and its date, e.g. “Longest daylight: 15h 4m · Jun 21”.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最長の日照時間：%@ · %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최장 일광 시간: %@ · %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最长日照：%@ · %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最長日照：%@ · %@"
+          }
+        }
+      }
+    },
     "Longyearbyen" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31265,6 +31379,34 @@
         }
       }
     },
+    "Reset Collections" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コレクションをリセット"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "컬렉션 재설정"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置集合"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置集合"
+          }
+        }
+      }
+    },
     "Reset Successfully" : {
       "localizations" : {
         "ja" : {
@@ -35056,6 +35198,35 @@
         }
       }
     },
+    "Spring" : {
+      "comment" : "Season in a city’s details, followed by the dates it starts and ends.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "春"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "봄"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "春季"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "春季"
+          }
+        }
+      }
+    },
     "Srednekolymsk" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -35818,6 +35989,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "蘇克雷"
+          }
+        }
+      }
+    },
+    "Summer" : {
+      "comment" : "Season in a city’s details, followed by the dates it starts and ends.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "夏"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여름"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "夏季"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "夏季"
           }
         }
       }
@@ -37794,30 +37994,86 @@
         }
       }
     },
-    "This will reset all cities to the default list, clear any custom city names, and reset your collections." : {
+    "This will delete all your collections. Your cities and countdowns won't be affected." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "すべての都市がデフォルトのリストに戻り、カスタムの都市名が消去され、コレクションがリセットされます。"
+            "value" : "すべてのコレクションが削除されます。都市とカウントダウンには影響しません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "모든 도시가 기본 목록으로 재설정되고, 사용자 설정 도시 이름이 지워지며, 컬렉션이 재설정됩니다."
+            "value" : "모든 컬렉션이 삭제됩니다. 도시와 카운트다운에는 영향을 주지 않습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这将把城市重置为默认列表，清除自定义名称，并重置您的集合。"
+            "value" : "这将删除您的所有集合，城市和倒计时不受影响。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這將把城市重置為預設列表，清除自訂名稱，並重置您的集合。"
+            "value" : "這將刪除您的所有集合，城市和倒數計時不受影響。"
+          }
+        }
+      }
+    },
+    "This will reset all cities to the default list and clear any custom city names." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての都市がデフォルトのリストに戻り、カスタムの都市名が消去されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모든 도시가 기본 목록으로 재설정되고, 사용자 설정 도시 이름이 지워집니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这将把城市重置为默认列表，并清除自定义名称。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這將把城市重置為預設列表，並清除自訂名稱。"
+          }
+        }
+      }
+    },
+    "This will reset all cities to the default list, clear any custom city names, and remove other cities from your collections." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての都市がデフォルトのリストに戻り、カスタムの都市名が消去され、それ以外の都市はコレクションからも削除されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모든 도시가 기본 목록으로 재설정되고, 사용자 설정 도시 이름이 지워지며, 그 외 도시는 컬렉션에서도 제거됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这将把城市重置为默认列表，清除自定义名称，并从您的集合中移除其他城市。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這將把城市重置為預設列表，清除自訂名稱，並從您的集合中移除其他城市。"
           }
         }
       }
@@ -39077,6 +39333,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "特魯克"
+          }
+        }
+      }
+    },
+    "Try Again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう一度試す"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다시 시도"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重试"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再試一次"
           }
         }
       }
@@ -41660,6 +41944,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "溫尼伯"
+          }
+        }
+      }
+    },
+    "Winter" : {
+      "comment" : "Season in a city’s details, followed by the dates it starts and ends.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冬"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "겨울"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冬季"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冬季"
           }
         }
       }

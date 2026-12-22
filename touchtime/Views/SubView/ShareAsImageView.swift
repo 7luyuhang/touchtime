@@ -9,13 +9,14 @@ import SwiftUI
 import UIKit
 import CoreHaptics
 import Photos
+import PhotosUI
 import UniformTypeIdentifiers
 
 /// Frame of a share image. The width is fixed so the card keeps the
 /// same size in every ratio; only the backdrop around it grows or
-/// shrinks. The raw value doubles as the menu label.
-/// Listed tallest first, so the menu reads like a frame getting
-/// squarer from top to bottom.
+/// shrinks. The raw value doubles as the button label.
+/// Listed tallest first, so each tap on the button makes the frame
+/// squarer, until it starts over at the tallest.
 enum ShareAspectRatio: String, CaseIterable {
     case nineBySixteen = "9:16"
     case twoByThree = "2:3"
@@ -36,6 +37,14 @@ enum ShareAspectRatio: String, CaseIterable {
     var widthOverHeight: CGFloat {
         size.width / size.height
     }
+
+    /// The frame a tap on the button moves on to: the next one down the
+    /// list, and the first after the last.
+    var next: ShareAspectRatio {
+        let all = Self.allCases
+        let index = all.firstIndex(of: self) ?? all.startIndex
+        return all[(index + 1) % all.count]
+    }
 }
 
 /// Full-screen share-as-image view for a card (a countdown or a city):
@@ -47,6 +56,12 @@ enum ShareAspectRatio: String, CaseIterable {
 /// changing ratio only resizes the frame around an unchanged backdrop and
 /// card instead of swapping one snapshot for another. Saving and sharing
 /// render the same card through ImageRenderer.
+///
+/// A card that can sit on a photo also gets a photo button in the
+/// toolbar, which picks one from the library to take the place of the
+/// card's own backdrop. The photo is framed right in the preview, dragged
+/// to move it and pinched to zoom it, and the button deletes it for as
+/// long as there is one.
 struct ShareAsImageView<Card: View>: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("hapticEnabled") private var hapticEnabled = true
@@ -56,11 +71,29 @@ struct ShareAsImageView<Card: View>: View {
     /// Title of the share sheet preview.
     let title: String
     /// The card at its export size for a frame, that frame rounded by the
-    /// given corner radius; the preview scales this down.
-    let card: (_ aspectRatio: ShareAspectRatio, _ frameCornerRadius: CGFloat) -> Card
+    /// given corner radius; the preview scales this down. On the photo
+    /// added here, if there is one.
+    let card: (_ aspectRatio: ShareAspectRatio, _ frameCornerRadius: CGFloat, _ photo: SharePhoto?) -> Card
     /// The card for a frame, rendered into the image that gets saved or
     /// shared.
-    let render: (_ aspectRatio: ShareAspectRatio) -> UIImage
+    let render: (_ aspectRatio: ShareAspectRatio, _ photo: SharePhoto?) -> UIImage
+    /// Whether the card can sit on a photo, which is what puts the photo
+    /// button in the toolbar.
+    private let takesPhoto: Bool
+
+    /// The photo added to sit behind the card; it lasts as long as this
+    /// screen.
+    @State private var photo: SharePhoto?
+    @State private var showPhotoPicker = false
+    @State private var photoPickerItem: PhotosPickerItem?
+    /// The picked photo on its way in. One kept in iCloud takes a while,
+    /// long enough to pick another; an earlier pick arriving late must not
+    /// take the later one's place.
+    @State private var photoLoading: Task<Void, Never>?
+    /// Whether the photo reaching an end of its zoom taps. It does once,
+    /// and again only after the zoom has come clear of that end: fingers
+    /// held at it drift off and back on.
+    @State private var zoomEndTaps = true
 
     /// Flips the Save arrow to a checkmark for a moment after saving.
     @State private var didSave = false
@@ -75,18 +108,40 @@ struct ShareAsImageView<Card: View>: View {
     private static var buttonSize: CGFloat { 48 }
     private static var previewCornerRadius: CGFloat { 28 }
     private static var previewOutlineWidth: CGFloat { 1 }
+    /// Space kept clear on each side of the preview, between it and the
+    /// edges of the area it is centred in.
+    private static var previewMargins: CGSize { CGSize(width: 32, height: 16) }
     /// Tallest side of the ratio icon; every frame here is portrait or
     /// square, so the width is what varies.
     private static var ratioIconHeight: CGFloat { 16 }
+    /// How far the photo's zoom has to come from an end of its range, as a
+    /// factor, for reaching that end to tap again.
+    private static var zoomEndClearance: CGFloat { 1.05 }
 
+    /// For a card that only ever sits on its own backdrop.
     init(
         title: String,
         @ViewBuilder card: @escaping (_ aspectRatio: ShareAspectRatio, _ frameCornerRadius: CGFloat) -> Card,
         render: @escaping (_ aspectRatio: ShareAspectRatio) -> UIImage
     ) {
         self.title = title
+        self.card = { aspectRatio, frameCornerRadius, _ in card(aspectRatio, frameCornerRadius) }
+        self.render = { aspectRatio, _ in render(aspectRatio) }
+        takesPhoto = false
+    }
+
+    /// For a card that can sit on a photo from the library instead: `card`
+    /// and `render` are handed the one added on this screen, nil for as
+    /// long as there is none.
+    init(
+        title: String,
+        @ViewBuilder card: @escaping (_ aspectRatio: ShareAspectRatio, _ frameCornerRadius: CGFloat, _ photo: SharePhoto?) -> Card,
+        render: @escaping (_ aspectRatio: ShareAspectRatio, _ photo: SharePhoto?) -> UIImage
+    ) {
+        self.title = title
         self.card = card
         self.render = render
+        takesPhoto = true
     }
 
     var body: some View {
@@ -99,7 +154,7 @@ struct ShareAsImageView<Card: View>: View {
                 let scale = previewScale(for: frame, in: viewport.size)
                 // Rounded by the card's own crop, before scaling, so the
                 // corners track the frame exactly while it animates.
-                card(aspectRatio, Self.previewCornerRadius / scale)
+                card(aspectRatio, Self.previewCornerRadius / scale, photo)
                     .overlay {
                         previewShape(scale: scale)
                             .strokeBorder(
@@ -111,6 +166,15 @@ struct ShareAsImageView<Card: View>: View {
                     .scaleEffect(scale)
                     .frame(width: frame.width * scale, height: frame.height * scale)
                     .frame(width: viewport.size.width, height: viewport.size.height)
+                    // The photo is framed from anywhere between the bars,
+                    // the card and the space around the preview included:
+                    // a finger of a pinch soon lands outside a short frame.
+                    .contentShape(Rectangle())
+                    .gesture(
+                        SharePhotoFramingGesture(isEnabled: photo != nil) { change, location in
+                            framePhoto(change, around: location, frame: frame, scale: scale, viewport: viewport.size)
+                        }
+                    )
             }
             .animation(.spring(duration: 0.25), value: aspectRatio)
             .scaleEffect(animateCard ? 1.0 : 0.5)
@@ -124,8 +188,6 @@ struct ShareAsImageView<Card: View>: View {
             // entrance.
             .blur(radius: animateCard ? 0 : 20)
             .offset(y: animateCard ? 0 : 100)
-            .padding(.horizontal, 32)
-            .padding(.vertical, 16)
             .onAppear {
                 guard !animateCard else { return }
                 withAnimation(.spring(duration: 0.50)) {
@@ -152,6 +214,30 @@ struct ShareAsImageView<Card: View>: View {
                         Image(systemName: "xmark")
                     }
                 }
+
+                if takesPhoto {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            if photo == nil {
+                                triggerHaptic()
+                                showPhotoPicker = true
+                            } else {
+                                removePhoto()
+                            }
+                        } label: {
+                            Image(systemName: photo == nil ? "photo" : "trash")
+                                .contentTransition(.symbolEffect(.replace))
+                        }
+                        .accessibilityLabel(String(localized: "Delete"), isEnabled: photo != nil)
+                    }
+                }
+            }
+            .photosPicker(isPresented: $showPhotoPicker, selection: $photoPickerItem, matching: .images)
+            .onChange(of: photoPickerItem) { _, item in
+                guard let item else { return }
+                // Cleared at once, so picking the same photo again counts
+                photoPickerItem = nil
+                addPhoto(from: item)
             }
             .alert(String(localized: "Photo Access Needed"), isPresented: $showPhotoAccessAlert) {
                 Button(String(localized: "Open Settings")) {
@@ -167,28 +253,14 @@ struct ShareAsImageView<Card: View>: View {
     }
 
     /// Aspect ratio (a capsule showing the current ratio, the way a
-    /// camera zoom button shows its factor), share, then save as the
-    /// tinted primary action.
+    /// camera zoom button shows its factor, and like one moving on to the
+    /// next with each tap), share, then save as the tinted primary action.
     ///
-    /// No GlassEffectContainer here: the buttons never merge, and a Menu
-    /// inside a container loses its glass while its label morphs into the
-    /// menu.
+    /// No GlassEffectContainer here: the buttons never merge.
     private var actionButtons: some View {
         HStack(spacing: 10) {
-            Menu {
-                Section(String(localized: "Aspect Ratio")) {
-                    ForEach(ShareAspectRatio.allCases, id: \.self) { ratio in
-                        Button {
-                            select(ratio)
-                        } label: {
-                            if ratio == aspectRatio {
-                                Label(ratio.rawValue, systemImage: "checkmark.circle")
-                            } else {
-                                Text(ratio.rawValue)
-                            }
-                        }
-                    }
-                }
+            Button {
+                select(aspectRatio.next)
             } label: {
                 HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 3.0, style: .continuous)
@@ -203,15 +275,19 @@ struct ShareAsImageView<Card: View>: View {
                         .font(.subheadline.weight(.semibold))
                         .fontDesign(.rounded)
                         .monospacedDigit()
-                        .contentTransition(.numericText())
+                        // Rolls one way as the frame gets squarer, and back
+                        // the other way as it starts over at the tallest.
+                        .contentTransition(.numericText(value: aspectRatio.widthOverHeight))
                 }
                 .animation(.spring(), value: aspectRatio)
                 .frame(width: 85, height: Self.buttonSize)
             }
             .buttonStyle(GlassActionButtonStyle(shape: Capsule(style: .continuous)))
+            .accessibilityLabel(String(localized: "Aspect Ratio"))
+            .accessibilityValue(aspectRatio.rawValue)
 
             ShareLink(
-                item: LazyCardImage { render(aspectRatio) },
+                item: LazyCardImage { render(aspectRatio, photo) },
                 preview: SharePreview(title)
             ) {
                 Image(systemName: "square.and.arrow.up")
@@ -243,8 +319,13 @@ struct ShareAsImageView<Card: View>: View {
         )
     }
 
-    /// Scale that fits the card's export frame into the viewport.
-    private func previewScale(for frame: CGSize, in available: CGSize) -> CGFloat {
+    /// Scale that fits the card's export frame into the viewport, clear of
+    /// its edges by the preview's margins.
+    private func previewScale(for frame: CGSize, in viewport: CGSize) -> CGFloat {
+        let available = CGSize(
+            width: viewport.width - 2 * Self.previewMargins.width,
+            height: viewport.height - 2 * Self.previewMargins.height
+        )
         guard available.width > 0, available.height > 0, frame.width > 0, frame.height > 0 else {
             return 1
         }
@@ -256,12 +337,80 @@ struct ShareAsImageView<Card: View>: View {
         aspectRatio = ratio
     }
 
+    /// Puts the picked photo behind the card, just covering the frame. It
+    /// is decoded off the main actor: a full size original takes long
+    /// enough to drop frames.
+    private func addPhoto(from item: PhotosPickerItem) {
+        photoLoading?.cancel()
+        photoLoading = Task {
+            guard let data = try? await item.loadTransferable(type: Data.self),
+                  let image = await Task.detached(priority: .userInitiated, operation: {
+                      SharePhoto.image(from: data)
+                  }).value,
+                  !Task.isCancelled else { return }
+            triggerHaptic()
+            withAnimation(.spring()) {
+                photo = SharePhoto(image: image)
+            }
+        }
+    }
+
+    /// Takes the photo away; the card goes back onto its own backdrop.
+    private func removePhoto() {
+        triggerHaptic()
+        withAnimation(.spring()) {
+            photo = nil
+        }
+    }
+
+    /// Moves the photo with the fingers on it and zooms it as they spread,
+    /// around their middle, so it stays under each of them. `location` is
+    /// that middle in `viewport`, the area the gesture covers, where the
+    /// preview shows the card's `frame` in the middle at `scale`; these
+    /// turn distances and places on screen into the card's.
+    private func framePhoto(
+        _ change: SharePhotoFramingRecognizer.Change,
+        around location: CGPoint,
+        frame: CGSize,
+        scale: CGFloat,
+        viewport: CGSize
+    ) {
+        guard let photo else { return }
+        let layout = SharePhotoLayout(frame: frame, photoSize: photo.image.size)
+        let zoom = layout.resolved(photo.framing).zoom
+        let framing = layout.zoomed(
+            layout.panned(
+                photo.framing,
+                by: CGSize(width: change.translation.width / scale, height: change.translation.height / scale)
+            ),
+            by: change.magnification,
+            around: CGPoint(
+                x: frame.width / 2 + (location.x - viewport.width / 2) / scale,
+                y: frame.height / 2 + (location.y - viewport.height / 2) / scale
+            )
+        )
+        photo.framing = framing
+
+        // Reaching either end of the zoom taps once, like a detent;
+        // pinching on against it stays quiet.
+        let zoomRange = SharePhotoLayout.zoomRange
+        if framing.zoom == zoomRange.lowerBound || framing.zoom == zoomRange.upperBound {
+            if framing.zoom != zoom && zoomEndTaps {
+                triggerHaptic()
+            }
+            zoomEndTaps = false
+        } else if framing.zoom > zoomRange.lowerBound * Self.zoomEndClearance,
+                  framing.zoom < zoomRange.upperBound / Self.zoomEndClearance {
+            zoomEndTaps = true
+        }
+    }
+
     /// Saves the card as a PNG into the photo library, asking for
     /// add-only access first; a denied request points at Settings.
     private func saveToPhotos() {
         triggerHaptic()
         guard !didSave else { return }
-        let image = render(aspectRatio)
+        let image = render(aspectRatio, photo)
         Task { @MainActor in
             let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
             guard status == .authorized || status == .limited else {
@@ -359,15 +508,8 @@ struct ShareAsImageView<Card: View>: View {
     }
 }
 
-/// Glass for the action row, applied through a button style rather than
-/// as a `glassEffect` on the control.
-///
-/// A `Menu` is itself a button: modifying the Menu (or its label view)
-/// with `glassEffect` leaves the glass out of the label the system morphs
-/// into the open menu, so the button looks unstyled while the menu is up
-/// and snaps back on dismiss. Applied to the style's label it travels
-/// with the morph, and `contentShape` keeps the animation on the same
-/// shape as the glass instead of starting from a rectangle.
+/// Glass for the controls of the action row, in their own shape:
+/// neutral, or tinted for the primary action.
 private struct GlassActionButtonStyle<S: Shape>: ButtonStyle {
     let shape: S
     /// Tint for the primary action; nil keeps the neutral glass.

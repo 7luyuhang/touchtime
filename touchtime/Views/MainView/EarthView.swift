@@ -292,7 +292,7 @@ struct EarthView: View {
             .sink { now in
                 let calendar = Calendar.current
                 // The map only renders minute-level time, so avoid re-rendering all annotations every second.
-                if calendar.component(.minute, from: now) != calendar.component(.minute, from: currentDate) {
+                if !calendar.isDate(now, equalTo: currentDate, toGranularity: .minute) {
                     currentDate = now
                 }
             }

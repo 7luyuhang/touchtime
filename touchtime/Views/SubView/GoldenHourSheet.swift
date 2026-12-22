@@ -115,7 +115,7 @@ struct GoldenHourSheet: View {
             }
             .onReceive(timer) { now in
                 let calendar = Calendar.current
-                if calendar.component(.minute, from: now) != calendar.component(.minute, from: currentDate) {
+                if !calendar.isDate(now, equalTo: currentDate, toGranularity: .minute) {
                     currentDate = now
                 }
             }

@@ -19,7 +19,7 @@ extension HomeView {
                 // This reduces full-body re-renders from 60×/min to 1×/min,
                 // eliminating frame drops during scrolling with many cities.
                 let cal = Calendar.current
-                if cal.component(.minute, from: now) != cal.component(.minute, from: currentDate) {
+                if !cal.isDate(now, equalTo: currentDate, toGranularity: .minute) {
                     currentDate = now
                 }
             }

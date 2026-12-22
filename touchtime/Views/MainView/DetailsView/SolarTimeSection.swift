@@ -7,12 +7,14 @@
 
 import SwiftUI
 
-/// Sunrise and sunset, the length of the day, and the evening golden hour.
+/// Sunrise and sunset, the length of the day, the evening golden hour, and
+/// the season.
 struct SolarTimeSection: View {
     let sunrise: Date?
     let sunset: Date?
     let goldenHourStart: Date?
     let goldenHourEnd: Date?
+    let seasonPeriod: SeasonPeriod?
     let isWeatherClear: Bool
     let headerTopPadding: CGFloat
     let currentDate: Date
@@ -53,6 +55,11 @@ struct SolarTimeSection: View {
                 )
                 .padding(.horizontal, 16)
                 .transition(.blurReplace().combined(with: .opacity))
+            }
+
+            if let seasonPeriod {
+                SeasonCard(period: seasonPeriod, dateFormat: dateFormat)
+                    .padding(.horizontal, 16)
             }
         }
     }

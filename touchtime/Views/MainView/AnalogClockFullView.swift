@@ -780,7 +780,11 @@ struct AnalogClockFullView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .contentTransition(.numericText())
+                // Hugs the name, up to 200pt. With the max width alone, the
+                // title without its menu (no timer set) stretches to fill
+                // any extra width the navigation bar gives it.
                 .frame(maxWidth: 200)
+                .fixedSize(horizontal: true, vertical: false)
 
             if hasConfiguredHomeTimer {
                 Image(systemName: "chevron.compact.right")
@@ -1389,6 +1393,12 @@ struct AnalogClockFullView: View {
                             }())
                             .font(.subheadline.weight(.medium))
 
+                            // For the local time beside it, not the city's
+                            if additionalTimeDisplay == "AM/PM", !showTimeInsteadOfCityName {
+                                DayPeriodLabel(date: currentDate.addingTimeInterval(timeOffset), timeZone: .current)
+                                    .font(.subheadline.weight(.medium))
+                            }
+
                             let additionalText = selectedAdditionalTimeText
                             let shouldShowAdditionalText = showTimeInsteadOfCityName
                                 ? (additionalTimeDisplay == "Time Difference" && !additionalText.isEmpty)
@@ -1782,7 +1792,7 @@ struct AnalogClockFullView: View {
                 finalizeHomeStopwatchIfLimitReached(at: now)
 
                 let calendar = Calendar.current
-                if calendar.component(.minute, from: now) != calendar.component(.minute, from: currentDate) {
+                if !calendar.isDate(now, equalTo: currentDate, toGranularity: .minute) {
                     currentDate = now
                 }
             }

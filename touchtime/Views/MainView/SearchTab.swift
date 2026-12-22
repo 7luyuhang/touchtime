@@ -393,7 +393,7 @@ struct TimeZonePickerViewWrapper: View {
         }
         .onReceive(timer) { now in
             let calendar = Calendar.current
-            if calendar.component(.minute, from: now) != calendar.component(.minute, from: currentDate) {
+            if !calendar.isDate(now, equalTo: currentDate, toGranularity: .minute) {
                 currentDate = now
             }
         }
@@ -716,6 +716,7 @@ struct TimeZoneCellView: View {
         return additionalText(for: previewClock)
     }
     
+    // AM/PM adds nothing here: the times come with am or pm already.
     private func additionalText(for clock: WorldClock) -> String {
         switch additionalTimeDisplay {
         case "Time Difference":

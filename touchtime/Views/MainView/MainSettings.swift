@@ -389,6 +389,15 @@ struct SettingsView: View {
         return options
     }
 
+    /// AM/PM is only an option in the 12-hour format. Picked there, it reads
+    /// as None in the 24-hour one, and comes back with the 12-hour format.
+    private var additionalTimeBinding: Binding<String> {
+        Binding(
+            get: { use24HourFormat && additionalTimeDisplay == "AM/PM" ? "None" : additionalTimeDisplay },
+            set: { additionalTimeDisplay = $0 }
+        )
+    }
+
     private var secondsPulseBinding: Binding<Bool> {
         Binding(
             get: { hasLifetimeAccess && secondsPulse },
@@ -816,14 +825,6 @@ struct SettingsView: View {
                         }
                     }
                     
-                    // 24 Hours Format
-                    TouchTimeToggle(isOn: $use24HourFormat) {
-                        HStack(spacing: 12) {
-                            SystemIconImage(systemName: "24.circle.fill", topColor: .gray, bottomColor: .gray, style: .plain)
-                            Text("24-Hour Format")
-                        }
-                    }
-                    
                     
                     // Seconds Pulse
                     TouchTimeToggle(isOn: secondsPulseBinding) {
@@ -841,13 +842,17 @@ struct SettingsView: View {
                     
                     
                     // Additional Time
-                    Picker(selection: $additionalTimeDisplay) {
+                    Picker(selection: additionalTimeBinding) {
                         Text("Time Shift")
                             .tag("Time Difference")
                         Text("UTC")
                             .tag("UTC")
                         Text("Weekday")
                             .tag("Weekday")
+                        if !use24HourFormat {
+                            Text("AM/PM")
+                                .tag("AM/PM")
+                        }
                         Divider()
                         Text("None")
                             .tag("None")

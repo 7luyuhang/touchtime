@@ -39,10 +39,10 @@ struct WorldCityItem: Identifiable {
         self.cityIdentifier = cityIdentifier
     }
 
-    // Same stable id scheme as CityEntity: "<cityName>|<timeZoneIdentifier>"
+    // Same stable id as CityEntity: the city's identifier
     init(clock: WorldClock) {
         self.init(
-            id: "\(clock.cityName)|\(clock.timeZoneIdentifier)",
+            id: clock.cityIdentifier,
             cityName: clock.localizedCityName,
             timeZoneIdentifier: clock.timeZoneIdentifier,
             cityIdentifier: clock.cityIdentifier
@@ -77,10 +77,14 @@ struct WorldCitiesProvider: AppIntentTimelineProvider {
     // in the list; otherwise (never tapped, or deleted in the app) the
     // selection defaults to the first city.
     private func resolveCities() -> ResolvedCities {
-        let cities = SharedWidgetStore.loadWorldClocks().prefix(4).map { WorldCityItem(clock: $0) }
-        let storedId = SharedWidgetStore.worldCitiesSelectedCityId()
-        let selected = cities.first { $0.id == storedId } ?? cities.first
-        return ResolvedCities(cities: Array(cities), selected: selected)
+        let clocks = Array(SharedWidgetStore.loadWorldClocks().prefix(4))
+        let selected = SharedWidgetStore.worldCitiesSelectedCityId().flatMap {
+            SharedWidgetStore.worldClock(forWidgetCityId: $0, in: clocks)
+        } ?? clocks.first
+        return ResolvedCities(
+            cities: clocks.map { WorldCityItem(clock: $0) },
+            selected: selected.map { WorldCityItem(clock: $0) }
+        )
     }
 
     private func makeEntry(

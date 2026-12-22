@@ -31,25 +31,6 @@ struct HomeView: View {
         let collectionPositions: [CollectionPosition]
     }
 
-    /// City whose card is being shared as an image. The time is fixed
-    /// when the menu item is tapped, so the share preview shows that
-    /// moment instead of ticking (and reseeding its stars) every second.
-    struct CityShareData: Identifiable {
-        let id = UUID()
-        let cityName: String
-        let timeZoneIdentifier: String
-        /// What the city's weather and sky are looked up by.
-        let cityIdentifier: String
-        /// Wall-clock time and Slide to Adjust offset at the tap.
-        let baseDate: Date
-        let timeOffset: TimeInterval
-
-        /// The time the card shows.
-        var date: Date {
-            baseDate.addingTimeInterval(timeOffset)
-        }
-    }
-
     /// Pinned countdown whose card is being shared as an image, with the
     /// scrubbed time at the tap so the share screen shows that moment.
     struct CountdownShareData: Identifiable {
@@ -150,7 +131,6 @@ struct HomeView: View {
     }
     
     @AppStorage("use24HourFormat") var use24HourFormat = false
-    @AppStorage("additionalTimeDisplay") var additionalTimeDisplay = "None"
     @AppStorage("showLocalTime") var showLocalTime = true
     @AppStorage("customLocalName") private var customLocalName = ""
     @AppStorage("showSkyDot") var showSkyDot = true
@@ -163,9 +143,7 @@ struct HomeView: View {
     @AppStorage("availableEndTime") private var availableEndTime = "17:00"
     @AppStorage("availableWeekdays") private var availableWeekdays = "2,3,4,5,6" // Default Mon-Fri
     @AppStorage("hasLifetimeAccess") var hasLifetimeAccess = false
-    @AppStorage("dateStyle") var dateStyle = "Relative"
     @AppStorage("showWeather") var showWeather = false
-    @AppStorage("useCelsius") var useCelsius = true
     @AppStorage("showAnalogClock") var showAnalogClock = false
     @AppStorage("analogClockShowScale") private var analogClockShowScale = false
     @AppStorage("showSunPosition") var showSunPosition = false

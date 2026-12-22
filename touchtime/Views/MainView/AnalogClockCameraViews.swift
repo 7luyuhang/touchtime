@@ -230,15 +230,15 @@ struct AnalogClockCameraZoomSlider: View {
             if isVisible {
                 ruler
                     .overlay(alignment: .top) {
-                        // Always in the hierarchy, and rising into place as it
-                        // appears, as the reset button over the Sun compass's
-                        // scrubber does
+                        // Always in the hierarchy, as the reset button over the
+                        // Sun compass's scrubber is, and sliding up through the
+                        // ruler as it appears
                         zoomPill
                             .opacity(isDragging ? 1 : 0)
                             .blur(radius: isDragging ? 0 : 8)
                             .scaleEffect(isDragging ? 1 : 0.8)
                             .alignmentGuide(.top) { $0[.bottom] }
-                            .offset(y: isDragging ? -2 : 6)
+                            .offset(y: isDragging ? -30 : 40)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                             .animation(.spring(), value: isDragging)

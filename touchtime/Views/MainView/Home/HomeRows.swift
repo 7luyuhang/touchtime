@@ -510,6 +510,11 @@ fileprivate struct CityRowBody: View, Equatable {
                         .contentTransition(.numericText())
                 }
             }
+        } else if additionalTimeDisplay == "AM/PM" {
+            DayPeriodLabel(date: displayDate, timeZone: TimeZone(identifier: clock.timeZoneIdentifier) ?? .current)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .blendMode(.plusLighter)
         } else {
             let text = RowTimeFormat.additionalText(
                 for: clock,

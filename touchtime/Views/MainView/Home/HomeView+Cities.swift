@@ -6,20 +6,6 @@
 import SwiftUI
 
 extension HomeView {
-    // Get local city name from timezone
-    var localCityName: String {
-        let identifier = TimeZone.current.identifier
-        let components = identifier.split(separator: "/")
-        let cityName: String
-        if components.count >= 2 {
-            cityName = components.last!.replacingOccurrences(of: "_", with: " ")
-        } else {
-            cityName = identifier
-        }
-        // Return localized city name
-        return String(localized: String.LocalizationValue(cityName))
-    }
-    
     // Get original city name from timezone identifier
     func getOriginalCityName(from identifier: String) -> String {
         let components = identifier.split(separator: "/")
