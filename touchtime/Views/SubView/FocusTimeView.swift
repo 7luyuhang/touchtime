@@ -37,6 +37,7 @@ struct FocusTimeView: View {
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("showWeather") private var showWeather = false
     @AppStorage("focusTimeShowSeconds") private var showSeconds = false
+    @AppStorage("focusTimeItem") private var item: WaterItem?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displayScale) private var displayScale
 
@@ -70,6 +71,18 @@ struct FocusTimeView: View {
             get: { showSeconds },
             set: { newValue in
                 showSeconds = newValue
+                if hapticEnabled {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            }
+        )
+    }
+
+    private var itemBinding: Binding<WaterItem?> {
+        Binding(
+            get: { item },
+            set: { newValue in
+                item = newValue
                 if hapticEnabled {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
@@ -129,6 +142,17 @@ struct FocusTimeView: View {
                         Toggle(isOn: showSecondsBinding) {
                             Label(String(localized: "Show Seconds"), systemImage: "clock")
                         }
+
+                        Picker(selection: itemBinding) {
+                            Text("Paper Boat")
+                                .tag(WaterItem?.some(.paperBoat))
+                            Divider()
+                            Text("None")
+                                .tag(WaterItem?.none)
+                        } label: {
+                            Label(String(localized: "Items"), systemImage: "water.waves")
+                        }
+                        .pickerStyle(.menu)
                     } label: {
                         Image(systemName: "ellipsis")
                     }
@@ -253,7 +277,8 @@ struct FocusTimeView: View {
                 filling: pane,
                 zenith: colors.first ?? .black,
                 horizon: colors.last ?? .black,
-                starlight: 0.05 * night
+                starlight: 0.05 * night,
+                item: item
             )
             .accessibilityHidden(true)
     }

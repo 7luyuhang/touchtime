@@ -3,14 +3,19 @@
 //  touchtime
 //
 //  SwiftUI wrapper around the waterSurface Metal shader: the waves that
-//  cross the water, and the ripples a touch leaves on it.
+//  cross the water, the ripples a touch leaves on it, and what floats there.
 //
 
 import SwiftUI
 
+/// What can be put on the water.
+nonisolated enum WaterItem: String {
+    case paperBoat
+}
+
 /// How the water is looked at. Distances on it are in camera heights: the
 /// camera stands one above the water, looking level at the horizon.
-nonisolated private enum WaterCamera {
+nonisolated enum WaterCamera {
     /// The focal length for a view of `size`, in points. The lower half of
     /// the iPhone Duo's screen looks 27° down into the water at its bottom
     /// edge, and the upper half as far up into the sky.
@@ -20,7 +25,7 @@ nonisolated private enum WaterCamera {
 }
 
 /// The waves that cross the water whether or not it's touched.
-nonisolated private struct WaterWave {
+nonisolated struct WaterWave {
     /// How far the wave's phase turns per camera height across the water and
     /// away from the eye, in radians.
     let turn: SIMD2<Double>
@@ -63,6 +68,10 @@ nonisolated private struct WaterWave {
     private static let gravity = 1.0
     /// Where the wind blows, in degrees right of straight toward the eye.
     private static let windHeading = 12.0
+
+    /// The swell: the waves tall enough to lift the water, and to hide some
+    /// behind them.
+    static let swellCount = 5
 
     /// Every wave, the longest first.
     static let all: [WaterWave] = {
@@ -112,8 +121,9 @@ nonisolated private struct WaterWave {
     }
 }
 
-/// A ring of waves spreading from where the water was touched.
-nonisolated private struct WaterRipple {
+/// A ring of waves spreading from where the water was touched, or something
+/// came down onto it.
+nonisolated struct WaterRipple: Equatable {
     /// Where it started on the water: across, and away from the eye, in
     /// camera heights.
     let origin: SIMD2<Double>
@@ -153,15 +163,25 @@ nonisolated private struct WaterRipple {
     /// How many numbers the shader is given for each ripple.
     private static let stride = 5
 
+    /// A ripple set off at `start` by something that size.
+    init(origin: SIMD2<Double>, reach: Double, strength: Double, start: Date) {
+        self.origin = origin
+        self.reach = reach
+        self.strength = strength
+        self.start = start
+        end = start.addingTimeInterval(Self.lifetime)
+    }
+
     /// A ripple set off at `date` under `point` of a view of `size`.
     init(at point: CGPoint, in size: CGSize, strength: Double, date: Date) {
         let focal = WaterCamera.focal(in: size)
         let below = max(point.y, Self.minimumDepth)
-        origin = SIMD2(Double((point.x - size.width / 2) / below), Double(focal / below))
-        reach = Self.nearReach * pow(max(Double(size.height / below), 1), Self.reachGrowth)
-        self.strength = strength
-        start = date
-        end = date.addingTimeInterval(Self.lifetime)
+        self.init(
+            origin: SIMD2(Double((point.x - size.width / 2) / below), Double(focal / below)),
+            reach: Self.nearReach * pow(max(Double(size.height / below), 1), Self.reachGrowth),
+            strength: strength,
+            start: date
+        )
     }
 
     /// What the shader is given for the ripples, as they are at `date`, and
@@ -217,12 +237,17 @@ private struct WaterSurfaceEffect: ViewModifier {
     let zenith: Color
     let horizon: Color
     let starlight: Double
+    let item: WaterItem?
 
     @State private var start = Date()
     /// What `pane` is once the screen has come to rest. Nil while it turns.
     @State private var restingPane: CGSize?
     @State private var ripples: [WaterRipple] = []
     @State private var rippleCount = 0
+    /// The boat, from when it's put on the water until it's gone from there.
+    @State private var boat: PaperBoat?
+    /// Whether `item` is the one the water came with.
+    @State private var isFirstItem = true
     /// Where and when each finger on the water last set a ripple off.
     @State private var touches: [SpatialEventCollection.Event.ID: (location: CGPoint, date: Date)] = [:]
     @Environment(\.scenePhase) private var scenePhase
@@ -236,13 +261,17 @@ private struct WaterSurfaceEffect: ViewModifier {
     private static let wakeStrength = 0.7
     private static let wakeSpacing: CGFloat = 18
     private static let wakeInterval: TimeInterval = 0.04
+    /// What the system doesn't do as the screen turns: the way the water looks
+    /// from there. It takes as long as the turn.
+    private static let turn = Animation.easeInOut(duration: 0.3)
 
     func body(content: Content) -> some View {
         // Left alone the water moves slowly, and half the frames will do.
         // With Reduce Motion its waves hold still, and it only moves where
-        // it's touched.
+        // it's touched, and as the boat comes and goes.
         let frameInterval = ripples.isEmpty ? 1.0 / 30 : 1.0 / 60
-        let isPaused = scenePhase == .background || (reduceMotion && ripples.isEmpty)
+        let isSettled = ripples.isEmpty && boat?.start == nil && boat?.end == nil
+        let isPaused = scenePhase == .background || (reduceMotion && isSettled)
         // Large enough for the screen either way up. When it turns, all that's
         // on it is laid out for its new size at once, and the system moves it
         // there over the turn. Drawn no larger than the pane, the water would
@@ -253,11 +282,13 @@ private struct WaterSurfaceEffect: ViewModifier {
         let shown = restingPane == pane ? pane : size
 
         TimelineView(.animation(minimumInterval: frameInterval, paused: isPaused)) { context in
-            let elapsed = reduceMotion ? 0 : max(context.date.timeIntervalSince(start), 0)
+            let elapsed = elapsed(at: context.date)
             let waves = WaterWave.values(at: elapsed)
             let rings = WaterRipple.values(for: ripples, at: context.date)
 
             SizeAnimator(size: pane) { pane in
+                let mirrored = boat?.mirrored(on: pane, elapsed: elapsed, ripples: ripples, at: context.date) ?? .nothing
+
                 content
                     .frame(height: pane.height)
                     .frame(width: size.width, height: size.height, alignment: .bottom)
@@ -281,7 +312,11 @@ private struct WaterSurfaceEffect: ViewModifier {
                             .float(starlight),
                             .floatArray(waves),
                             .floatArray(rings.values),
-                            .float(Float(rings.count))
+                            .float(Float(rings.count)),
+                            .float4(mirrored.place.x, mirrored.place.y, mirrored.place.z, mirrored.place.w),
+                            .float(mirrored.lean),
+                            .float(mirrored.opacity),
+                            .image(mirrored.picture)
                         ),
                         // The water mirrors the view from anywhere in it
                         maxSampleOffset: size
@@ -289,13 +324,29 @@ private struct WaterSurfaceEffect: ViewModifier {
                     // Or the water would reach as far out around the view
                     .clipped()
             }
-            // What the system doesn't do over a turn: the way the water looks
-            // from there. As long as it takes, 0.3 seconds
-            .animation(.easeInOut(duration: 0.3), value: pane)
+            .animation(Self.turn, value: pane)
             // Not on another screen though, as when the iPhone Duo opens:
             // that gets water of its own, there at once
             .id(side)
             .transition(.identity)
+        }
+        .overlay {
+            if let boat {
+                SizeAnimator(size: pane) { shownPane in
+                    PaperBoatView(
+                        boat: boat,
+                        pane: pane,
+                        shownPane: shownPane,
+                        ripples: ripples,
+                        waterStart: reduceMotion ? nil : start
+                    )
+                }
+                .animation(Self.turn, value: pane)
+                .allowsHitTesting(false)
+                // One of its own there as well
+                .id(side)
+                .transition(.identity)
+            }
         }
         // Where it is on the screen is the system's to animate, and not twice
         .geometryGroup()
@@ -316,10 +367,71 @@ private struct WaterSurfaceEffect: ViewModifier {
         // Once the last ripple is gone they're dropped, and the water goes
         // back to its own pace
         .task(id: rippleCount) {
-            guard !ripples.isEmpty else { return }
-            try? await Task.sleep(for: .seconds(WaterRipple.lifetime))
+            guard let last = ripples.map(\.end).max() else { return }
+            try? await Task.sleep(for: .seconds(last.timeIntervalSinceNow))
             guard !Task.isCancelled else { return }
             ripples.removeAll()
+        }
+        .onChange(of: item) {
+            isFirstItem = false
+        }
+        .task(id: boatLook) {
+            await changeBoat(to: boatLook)
+        }
+        .task(id: boat?.start) {
+            guard boat?.start != nil else { return }
+            try? await Task.sleep(for: .seconds(PaperBoat.arrival))
+            guard !Task.isCancelled else { return }
+            boat?.start = nil
+        }
+    }
+
+    /// How far into the waves the water is at `date`, in seconds.
+    private func elapsed(at date: Date) -> TimeInterval {
+        reduceMotion ? 0 : max(date.timeIntervalSince(start), 0)
+    }
+
+    /// What pictures of the boat it takes: in which light, and how wide, in
+    /// pixels.
+    private struct BoatLook: Equatable {
+        let light: PaperBoatLight
+        let width: Int
+    }
+
+    /// Nil where there's to be no boat.
+    private var boatLook: BoatLook? {
+        guard item == .paperBoat, pane.width > 0, pane.height > 0 else { return nil }
+        let width = PaperBoatPictures.bounds.width * PaperBoatCourse(on: pane).size * displayScale
+        return BoatLook(
+            light: PaperBoatLight(zenith: zenith, horizon: horizon, starlight: starlight),
+            width: Int(width.rounded())
+        )
+    }
+
+    /// Puts the boat on the water or takes it off, or has it look like `look`.
+    private func changeBoat(to look: BoatLook?) async {
+        guard let look else {
+            guard boat != nil else { return }
+            boat?.end = Date()
+            try? await Task.sleep(for: .seconds(PaperBoat.fade))
+            guard !Task.isCancelled else { return }
+            boat = nil
+            return
+        }
+        let pictures = await Task.detached(priority: .userInitiated) {
+            PaperBoatPictures.make(in: look.light, width: look.width)
+        }.value
+        guard let pictures, !Task.isCancelled else { return }
+        if let boat, boat.end == nil {
+            self.boat?.pictures = pictures
+            return
+        }
+        let now = Date()
+        // What the water comes with is on it already
+        let falls = !isFirstItem && !reduceMotion
+        boat = PaperBoat(pictures: pictures, start: now, falls: falls)
+        if falls {
+            add(PaperBoat.splash(on: pane, elapsed: elapsed(at: now), start: now), at: now)
         }
     }
 
@@ -350,8 +462,12 @@ private struct WaterSurfaceEffect: ViewModifier {
     private func addRipple(at point: CGPoint, strength: Double, date: Date) {
         // A finger can be drawn up past the horizon
         guard CGRect(origin: .zero, size: pane).contains(point) else { return }
+        add(WaterRipple(at: point, in: pane, strength: strength, date: date), at: date)
+    }
+
+    private func add(_ ripple: WaterRipple, at date: Date) {
         ripples.removeAll { $0.end <= date }
-        ripples.append(WaterRipple(at: point, in: pane, strength: strength, date: date))
+        ripples.append(ripple)
         // More than the water carries: the oldest fade out now, rather than
         // drop out once the shader has no room for them
         let fadeEnd = date.addingTimeInterval(WaterRipple.fade)
@@ -380,7 +496,21 @@ extension View {
     /// its top and at its bottom. `starlight` is how bright the night sky is
     /// higher up than that, which keeps the waves from going black in the
     /// dark: 0 by day.
-    func waterSurface(filling pane: CGSize, zenith: Color, horizon: Color, starlight: Double) -> some View {
-        modifier(WaterSurfaceEffect(pane: pane, zenith: zenith, horizon: horizon, starlight: starlight))
+    ///
+    /// `item` floats on the water, in the light of that sky.
+    func waterSurface(
+        filling pane: CGSize,
+        zenith: Color,
+        horizon: Color,
+        starlight: Double,
+        item: WaterItem? = nil
+    ) -> some View {
+        modifier(WaterSurfaceEffect(
+            pane: pane,
+            zenith: zenith,
+            horizon: horizon,
+            starlight: starlight,
+            item: item
+        ))
     }
 }
