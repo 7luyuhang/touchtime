@@ -13,38 +13,67 @@ import WeatherKit
 
 /// The city whose time and sky Focus Time shows.
 struct FocusTimeCity: Identifiable {
-    let id = UUID()
+    /// Its clock's in the list, or nil for the local time.
+    let id: UUID?
     /// Nil for the local time, which goes without a name.
     let name: String?
     let timeZoneIdentifier: String
     /// What the city's place is looked up by, for its sky.
     let cityIdentifier: String
 
-    static var local: FocusTimeCity {
-        FocusTimeCity(
-            name: nil,
-            timeZoneIdentifier: TimeZone.current.identifier,
-            cityIdentifier: TimeZone.current.identifier
-        )
+    /// The city of `clock`, or the local time for nil.
+    init(_ clock: WorldClock?) {
+        id = clock?.id
+        name = clock?.localizedCityName
+        timeZoneIdentifier = clock?.timeZoneIdentifier ?? TimeZone.current.identifier
+        cityIdentifier = clock?.cityIdentifier ?? TimeZone.current.identifier
     }
 }
 
+/// How far Focus Time has come in. The sky and the water do along with the
+/// screen, the time after them, and last what floats on the water.
+private enum FocusEntrance: Equatable {
+    case sky
+    /// The time is on its way, and there by that date.
+    case time(by: Date)
+    case all
+}
+
 struct FocusTimeView: View {
-    let city: FocusTimeCity
+    /// The cities in the list, for the menu to change to.
+    let worldClocks: [WorldClock]
+    @State private var city: FocusTimeCity
 
     @EnvironmentObject private var weatherManager: WeatherManager
     @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("hapticEnabled") private var hapticEnabled = true
+    @AppStorage("showLocalTime") private var showLocalTime = true
     @AppStorage("showWeather") private var showWeather = false
     @AppStorage("focusTimeShowSeconds") private var showSeconds = false
     @AppStorage("focusTimeItem") private var item: WaterItem?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.hasHinge) private var hasHinge
+    @Environment(\.isWindowLandscape) private var isWindowLandscape
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The middle of the screen across it, where the time is, and the middle
     /// of the city's name as the navigation bar places it.
     @State private var screenMiddle: CGFloat?
     @State private var titleMiddle: CGFloat?
+    @State private var entrance = FocusEntrance.sky
+
+    /// What shows of it by now. With Reduce Motion it all comes at once.
+    private var shown: FocusEntrance {
+        reduceMotion ? .all : entrance
+    }
+
+    /// Opens with `city`, which the menu can change.
+    init(city: FocusTimeCity, worldClocks: [WorldClock]) {
+        self.worldClocks = worldClocks
+        _city = State(initialValue: city)
+    }
 
     /// Moves the city's name over the time. The iPhone Duo has a bar down one
     /// side while closed and in landscape, and the navigation bar centers its
@@ -64,6 +93,26 @@ struct FocusTimeView: View {
     /// else, so they're the same clouds here.
     private var cloudVariation: String {
         city.name ?? String(localized: "Local")
+    }
+
+    /// Whether the list has another city to change to.
+    private var hasOtherCities: Bool {
+        (showLocalTime && city.id != nil) || worldClocks.contains { $0.id != city.id }
+    }
+
+    private var cityBinding: Binding<UUID?> {
+        Binding(
+            get: { city.id },
+            set: { newValue in
+                // It can go from day to night: the stars come in with the sky
+                withAnimation(.easeInOut(duration: 0.5)) {
+                    city = FocusTimeCity(worldClocks.first { $0.id == newValue })
+                }
+                if hapticEnabled {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            }
+        )
     }
 
     private var showSecondsBinding: Binding<Bool> {
@@ -118,41 +167,74 @@ struct FocusTimeView: View {
                         if hapticEnabled {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         }
-                        dismiss()
+                        close()
                     } label: {
                         Image(systemName: "xmark")
                     }
                 }
 
-                if let name = city.name {
-                    ToolbarItem(placement: .principal) {
-                        Text(name)
-                            .font(.headline)
-                            .offset(x: titleShift)
-                            .onGeometryChange(for: CGFloat.self) { proxy in
-                                proxy.frame(in: .global).midX
-                            } action: { middle in
-                                titleMiddle = middle
-                            }
+                // As wide as the bar has room for, with or without a name, so
+                // one fades into the next in the middle of it. Only as wide as
+                // the name, the last one would jump to the next one's left edge
+                ToolbarItem(placement: .principal) {
+                    ZStack {
+                        // A line high from the start: the bar makes no room
+                        // for a name that comes later, and VoiceOver misses it
+                        Text(" ")
+                            .hidden()
+                        if let name = city.name {
+                            Text(name)
+                                .id(city.id)
+                                .transition(.opacity)
+                        }
+                    }
+                    .font(.headline)
+                    .frame(idealWidth: 400, maxWidth: .infinity)
+                    .offset(x: titleShift)
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.frame(in: .global).midX
+                    } action: { middle in
+                        titleMiddle = middle
                     }
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Toggle(isOn: showSecondsBinding) {
-                            Label(String(localized: "Show Seconds"), systemImage: "clock")
+                        if hasOtherCities {
+                            Picker(selection: cityBinding) {
+                                // Also where the list goes without it, while
+                                // it's the one shown
+                                if showLocalTime || city.id == nil {
+                                    Text("Local")
+                                        .tag(UUID?.none)
+                                    Divider()
+                                }
+                                ForEach(worldClocks) { clock in
+                                    Text(clock.localizedCityName)
+                                        .tag(UUID?.some(clock.id))
+                                }
+                            } label: {
+                                Label(String(localized: "City"), systemImage: "globe.desk")
+                            }
+                            .pickerStyle(.menu)
                         }
 
-                        Picker(selection: itemBinding) {
-                            Text("Paper Boat")
-                                .tag(WaterItem?.some(.paperBoat))
-                            Divider()
-                            Text("None")
-                                .tag(WaterItem?.none)
-                        } label: {
-                            Label(String(localized: "Items"), systemImage: "water.waves")
+                        Section(String(localized: "Settings")) {
+                            Toggle(isOn: showSecondsBinding) {
+                                Label(String(localized: "Show Seconds"), systemImage: "clock")
+                            }
+
+                            Picker(selection: itemBinding) {
+                                Text("Paper Boat")
+                                    .tag(WaterItem?.some(.paperBoat))
+                                Divider()
+                                Text("None")
+                                    .tag(WaterItem?.none)
+                            } label: {
+                                Label(String(localized: "Items"), systemImage: "water.waves")
+                            }
+                            .pickerStyle(.menu)
                         }
-                        .pickerStyle(.menu)
                     } label: {
                         Image(systemName: "ellipsis")
                     }
@@ -163,20 +245,51 @@ struct FocusTimeView: View {
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .crossFades()
-        // A clock left out to look at: the screen stays on while it's up
+        .background {
+            ScreenArrival {
+                guard entrance == .sky else { return }
+                entrance = .time(by: Date().addingTimeInterval(0.9))
+            }
+        }
+        .task(id: entrance) {
+            guard case .time(let date) = entrance else { return }
+            try? await Task.sleep(for: .seconds(date.timeIntervalSinceNow))
+            entrance = .all
+        }
+        // A clock left out to look at: the screen stays on while it's up, and
+        // turns to landscape on the closed iPhone Duo, too, where the rest of
+        // the app stays in portrait
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
+            QuickActionsSceneDelegate.turnsToLandscape = hasHinge
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
+            QuickActionsSceneDelegate.turnsToLandscape = false
         }
-        // Up for hours it outlasts the weather it opened with, and with the
-        // local time off in the list nothing has asked for the local weather
-        .task {
+        // Up for hours it outlasts the weather it opened with, and a city the
+        // list doesn't show has none yet
+        .task(id: city.cityIdentifier) {
             while showWeather, !Task.isCancelled {
                 await weatherManager.getWeather(for: city.cityIdentifier)
                 try? await Task.sleep(for: .seconds(600))
             }
+        }
+    }
+
+    /// Closes it, in landscape on the closed iPhone Duo once the screen is back
+    /// in portrait. Turning while this goes, the screen would go back and forth,
+    /// and turning after, the city list or the clock would show in landscape.
+    private func close() {
+        QuickActionsSceneDelegate.turnsToLandscape = false
+        guard horizontalSizeClass == .compact, isWindowLandscape else {
+            dismiss()
+            return
+        }
+        Task {
+            // The turn takes 0.3 seconds
+            try? await Task.sleep(for: .seconds(0.4))
+            dismiss()
         }
     }
 
@@ -200,6 +313,7 @@ struct FocusTimeView: View {
             showsSeconds: showSeconds,
             light: light,
             pane: pane,
+            entrance: shown,
             content: content
         )
     }
@@ -278,8 +392,10 @@ struct FocusTimeView: View {
                 zenith: colors.first ?? .black,
                 horizon: colors.last ?? .black,
                 starlight: 0.05 * night,
-                item: item
+                item: shown == .all ? item : nil
             )
+            // And the water along with what it mirrors
+            .animation(.easeInOut(duration: 0.5), value: gradient.animationValue)
             .accessibilityHidden(true)
     }
 
@@ -303,6 +419,29 @@ private extension View {
     }
 }
 
+/// Tells when the screen it's on has come in. That's a while after `onAppear`,
+/// and longer the first time, when the water takes a moment to be ready.
+private struct ScreenArrival: UIViewControllerRepresentable {
+    let action: () -> Void
+
+    func makeUIViewController(context: Context) -> Controller {
+        Controller()
+    }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.action = action
+    }
+
+    final class Controller: UIViewController {
+        var action: () -> Void = {}
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            action()
+        }
+    }
+}
+
 /// The time, each of its digits drawn by `content`.
 private struct FocusDigits<Content: View>: View {
     let format: DetailsDateFormat
@@ -313,6 +452,7 @@ private struct FocusDigits<Content: View>: View {
     let light: Double
     /// What it's in the middle of.
     let pane: CGSize
+    let entrance: FocusEntrance
     @ViewBuilder let content: (FocusDigit) -> Content
 
     /// The time it stays at while the screen turns. The system moves the
@@ -320,8 +460,15 @@ private struct FocusDigits<Content: View>: View {
     /// it's to end up from the start, out of line with the others.
     @State private var heldDate: Date?
 
+    /// The time it comes in as: what it'll be once it's there, so that no
+    /// digit changes on the way.
+    private var arrivalDate: Date? {
+        if case .time(let date) = entrance { date } else { nil }
+    }
+
     var body: some View {
         let font = Self.font(size: size)
+        let isShown = entrance != .sky
 
         // A timeline of its own, from the start of a minute: the seconds only
         // change the digits, while the sky and the water still go by the
@@ -330,7 +477,7 @@ private struct FocusDigits<Content: View>: View {
             from: Date(timeIntervalSinceReferenceDate: 0),
             by: showsSeconds ? 1 : 60
         )) { context in
-            let date = heldDate ?? context.date
+            let date = heldDate ?? arrivalDate ?? context.date
             let time = format.timeWithoutPeriod(date, showsSeconds: showsSeconds)
             let digits = FocusDigit.digits(of: time, font: font)
 
@@ -355,9 +502,15 @@ private struct FocusDigits<Content: View>: View {
                                 .easeOut(duration: 0.3).delay(0.08 * Double(digit.placesCarried)),
                                 value: digit.glyph
                             )
+                            .modifier(DigitBlur(digit: digit, light: light, amount: isShown ? 0 : 1))
                             .transition(DigitFade(digit: digit, light: light))
                         }
                     }
+                    // As it comes in: up from below, out of a blur. All as one,
+                    // or a digit that changes right then would be up already
+                    .geometryGroup()
+                    .offset(y: isShown ? 0 : 0.8 * size)
+                    .animation(.smooth(duration: 1.2), value: isShown)
                 }
                 // As the seconds come and go, and as the hour gets longer
                 .animation(.spring(), value: digits.count)

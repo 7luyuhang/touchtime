@@ -158,6 +158,8 @@ extension EnvironmentValues {
     /// Whether the iPhone Duo is open flat, rather than partially open or
     /// folded.
     @Entry var isHingeFullyOpen = false
+    /// Whether the iPhone folds, as the iPhone Duo does.
+    @Entry var hasHinge = false
 }
 
 /// Sets `isWindowLandscape` from the window's geometry as it's laid out, so
@@ -178,18 +180,21 @@ private struct WindowOrientationReader: ViewModifier {
     }
 }
 
-/// Sets `isHingeFullyOpen` from the iPhone Duo's hinge. Read here rather than
-/// by the view laid out by it: a view's own first reading comes a few frames
-/// after it appears, and until then it would be laid out for a hinge that
-/// isn't flat.
+/// Sets `isHingeFullyOpen` and `hasHinge` from the iPhone Duo's hinge. Read
+/// here rather than by the view laid out by it: a view's own first reading
+/// comes a few frames after it appears, and until then it would be laid out for
+/// a hinge that isn't flat.
 private struct HingeReader: ViewModifier {
     @State private var isFullyOpen = false
+    @State private var hasHinge = false
 
     func body(content: Content) -> some View {
         if #available(iOS 27.1, *) {
             content
                 .environment(\.isHingeFullyOpen, isFullyOpen)
+                .environment(\.hasHinge, hasHinge)
                 .onHingeChange { oldContext, newContext in
+                    hasHinge = newContext.hinge != nil
                     // The hinge reports every angle on its way
                     let isNowFullyOpen = newContext.hinge?.status == .fullyOpen
                     guard isNowFullyOpen != isFullyOpen else { return }

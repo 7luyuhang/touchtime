@@ -212,20 +212,30 @@ nonisolated struct WaterRipple: Equatable {
     }
 }
 
-/// Hands a size on to what's drawn for it: where that's animated, every size
-/// on the way as well.
-private struct SizeAnimator<Content: View>: View, Animatable {
-    var size: CGSize
-    @ViewBuilder let content: (CGSize) -> Content
+/// What the water is drawn for: the size of the half of the screen it fills,
+/// and the sky it mirrors, as the shader is given that.
+@Animatable
+private struct WaterScene {
+    var pane: CGSize
+    var zenith: Color.Resolved
+    var horizon: Color.Resolved
+    var starlight: Double
+}
 
-    var animatableData: CGSize.AnimatableData {
-        get { size.animatableData }
-        set { size.animatableData = newValue }
+/// Hands a value on to what's drawn for it: where that's animated, every value
+/// on the way as well.
+private struct ValueAnimator<Value: Animatable, Content: View>: View, Animatable {
+    var value: Value
+    @ViewBuilder let content: (Value) -> Content
+
+    var animatableData: Value.AnimatableData {
+        get { value.animatableData }
+        set { value.animatableData = newValue }
     }
 
     var body: some View {
-        content(size)
-            // Only the size: the rest of what a shader is given would be
+        content(value)
+            // Only the value: the rest of what a shader is given would be
             // animated along with it
             .transaction { $0.animation = nil }
     }
@@ -246,8 +256,6 @@ private struct WaterSurfaceEffect: ViewModifier {
     @State private var rippleCount = 0
     /// The boat, from when it's put on the water until it's gone from there.
     @State private var boat: PaperBoat?
-    /// Whether `item` is the one the water came with.
-    @State private var isFirstItem = true
     /// Where and when each finger on the water last set a ripple off.
     @State private var touches: [SpatialEventCollection.Event.ID: (location: CGPoint, date: Date)] = [:]
     @Environment(\.scenePhase) private var scenePhase
@@ -268,9 +276,9 @@ private struct WaterSurfaceEffect: ViewModifier {
     func body(content: Content) -> some View {
         // Left alone the water moves slowly, and half the frames will do.
         // With Reduce Motion its waves hold still, and it only moves where
-        // it's touched, and as the boat comes and goes.
+        // it's touched, and as the boat comes and goes or its light changes.
         let frameInterval = ripples.isEmpty ? 1.0 / 30 : 1.0 / 60
-        let isSettled = ripples.isEmpty && boat?.start == nil && boat?.end == nil
+        let isSettled = ripples.isEmpty && boat?.start == nil && boat?.end == nil && boat?.lastLook == nil
         let isPaused = scenePhase == .background || (reduceMotion && isSettled)
         // Large enough for the screen either way up. When it turns, all that's
         // on it is laid out for its new size at once, and the system moves it
@@ -280,13 +288,21 @@ private struct WaterSurfaceEffect: ViewModifier {
         let size = CGSize(width: side, height: side / 2)
         // The rest is out of sight but for then
         let shown = restingPane == pane ? pane : size
+        let scene = WaterScene(
+            pane: pane,
+            zenith: zenith.resolve(in: EnvironmentValues()),
+            horizon: horizon.resolve(in: EnvironmentValues()),
+            starlight: starlight
+        )
 
         TimelineView(.animation(minimumInterval: frameInterval, paused: isPaused)) { context in
             let elapsed = elapsed(at: context.date)
             let waves = WaterWave.values(at: elapsed)
             let rings = WaterRipple.values(for: ripples, at: context.date)
 
-            SizeAnimator(size: pane) { pane in
+            ValueAnimator(value: scene) { scene in
+                let pane = scene.pane
+                let zenith = Color(scene.zenith)
                 let mirrored = boat?.mirrored(on: pane, elapsed: elapsed, ripples: ripples, at: context.date) ?? .nothing
 
                 content
@@ -308,8 +324,8 @@ private struct WaterSurfaceEffect: ViewModifier {
                             .float(1 / displayScale),
                             .float(elapsed),
                             .color(zenith),
-                            .color(horizon),
-                            .float(starlight),
+                            .color(Color(scene.horizon)),
+                            .float(scene.starlight),
                             .floatArray(waves),
                             .floatArray(rings.values),
                             .float(Float(rings.count)),
@@ -332,7 +348,7 @@ private struct WaterSurfaceEffect: ViewModifier {
         }
         .overlay {
             if let boat {
-                SizeAnimator(size: pane) { shownPane in
+                ValueAnimator(value: pane) { shownPane in
                     PaperBoatView(
                         boat: boat,
                         pane: pane,
@@ -371,9 +387,6 @@ private struct WaterSurfaceEffect: ViewModifier {
             try? await Task.sleep(for: .seconds(last.timeIntervalSinceNow))
             guard !Task.isCancelled else { return }
             ripples.removeAll()
-        }
-        .onChange(of: item) {
-            isFirstItem = false
         }
         .task(id: boatLook) {
             await changeBoat(to: boatLook)
@@ -422,13 +435,15 @@ private struct WaterSurfaceEffect: ViewModifier {
             PaperBoatPictures.make(in: look.light, width: look.width)
         }.value
         guard let pictures, !Task.isCancelled else { return }
+        let now = Date()
         if let boat, boat.end == nil {
-            self.boat?.pictures = pictures
+            self.boat?.changeLight(to: pictures, elapsed: elapsed(at: now), at: now)
+            try? await Task.sleep(for: .seconds(PaperBoat.fade))
+            guard !Task.isCancelled else { return }
+            self.boat?.lastLook = nil
             return
         }
-        let now = Date()
-        // What the water comes with is on it already
-        let falls = !isFirstItem && !reduceMotion
+        let falls = !reduceMotion
         boat = PaperBoat(pictures: pictures, start: now, falls: falls)
         if falls {
             add(PaperBoat.splash(on: pane, elapsed: elapsed(at: now), start: now), at: now)

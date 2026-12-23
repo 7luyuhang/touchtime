@@ -292,18 +292,11 @@ struct HomeView: View {
     }
 
     /// Opens Focus Time with the city in the detail pane, or without the pane,
-    /// where no city stands out, with the local time. It stays with that city
-    /// while it's up, even as folding the iPhone Duo takes the pane away.
+    /// where no city stands out, with the first row. It doesn't follow the
+    /// pane from then on, nor close as folding the iPhone Duo takes it away.
     func showFocusTime() {
-        guard usesSplitLayout, let city = detailPaneCity else {
-            focusTimeCity = .local
-            return
-        }
-        focusTimeCity = FocusTimeCity(
-            name: city.name == String(localized: "Local") ? nil : city.name,
-            timeZoneIdentifier: city.timeZoneIdentifier,
-            cityIdentifier: city.cityIdentifier
-        )
+        let paneClock = usesSplitLayout ? displayedClocks.first { $0.id == detailPaneCityId } : nil
+        focusTimeCity = FocusTimeCity(paneClock ?? (showLocalTime ? nil : displayedClocks.first))
     }
 
     var body: some View {
@@ -332,7 +325,7 @@ struct HomeView: View {
         // Not with the list's sheets: switching layouts would close it and
         // open it again, and it's to stay up as the iPhone Duo folds
         .fullScreenCover(item: $focusTimeCity) { city in
-            FocusTimeView(city: city)
+            FocusTimeView(city: city, worldClocks: worldClocks)
                 .environmentObject(weatherManager)
         }
     }

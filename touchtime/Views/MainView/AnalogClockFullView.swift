@@ -1931,11 +1931,10 @@ struct AnalogClockFullView: View {
                 CountdownSheet()
             }
             .fullScreenCover(isPresented: $showFocusTime) {
-                FocusTimeView(city: FocusTimeCity(
-                    name: selectedCityId == nil ? nil : selectedCityName,
-                    timeZoneIdentifier: selectedTimeZone.identifier,
-                    cityIdentifier: selectedCityIdentifier
-                ))
+                FocusTimeView(
+                    city: FocusTimeCity(displayedClocks.first { $0.id == selectedCityId }),
+                    worldClocks: worldClocks
+                )
                 .environmentObject(weatherManager)
             }
             .onChange(of: showFocusTime) { _, isShown in

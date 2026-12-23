@@ -12,7 +12,10 @@ import SwiftUI
 
 /// The boat's time on the water.
 nonisolated struct PaperBoat {
-    var pictures: PaperBoatPictures
+    private(set) var pictures: PaperBoatPictures
+    /// How it looked, from over the water and from below, when its light last
+    /// changed, and when that was. Nil once that's faded.
+    var lastLook: (above: CGImage, below: CGImage, at: Date)?
     /// When it came. Nil once it's come to rest.
     var start: Date?
     /// Whether it's let go right above the water then, or just fades in on it.
@@ -28,6 +31,14 @@ nonisolated struct PaperBoat {
     /// it shows up.
     static let fall: TimeInterval = 0.45
     static let fallFade: TimeInterval = 0.2
+
+    /// Has it go over to the light it's in on `pictures`, from `date` on,
+    /// `elapsed` seconds into the waves.
+    mutating func changeLight(to pictures: PaperBoatPictures, elapsed: TimeInterval, at date: Date) {
+        let heading = PaperBoatCourse.picture(at: elapsed)
+        lastLook = (self.pictures.above[heading], self.pictures.below[heading], date)
+        self.pictures = pictures
+    }
 
     /// How faint the boat is at `date`.
     func opacity(at date: Date) -> Double {
@@ -78,8 +89,22 @@ nonisolated struct PaperBoat {
             place: SIMD4<Float>(SIMD4(pose.place.x, course.focal, pose.size, pose.lift) / pose.place.y),
             lean: Float(pose.lean),
             opacity: Float(opacity(at: date)),
-            picture: Image(decorative: pictures.below[PaperBoatCourse.picture(at: elapsed)], scale: 1)
+            picture: pictureFromBelow(elapsed: elapsed, at: date)
         )
+    }
+
+    private func pictureFromBelow(elapsed: TimeInterval, at date: Date) -> Image {
+        let picture = Image(decorative: pictures.below[PaperBoatCourse.picture(at: elapsed)], scale: 1)
+        guard let lastLook else { return picture }
+        // In step with the boat over the water, from one light to the next
+        let share = date.timeIntervalSince(lastLook.at) / Self.fade
+        let size = CGSize(width: lastLook.below.width, height: lastLook.below.height)
+        return Image(size: size) { context in
+            let rect = CGRect(origin: .zero, size: size)
+            context.draw(Image(decorative: lastLook.below, scale: 1), in: rect)
+            context.opacity = min(max(share, 0), 1)
+            context.draw(picture, in: rect)
+        }
     }
 
     /// The ripple it sets off as it falls onto the water, let go at `start`.
@@ -307,6 +332,7 @@ struct PaperBoatView: UIViewRepresentable {
                     showPictures()
                 } else if old?.boat.pictures.above.first !== floating.boat.pictures.above.first {
                     showPictures()
+                    changeLight(at: now)
                 }
                 if old?.pane != floating.pane || old?.ripples != floating.ripples || old?.boat.start != floating.boat.start || !isInStep {
                     disturb(at: now)
@@ -387,6 +413,18 @@ struct PaperBoatView: UIViewRepresentable {
             }
             PaperBoatCourse.turn.time(turning, beginning: beginning)
             hull.add(turning, forKey: "contents")
+        }
+
+        /// Fades from how the boat looked in its last light to how it does in
+        /// the one it's in, in place of its turning.
+        private func changeLight(at now: Date) {
+            guard let lastLook = floating.boat.lastLook else { return }
+            let fading = CABasicAnimation(keyPath: "contents")
+            fading.fromValue = lastLook.above
+            fading.toValue = floating.boat.pictures.above[PaperBoatCourse.picture(at: elapsed(at: now))]
+            fading.duration = PaperBoat.fade
+            fading.beginTime = Self.mediaTime(at: lastLook.at)
+            hull.add(fading, forKey: "light")
         }
 
         /// Puts the boat off its course by what disturbs it from `now` on: its
