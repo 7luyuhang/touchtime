@@ -1,0 +1,335 @@
+//
+//  WaterSurface.swift
+//  touchtime
+//
+//  SwiftUI wrapper around the waterSurface Metal shader: the waves that
+//  cross the water, and the ripples a touch leaves on it.
+//
+
+import SwiftUI
+
+/// How the water is looked at. Distances on it are in camera heights: the
+/// camera stands one above the water, looking level at the horizon.
+nonisolated private enum WaterCamera {
+    /// The focal length for a view of `size`, in points. The lower half of
+    /// the iPhone Duo's screen looks 27° down into the water at its bottom
+    /// edge, and the upper half as far up into the sky.
+    static func focal(in size: CGSize) -> CGFloat {
+        1.373 * min(size.width, 1.407 * size.height)
+    }
+}
+
+/// The waves that cross the water whether or not it's touched.
+nonisolated private struct WaterWave {
+    /// How far the wave's phase turns per camera height across the water and
+    /// away from the eye, in radians.
+    let turn: SIMD2<Double>
+    /// The steepest the wave gets, as a slope, across and away.
+    let steepness: SIMD2<Double>
+    /// How fast the phase turns, in radians a second.
+    let rate: Double
+    /// The phase it starts at.
+    let phase: Double
+    /// How much of the wave comes and goes with the gusts, in [0, 1].
+    let gustiness: Double
+
+    /// Waves of much the same kind.
+    private struct Band {
+        let count: Int
+        /// From crest to crest, in camera heights.
+        let longest: Double
+        let shortest: Double
+        /// How steep the longest and the shortest of them get.
+        let steepness: (longest: Double, shortest: Double)
+        /// How far from the wind's own heading they travel, in degrees.
+        let spread: Double
+        let gustiness: Double
+    }
+
+    /// From a low swell down to the ripples the wind scratches into the
+    /// water. None is steep: together they lean a couple of degrees, little
+    /// enough that what the water mirrors bends and breaks up but can still
+    /// be made out.
+    private static let bands = [
+        Band(count: 5, longest: 18, shortest: 5, steepness: (0.0042, 0.0046), spread: 64, gustiness: 0),
+        Band(count: 6, longest: 5, shortest: 1.5, steepness: (0.0088, 0.0100), spread: 80, gustiness: 0.1),
+        Band(count: 8, longest: 1.5, shortest: 0.45, steepness: (0.0096, 0.0090), spread: 96, gustiness: 0.45),
+        Band(count: 8, longest: 0.45, shortest: 0.13, steepness: (0.0084, 0.0052), spread: 112, gustiness: 0.9),
+        Band(count: 5, longest: 0.13, shortest: 0.04, steepness: (0.0048, 0.0028), spread: 128, gustiness: 1),
+    ]
+    /// How hard the water is pulled back level, in camera heights a second
+    /// squared. The lower, the slower its waves travel: this is their pace
+    /// seen from about ten meters up.
+    private static let gravity = 1.0
+    /// Where the wind blows, in degrees right of straight toward the eye.
+    private static let windHeading = 12.0
+
+    /// Every wave, the longest first.
+    static let all: [WaterWave] = {
+        // The same waves every time: these are picked for how they look
+        var state: UInt64 = 7
+        func random() -> Double {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Double((state >> 33) & 0x7fff_ffff) / Double(0x7fff_ffff)
+        }
+
+        return bands.flatMap { band in
+            (0..<band.count).map { index in
+                // Evenly down the band, each a little off its place
+                let share = (Double(index) + 0.15 + 0.7 * random()) / Double(band.count)
+                let length = band.longest * pow(band.shortest / band.longest, share)
+                let steepness = band.steepness.longest
+                    * pow(band.steepness.shortest / band.steepness.longest, share)
+                // More of them near the wind's heading than far off it
+                let lean = (random() + random() + random()) / 1.5 - 1
+                let heading = (windHeading + band.spread * lean) * .pi / 180
+                let direction = SIMD2(sin(heading), -cos(heading))
+                let turns = 2 * Double.pi / length
+                return WaterWave(
+                    turn: turns * direction,
+                    steepness: steepness * direction,
+                    // As fast as deep water carries a wave that long
+                    rate: (gravity * turns).squareRoot(),
+                    phase: 2 * Double.pi * random(),
+                    gustiness: band.gustiness
+                )
+            }
+        }
+    }()
+
+    /// What the shader is given for the waves, as they are `elapsed` seconds
+    /// in.
+    static func values(at elapsed: TimeInterval) -> [Float] {
+        all.flatMap { wave in
+            [
+                Float(wave.turn.x), Float(wave.turn.y),
+                Float(wave.steepness.x), Float(wave.steepness.y),
+                // Within a turn, so that the shader's arithmetic stays fine
+                Float((wave.rate * elapsed + wave.phase).truncatingRemainder(dividingBy: 2 * .pi)),
+                Float(wave.gustiness),
+            ]
+        }
+    }
+}
+
+/// A ring of waves spreading from where the water was touched.
+nonisolated private struct WaterRipple {
+    /// Where it started on the water: across, and away from the eye, in
+    /// camera heights.
+    let origin: SIMD2<Double>
+    /// The size of what set it off, in camera heights. Its waves are a few
+    /// times that long.
+    let reach: Double
+    let strength: Double
+    let start: Date
+    /// When it's gone: its lifetime on, or sooner, if the water has more
+    /// ripples than it carries by then.
+    var end: Date
+
+    /// Seconds until a ripple is gone, and the last of them, in which it
+    /// fades out.
+    static let lifetime: TimeInterval = 6
+    static let fade: TimeInterval = 0.6
+    /// How many ripples the water carries before the oldest fade out early,
+    /// and how many the shader is given, with those among them.
+    static let fullCount = 24
+    static let capacity = 32
+
+    /// The size of what a touch at the view's bottom edge sets off.
+    private static let nearReach = 0.02
+    /// How much of the growing distance a touch further off makes up for
+    /// with its size: 0 leaves every touch the same size on the water, 1 the
+    /// same size on screen.
+    private static let reachGrowth = 0.7
+    /// A touch counts as this far below the horizon at least, in points:
+    /// right at the horizon it would land a long way out.
+    private static let minimumDepth: CGFloat = 16
+    /// Seconds in which a ripple settles to about a third, on top of what
+    /// spreading out takes from it.
+    private static let settling: TimeInterval = 3
+    /// The ripples' unit of time, in seconds: the shorter, the faster the
+    /// rings spread.
+    private static let pace: TimeInterval = 0.03
+    /// How many numbers the shader is given for each ripple.
+    private static let stride = 5
+
+    /// A ripple set off at `date` under `point` of a view of `size`.
+    init(at point: CGPoint, in size: CGSize, strength: Double, date: Date) {
+        let focal = WaterCamera.focal(in: size)
+        let below = max(point.y, Self.minimumDepth)
+        origin = SIMD2(Double((point.x - size.width / 2) / below), Double(focal / below))
+        reach = Self.nearReach * pow(max(Double(size.height / below), 1), Self.reachGrowth)
+        self.strength = strength
+        start = date
+        end = date.addingTimeInterval(Self.lifetime)
+    }
+
+    /// What the shader is given for the ripples, as they are at `date`, and
+    /// how many of them there are. The values run to `capacity` ripples,
+    /// however few there are.
+    static func values(for ripples: [WaterRipple], at date: Date) -> (values: [Float], count: Int) {
+        var values: [Float] = []
+        values.reserveCapacity(capacity * stride)
+        var count = 0
+        for ripple in ripples.suffix(capacity) {
+            let remaining = ripple.end.timeIntervalSince(date)
+            guard remaining > 0 else { continue }
+            // The timeline's frame can be from just before the touch
+            let elapsed = max(date.timeIntervalSince(ripple.start), 0)
+            let ending = min(remaining / fade, 1)
+            let strength = ripple.strength * exp(-elapsed / settling) * ending * ending * (3 - 2 * ending)
+            values += [
+                Float(ripple.origin.x), Float(ripple.origin.y),
+                Float(elapsed / pace),
+                Float(strength),
+                Float(ripple.reach),
+            ]
+            count += 1
+        }
+        // An empty array isn't one the shader can be handed
+        values += [Float](repeating: 0, count: capacity * stride - values.count)
+        return (values, count)
+    }
+}
+
+private struct WaterSurfaceEffect: ViewModifier {
+    let zenith: Color
+    let horizon: Color
+    let starlight: Double
+
+    @State private var start = Date()
+    @State private var size = CGSize.zero
+    @State private var ripples: [WaterRipple] = []
+    @State private var rippleCount = 0
+    /// Where and when each finger on the water last set a ripple off.
+    @State private var touches: [SpatialEventCollection.Event.ID: (location: CGPoint, date: Date)] = [:]
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// How strong the ripple is where a finger comes down.
+    private static let touchStrength = 1.8
+    /// How strong the ripples of the finger's wake are, and how far apart at
+    /// the least, in points and in seconds.
+    private static let wakeStrength = 0.7
+    private static let wakeSpacing: CGFloat = 18
+    private static let wakeInterval: TimeInterval = 0.04
+
+    func body(content: Content) -> some View {
+        // Left alone the water moves slowly, and half the frames will do.
+        // With Reduce Motion its waves hold still, and it only moves where
+        // it's touched.
+        let frameInterval = ripples.isEmpty ? 1.0 / 30 : 1.0 / 60
+        let isPaused = scenePhase == .background || (reduceMotion && ripples.isEmpty)
+        let zenith = zenith
+        let horizon = horizon
+        let starlight = starlight
+        let pixel = 1 / displayScale
+
+        TimelineView(.animation(minimumInterval: frameInterval, paused: isPaused)) { context in
+            let elapsed = reduceMotion ? 0 : max(context.date.timeIntervalSince(start), 0)
+            let waves = WaterWave.values(at: elapsed)
+            let rings = WaterRipple.values(for: ripples, at: context.date)
+
+            content
+                // Made one layer of first: left as the views it's made up
+                // of, each would get water of its own, with only itself to
+                // mirror
+                .compositingGroup()
+                .visualEffect { view, proxy in
+                    let size = proxy.size
+                    return view.layerEffect(
+                        ShaderLibrary.waterSurface(
+                            .float2(size),
+                            .float(WaterCamera.focal(in: size)),
+                            .float(pixel),
+                            .float(elapsed),
+                            .color(zenith),
+                            .color(horizon),
+                            .float(starlight),
+                            .floatArray(waves),
+                            .floatArray(rings.values),
+                            .float(Float(rings.count))
+                        ),
+                        // The water mirrors the view from anywhere in it
+                        maxSampleOffset: size
+                    )
+                }
+                // Or the water would reach as far out around the view
+                .clipped()
+        }
+        .contentShape(Rectangle())
+        .gesture(
+            SpatialEventGesture()
+                .onChanged { touched($0) }
+                .onEnded { touched($0) }
+        )
+        .onGeometryChange(for: CGSize.self) { proxy in
+            proxy.size
+        } action: { size in
+            self.size = size
+        }
+        // Once the last ripple is gone they're dropped, and the water goes
+        // back to its own pace
+        .task(id: rippleCount) {
+            guard !ripples.isEmpty else { return }
+            try? await Task.sleep(for: .seconds(WaterRipple.lifetime))
+            guard !Task.isCancelled else { return }
+            ripples.removeAll()
+        }
+    }
+
+    /// A finger coming down on the water sets a ripple off, and one drawn
+    /// through it leaves a wake of smaller ones.
+    private func touched(_ events: SpatialEventCollection) {
+        let now = Date()
+        for event in events {
+            switch event.phase {
+            case .active:
+                if let last = touches[event.id] {
+                    let moved = hypot(event.location.x - last.location.x, event.location.y - last.location.y)
+                    guard moved >= Self.wakeSpacing,
+                          now.timeIntervalSince(last.date) >= Self.wakeInterval else { continue }
+                    addRipple(at: event.location, strength: Self.wakeStrength, date: now)
+                } else {
+                    addRipple(at: event.location, strength: Self.touchStrength, date: now)
+                }
+                touches[event.id] = (event.location, now)
+            case .ended, .cancelled:
+                touches[event.id] = nil
+            @unknown default:
+                touches[event.id] = nil
+            }
+        }
+    }
+
+    private func addRipple(at point: CGPoint, strength: Double, date: Date) {
+        // A finger can be drawn up past the horizon
+        guard CGRect(origin: .zero, size: size).contains(point) else { return }
+        ripples.removeAll { $0.end <= date }
+        ripples.append(WaterRipple(at: point, in: size, strength: strength, date: date))
+        // More than the water carries: the oldest fade out now, rather than
+        // drop out once the shader has no room for them
+        let fadeEnd = date.addingTimeInterval(WaterRipple.fade)
+        for index in ripples.indices.dropLast(WaterRipple.fullCount) {
+            ripples[index].end = min(ripples[index].end, fadeEnd)
+        }
+        ripples.removeFirst(max(ripples.count - WaterRipple.capacity, 0))
+        rippleCount += 1
+    }
+}
+
+extension View {
+    /// Draws calm water in place of the view, reaching from the viewer's feet
+    /// to the horizon at the view's top edge and mirroring what the view
+    /// shows, as if that stood upright on the horizon. Waves cross the water,
+    /// and it ripples where it's touched.
+    ///
+    /// `zenith` and `horizon` are the colors of the sky the view shows, at
+    /// its top and at its bottom. `starlight` is how bright the night sky is
+    /// higher up than that, which keeps the waves from going black in the
+    /// dark: 0 by day.
+    func waterSurface(zenith: Color, horizon: Color, starlight: Double) -> some View {
+        modifier(WaterSurfaceEffect(zenith: zenith, horizon: horizon, starlight: starlight))
+    }
+}

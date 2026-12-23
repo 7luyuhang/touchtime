@@ -1,0 +1,5 @@
+/* Camera - the same as the app's, which is where access is asked for */
+"NSCameraUsageDescription" = "ライブカメラ背景を表示するために、カメラへのアクセスを許可してください。";
+
+/* Photo Library Additions - the same as the app's */
+"NSPhotoLibraryAddUsageDescription" = "カード画像を写真ライブラリに保存します。";

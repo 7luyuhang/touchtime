@@ -49,6 +49,7 @@ struct SunriseSunsetSheet: View {
     @AppStorage("showWeather") private var showWeather = false
     @AppStorage("show10DaysWeather") private var storedWeatherExpanded = false
     @AppStorage("showUpcomingMoonPhases") private var storedMoonPhasesExpanded = false
+    @AppStorage("showAllSeasons") private var storedSeasonsExpanded = false
     @AppStorage("dateStyle") private var dateStyle = "Relative"
     @AppStorage("showAddWidgetTip") private var showAddWidgetTip = true
     @AppStorage("hasDiscoveredDetailsCamera") private var hasDiscoveredDetailsCamera = false
@@ -70,7 +71,8 @@ struct SunriseSunsetSheet: View {
     @State private var showWidgetIntroSheet = false // Track widget intro sheet
     @State private var sunTimes: (sunrise: Date?, sunset: Date?)?
     @State private var eveningGoldenHour: (start: Date?, end: Date?)?
-    @State private var seasonPeriod: SeasonPeriod?
+    @State private var seasonPeriods: [SeasonPeriod] = []
+    @State private var isSeasonsExpanded = false // Track seasons expansion
     @State private var moonInfo: (moonrise: Date?, moonset: Date?, phase: String, phaseIcon: String)?
     @State private var upcomingMoonPhases: [UpcomingMoonPhase] = []
     @State private var isMoonPhasesExpanded = false // Track upcoming phases expansion
@@ -189,7 +191,7 @@ struct SunriseSunsetSheet: View {
         guard let coordinates = getCoordinatesForTimeZone(cityIdentifier) else {
             sunTimes = nil
             eveningGoldenHour = nil
-            seasonPeriod = nil
+            seasonPeriods = []
             moonInfo = nil
             upcomingMoonPhases = []
             astronomyDayCacheKey = ""
@@ -215,7 +217,7 @@ struct SunriseSunsetSheet: View {
         )
         sunTimes = (events.sunrise, events.sunset)
         eveningGoldenHour = (events.eveningGoldenHourStart, events.eveningGoldenHourEnd)
-        seasonPeriod = SeasonPeriod(containing: adjustedDate, latitude: coordinates.latitude, timeZone: timeZone)
+        seasonPeriods = SeasonPeriod.cycle(from: adjustedDate, latitude: coordinates.latitude, timeZone: timeZone)
 
         let moonEvents = MoonAstronomy.riseAndSet(
             latitude: coordinates.latitude,
@@ -472,14 +474,15 @@ struct SunriseSunsetSheet: View {
                             sunset: times.sunset,
                             goldenHourStart: eveningGoldenHour?.start,
                             goldenHourEnd: eveningGoldenHour?.end,
-                            seasonPeriod: seasonPeriod,
+                            seasonPeriods: seasonPeriods,
                             isWeatherClear: isWeatherClear,
                             headerTopPadding: (showWeather && (currentWeather != nil || weatherLoadAttempted)) || dstInfo != nil || isExpanded ? 24 : 8,
                             currentDate: currentDate,
                             timeOffset: timeOffset,
                             dateFormat: dateFormat,
                             showsDaylightSheet: $showDaylightSheet,
-                            showsGoldenHourSheet: $showGoldenHourSheet
+                            showsGoldenHourSheet: $showGoldenHourSheet,
+                            isSeasonsExpanded: $isSeasonsExpanded
                         )
 
                         if let moon = moonInfo {
@@ -572,6 +575,7 @@ struct SunriseSunsetSheet: View {
                 currentDate = initialDate
                 isWeatherExpanded = storedWeatherExpanded
                 isMoonPhasesExpanded = storedMoonPhasesExpanded
+                isSeasonsExpanded = storedSeasonsExpanded
                 refreshAstronomyData(force: true, referenceDate: initialDate)
             }
             .task(id: cityIdentifier) {

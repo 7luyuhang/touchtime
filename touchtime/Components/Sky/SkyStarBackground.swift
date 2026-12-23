@@ -19,9 +19,9 @@ struct SkyBackgroundView: View {
     /// shader is layered on top whenever `weatherCondition` is a rainy one.
     var showWeatherEffects: Bool = false
     /// When true, clouds drift across the sky whenever `weatherCondition` is
-    /// a cloudy one. Only the sky behind the whole details sheet, or behind
-    /// the iPhone Duo's details pane above or beside the list, shows them;
-    /// cards, Home's rows and the details' time card among them, stay clear.
+    /// a cloudy one. Only a sky that fills a whole screen, sheet or pane shows
+    /// them; cards, Home's rows and the details' time card among them, stay
+    /// clear.
     var showClouds: Bool = false
     /// When non-nil, the weather shaders are rendered as a single static frame
     /// at the given elapsed time. Used by `ImageRenderer` snapshots since
@@ -64,7 +64,7 @@ struct SkyBackgroundView: View {
 
     /// The sky is drawn this translucent, or as it looks this translucent
     /// over black.
-    private static let skyOpacity = 0.65
+    static let skyOpacity = 0.65
 
     private var rainIntensity: Float {
         guard showWeatherEffects, let condition = weatherCondition else { return 0 }

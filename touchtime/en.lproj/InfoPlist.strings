@@ -11,7 +11,7 @@
 "NSLocationWhenInUseUsageDescription" = "Allow location access to point the compass at true north, and to show the wind and your coordinates where you are.";
 
 /* Motion & Fitness - shown when the barometer first reads air pressure and elevation */
-"NSMotionUsageDescription" = "Allow motion access to show the air pressure where you are.";
+"NSMotionUsageDescription" = "Allow motion access to show the air pressure and elevation where you are.";
 
 /* Home Screen quick actions - shown when user long-presses the app icon */
 "Set Timer" = "Set Timer";

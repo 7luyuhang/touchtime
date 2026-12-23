@@ -8,13 +8,14 @@
 import SwiftUI
 
 /// Sunrise and sunset, the length of the day, the evening golden hour, and
-/// the season.
+/// the seasons.
 struct SolarTimeSection: View {
     let sunrise: Date?
     let sunset: Date?
     let goldenHourStart: Date?
     let goldenHourEnd: Date?
-    let seasonPeriod: SeasonPeriod?
+    /// All four, the current one first.
+    let seasonPeriods: [SeasonPeriod]
     let isWeatherClear: Bool
     let headerTopPadding: CGFloat
     let currentDate: Date
@@ -22,6 +23,7 @@ struct SolarTimeSection: View {
     let dateFormat: DetailsDateFormat
     @Binding var showsDaylightSheet: Bool
     @Binding var showsGoldenHourSheet: Bool
+    @Binding var isSeasonsExpanded: Bool
 
     var body: some View {
         VStack(alignment: .leading){
@@ -57,9 +59,15 @@ struct SolarTimeSection: View {
                 .transition(.blurReplace().combined(with: .opacity))
             }
 
-            if let seasonPeriod {
-                SeasonCard(period: seasonPeriod, dateFormat: dateFormat)
+            if let currentSeason = seasonPeriods.first {
+                SeasonCard(period: currentSeason, dateFormat: dateFormat, isExpanded: $isSeasonsExpanded)
                     .padding(.horizontal, 16)
+            }
+
+            if isSeasonsExpanded && !seasonPeriods.isEmpty {
+                SeasonsRow(periods: seasonPeriods, dateFormat: dateFormat)
+                    .padding(.horizontal, 16)
+                    .transition(.blurReplace())
             }
         }
     }

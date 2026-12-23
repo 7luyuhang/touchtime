@@ -173,6 +173,8 @@ struct ShareAsImageView<Card: View>: View {
                     .gesture(
                         SharePhotoFramingGesture(isEnabled: photo != nil) { change, location in
                             framePhoto(change, around: location, frame: frame, scale: scale, viewport: viewport.size)
+                        } onZooming: { isZooming in
+                            photo?.isZooming = isZooming
                         }
                     )
             }
@@ -205,6 +207,7 @@ struct ShareAsImageView<Card: View>: View {
             }
             .navigationTitle(String(localized: "Share as Image"))
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(ShareAsImageTitleItem(photo: photo))
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -505,6 +508,71 @@ struct ShareAsImageView<Card: View>: View {
             relativeTime: 0.25
         )
         return try CHHapticPattern(events: [swell, landing], parameterCurves: [swellIntensity])
+    }
+}
+
+/// Puts the share screen's title in the bar as a view, so the photo's zoom
+/// can stand in for it and roll its digits.
+private struct ShareAsImageTitleItem: ViewModifier {
+    @Environment(\.self) private var environment
+    /// The photo behind the card, nil if there is none.
+    let photo: SharePhoto?
+
+    /// Next to a vertical bar (iPhone Duo) the system puts titles at the
+    /// leading edge, but one that is a view in the middle. The browser role
+    /// brings that to the leading edge too, and unlike the editor role adds
+    /// no back button.
+    private var isLeading: Bool {
+        if #available(iOS 27.1, *) {
+            return environment.toolbarVerticalEdge != nil
+        }
+        return false
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .toolbarRole(isLeading ? .browser : .automatic)
+            .toolbar {
+                ToolbarItem(placement: .title) {
+                    ShareAsImageTitle(photo: photo, isLeading: isLeading)
+                }
+            }
+    }
+}
+
+/// Title of the share screen. While the photo is pinched, its zoom stands
+/// in for the title ("1.5×"), the way it does for the cover photo's Crop
+/// title; 1× is the photo just covering the frame.
+///
+/// A view of its own because it reads the photo's framing: were the screen
+/// to read it, every movement of the photo would redraw the card as well.
+private struct ShareAsImageTitle: View {
+    /// The photo behind the card, nil if there is none.
+    let photo: SharePhoto?
+    /// Whether it goes at the leading edge of the bar, not in the middle.
+    let isLeading: Bool
+
+    private var title: String {
+        String(localized: "Share as Image")
+    }
+
+    private var zoomTitle: String? {
+        guard let photo, photo.isZooming else { return nil }
+        return Double(photo.framing.zoom).formatted(.number.precision(.fractionLength(1))) + "×"
+    }
+
+    var body: some View {
+        // The title keeps its room while the much shorter zoom stands in
+        // for it: the bar centres its title anew the moment that changes
+        // width, throwing the text sideways before it has rolled over.
+        Text(title)
+            .hidden()
+            .overlay(alignment: isLeading ? .leading : .center) {
+                Text(zoomTitle ?? title)
+                    .contentTransition(.numericText(value: Double(photo?.framing.zoom ?? 1)))
+                    .animation(.spring(), value: zoomTitle)
+            }
+            .font(.headline)
     }
 }
 

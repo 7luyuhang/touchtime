@@ -85,6 +85,7 @@ struct HomeView: View {
     @State var showSetTimerSheet = false
     @State var showStopwatchRecordsSheet = false
     @State var showCountdownSheet = false
+    @State var focusTimeCity: FocusTimeCity?
     // Pinned countdowns show their preview below the home timer; the shared
     // store is observed, so pins toggled inside the countdown sheet update
     // the cards immediately.
@@ -290,6 +291,21 @@ struct HomeView: View {
         return nil
     }
 
+    /// Opens Focus Time with the city in the detail pane, or without the pane,
+    /// where no city stands out, with the local time. It stays with that city
+    /// while it's up, even as folding the iPhone Duo takes the pane away.
+    func showFocusTime() {
+        guard usesSplitLayout, let city = detailPaneCity else {
+            focusTimeCity = .local
+            return
+        }
+        focusTimeCity = FocusTimeCity(
+            name: city.name == String(localized: "Local") ? nil : city.name,
+            timeZoneIdentifier: city.timeZoneIdentifier,
+            cityIdentifier: city.cityIdentifier
+        )
+    }
+
     var body: some View {
         Group {
             if #available(iOS 27.1, *), let splitAxis {
@@ -301,6 +317,8 @@ struct HomeView: View {
                 .arrangementViewStyle(.split.axes(splitAxis == .horizontal ? .horizontal : .vertical))
                 .background { splitSkyBackground(showsClouds: true) }
                 .overlay { skyOverFold }
+                // The clouds behind both panes, too
+                .weatherPaused(focusTimeCity != nil)
             } else {
                 homeContent
             }
@@ -310,6 +328,12 @@ struct HomeView: View {
             if usesSplitLayout {
                 showSunriseSunsetSheet = false
             }
+        }
+        // Not with the list's sheets: switching layouts would close it and
+        // open it again, and it's to stay up as the iPhone Duo folds
+        .fullScreenCover(item: $focusTimeCity) { city in
+            FocusTimeView(city: city)
+                .environmentObject(weatherManager)
         }
     }
 

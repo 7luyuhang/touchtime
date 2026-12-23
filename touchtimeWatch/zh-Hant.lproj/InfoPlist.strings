@@ -1,0 +1,5 @@
+/* Location - shown when the compass or barometer first asks for the current location */
+"NSLocationWhenInUseUsageDescription" = "允許存取位置，以便顯示所在位置的座標、太陽位置和風。";
+
+/* Motion & Fitness - shown when the barometer first reads air pressure and elevation */
+"NSMotionUsageDescription" = "允許存取運動與健身，以便顯示所在位置的氣壓和海拔。";

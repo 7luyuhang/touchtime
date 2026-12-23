@@ -73,6 +73,17 @@ struct SeasonPeriod {
         season = seasonsFromMarch[index % 4]
     }
 
+    /// All four seasons in order, from the one of the local day containing
+    /// `date` in `timeZone`.
+    static func cycle(from date: Date, latitude: Double, timeZone: TimeZone) -> [SeasonPeriod] {
+        let current = SeasonPeriod(containing: date, latitude: latitude, timeZone: timeZone)
+        // The day a season ends is the first day of the next
+        let periods = sequence(first: current) { period in
+            SeasonPeriod(containing: period.end, latitude: latitude, timeZone: timeZone)
+        }
+        return Array(periods.prefix(4))
+    }
+
     // MARK: - Equinoxes and solstices
 
     /// A year's March equinox, June solstice, September equinox and December

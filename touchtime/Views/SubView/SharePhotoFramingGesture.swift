@@ -23,6 +23,9 @@ struct SharePhotoFramingGesture: UIGestureRecognizerRepresentable {
     /// What the fingers did since the call before, and where their middle
     /// is now, in the space of the view the gesture is on.
     let onChanged: (_ change: SharePhotoFramingRecognizer.Change, _ location: CGPoint) -> Void
+    /// Whether the fingers are zooming, told with every change and as soon
+    /// as they stop.
+    let onZooming: (_ isZooming: Bool) -> Void
 
     func makeUIGestureRecognizer(context: Context) -> SharePhotoFramingRecognizer {
         SharePhotoFramingRecognizer()
@@ -33,8 +36,10 @@ struct SharePhotoFramingGesture: UIGestureRecognizerRepresentable {
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: SharePhotoFramingRecognizer, context: Context) {
-        guard let change = recognizer.takeChange() else { return }
-        onChanged(change, context.converter.localLocation)
+        if let change = recognizer.takeChange() {
+            onChanged(change, context.converter.localLocation)
+        }
+        onZooming(recognizer.isZooming)
     }
 }
 
@@ -69,6 +74,10 @@ final class SharePhotoFramingRecognizer: UIGestureRecognizer {
     /// The spread of the fingers as they are held now, which the slop
     /// counts from; nil once they are past it and zooming.
     private var restingSpread: CGFloat?
+    /// Whether the fingers are zooming: from getting past the slop until
+    /// fewer than two of them are left. A third one landing or lifting on
+    /// the way starts the slop over, but doesn't end the zooming.
+    private(set) var isZooming = false
     private var change: Change?
 
     /// What the fingers did since this was last asked, nil if nothing.
@@ -95,6 +104,7 @@ final class SharePhotoFramingRecognizer: UIGestureRecognizer {
         change.translation.height += now.middle.y - before.middle.y
         if let restingSpread, abs(now.spread - restingSpread) > Self.zoomSlop {
             self.restingSpread = nil
+            isZooming = true
         }
         // From here on rather than from where the fingers rested, so the
         // zoom sets off without a jump.
@@ -121,6 +131,7 @@ final class SharePhotoFramingRecognizer: UIGestureRecognizer {
         fingers = []
         grip = nil
         restingSpread = nil
+        isZooming = false
         change = nil
     }
 
@@ -135,10 +146,19 @@ final class SharePhotoFramingRecognizer: UIGestureRecognizer {
 
     private func lift(_ touches: Set<UITouch>) {
         fingers.subtract(touches)
+        let stopsZooming = isZooming && fingers.count < 2
+        if stopsZooming {
+            isZooming = false
+        }
         if fingers.isEmpty {
             state = state == .possible ? .failed : .ended
         } else {
             hold()
+            // Sends the action for it now: the finger left may stay where
+            // it is, and its next movement never come.
+            if stopsZooming {
+                state = .changed
+            }
         }
     }
 

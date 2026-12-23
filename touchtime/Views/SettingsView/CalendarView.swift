@@ -122,7 +122,7 @@ struct CalendarView: View {
                             
                             Spacer(minLength: 8)
                             
-                            Text(selectedCalendar?.title ?? "None")
+                            Text(selectedCalendar?.title ?? String(localized: "None"))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)

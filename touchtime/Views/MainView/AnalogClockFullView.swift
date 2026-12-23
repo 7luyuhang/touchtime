@@ -57,6 +57,7 @@ struct AnalogClockFullView: View {
     @State private var showSetTimerSheet = false
     @State private var showStopwatchRecordsSheet = false
     @State private var showCountdownSheet = false
+    @State private var showFocusTime = false
     @State private var showWidgetIntroSheet = false
     @State private var showAppleWatchIntroSheet = false
     @State private var showSettingsSheet = false
@@ -1021,6 +1022,13 @@ struct AnalogClockFullView: View {
             }) {
                 Label(String(localized: "Countdowns"), systemImage: "hourglass")
             }
+
+            Button(action: {
+                triggerMenuHaptic()
+                showFocusTime = true
+            }) {
+                Label(String(localized: "Focus Time"), systemImage: "sun.horizon")
+            }
         }
 
         Divider()
@@ -1073,6 +1081,19 @@ struct AnalogClockFullView: View {
         }
         cameraSessionController.stopRunning()
         cameraSessionController.zoomFactor = 1
+    }
+
+    /// Stops the camera while nothing shows it, but leaves the background
+    /// enabled for when the clock is back. Also drops a toggle still under
+    /// way, so it can't start the camera meanwhile.
+    private func suspendCameraBackground() {
+        cameraWarmupTask?.cancel()
+        cameraWarmupTask = nil
+        cameraToggleTask?.cancel()
+        cameraToggleTask = nil
+        activeCameraRequestId = UUID()
+        isCameraPreparing = false
+        cameraSessionController.stopRunning()
     }
 
     private func handleCameraToggle() {
@@ -1607,8 +1628,10 @@ struct AnalogClockFullView: View {
 
     /// A sheet or a full-screen cover, any of those `body` presents, is up
     /// over the clock, whose rain and clouds hold still meanwhile. Not on the
-    /// open iPhone Duo, where a sheet can take just one half of the screen.
+    /// open iPhone Duo, where a sheet can take just one half of the screen,
+    /// other than for Focus Time, which takes both.
     private var isCoveredByPresentation: Bool {
+        if showFocusTime { return true }
         guard splitAxis == nil else { return false }
         let cityPresentations = showDetailsSheet || showMoonPhaseView || showShareSheet
             || showArrangeListSheet || showTimeAdjustmentSheet
@@ -1907,6 +1930,25 @@ struct AnalogClockFullView: View {
             .sheet(isPresented: $showCountdownSheet) {
                 CountdownSheet()
             }
+            .fullScreenCover(isPresented: $showFocusTime) {
+                FocusTimeView(city: FocusTimeCity(
+                    name: selectedCityId == nil ? nil : selectedCityName,
+                    timeZoneIdentifier: selectedTimeZone.identifier,
+                    cityIdentifier: selectedCityIdentifier
+                ))
+                .environmentObject(weatherManager)
+            }
+            .onChange(of: showFocusTime) { _, isShown in
+                // Not a disappearance to the clock, whose camera would go on
+                // behind it for as long as it's up
+                if isShown {
+                    suspendCameraBackground()
+                } else if isCameraBackgroundEnabled && scenePhase == .active {
+                    Task {
+                        _ = await cameraSessionController.startRunning()
+                    }
+                }
+            }
             .sheet(isPresented: $showWidgetIntroSheet) {
                 WidgetIntroSheet()
             }
@@ -1995,25 +2037,17 @@ struct AnalogClockFullView: View {
                 openCameraIfRequested()
             }
             .onDisappear {
-                cameraWarmupTask?.cancel()
-                cameraWarmupTask = nil
                 // Stop the capture session when leaving the Clock tab. Otherwise
                 // the camera (high preset + per-frame video output) keeps running
                 // on other tabs, draining battery and heating the device.
-                // Invalidate any in-flight toggle so it can't start the session on
-                // a hidden tab, while preserving `isCameraBackgroundEnabled` so the
-                // background resumes automatically in `onAppear`.
-                cameraToggleTask?.cancel()
-                cameraToggleTask = nil
-                activeCameraRequestId = UUID()
-                isCameraPreparing = false
-                cameraSessionController.stopRunning()
+                // The background resumes automatically in `onAppear`.
+                suspendCameraBackground()
             }
             .onChange(of: scenePhase) { oldValue, newValue in
                 if newValue == .active {
                     loadCollections()
                     ensureValidSelectedCity(in: displayedClocks)
-                    if isCameraBackgroundEnabled {
+                    if isCameraBackgroundEnabled && !showFocusTime {
                         Task {
                             _ = await cameraSessionController.startRunning()
                         }

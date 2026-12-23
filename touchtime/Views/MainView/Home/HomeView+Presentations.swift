@@ -7,10 +7,12 @@ import SwiftUI
 import WeatherKit
 
 extension HomeView {
-    /// A sheet or a full-screen cover, any of those presented below, is up
-    /// over the list, whose rain holds still meanwhile. Not on the open
-    /// iPhone Duo, where a sheet can take just one half of the screen.
+    /// A sheet or a full-screen cover, any of those presented below or Focus
+    /// Time, is up over the list, whose rain holds still meanwhile. Not on
+    /// the open iPhone Duo, where a sheet can take just one half of the
+    /// screen, other than for Focus Time, which takes both.
     var isCoveredByPresentation: Bool {
+        if focusTimeCity != nil { return true }
         guard !usesSplitLayout else { return false }
         let cityPresentations = showShareSheet || cityShareData != nil || showEventEditor
             || showSunriseSunsetSheet || showArrangeListSheet || showEarthView

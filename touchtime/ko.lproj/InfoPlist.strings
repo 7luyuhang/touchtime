@@ -14,7 +14,7 @@
 "NSLocationWhenInUseUsageDescription" = "나침반이 진북을 가리키게 하고 현재 위치의 바람과 좌표를 표시하려면 위치 접근을 허용하세요.";
 
 /* Motion & Fitness - shown when the barometer first reads air pressure and elevation */
-"NSMotionUsageDescription" = "현재 위치의 기압을 표시하려면 동작 및 피트니스 접근을 허용하세요.";
+"NSMotionUsageDescription" = "현재 위치의 기압과 해발 고도를 표시하려면 동작 및 피트니스 접근을 허용하세요.";
 
 /* Home Screen quick actions - shown when user long-presses the app icon */
 "Set Timer" = "타이머 설정";

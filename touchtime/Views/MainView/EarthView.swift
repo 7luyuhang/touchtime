@@ -272,9 +272,9 @@ struct EarthView: View {
         let minutes = Int((totalHours - Double(hours)) * 60)
         
         if hours > 0 {
-            return "\(hours)h \(minutes)m"
+            return String(format: String(localized: "%dh %dm"), hours, minutes)
         } else {
-            return "\(minutes)m"
+            return String(format: String(localized: "%dm"), minutes)
         }
     }
     

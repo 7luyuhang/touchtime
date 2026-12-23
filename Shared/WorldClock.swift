@@ -58,7 +58,7 @@ struct WorldClock: Identifiable, Codable, Equatable {
     // Otherwise, return the custom name as-is
     var localizedCityName: String {
         if cityName == originalCityName {
-            return String(localized: String.LocalizationValue(originalCityName))
+            return String(localized: String.LocalizationValue(originalCityName), bundle: WorldClock.cityNamesBundle)
         }
         
         // Check if the stored name matches the localized name in Chinese (Simplified)
@@ -66,16 +66,25 @@ struct WorldClock: Identifiable, Codable, Equatable {
         if let zhBundle = WorldClock.zhHansBundle {
              let zhName = zhBundle.localizedString(forKey: originalCityName, value: nil, table: nil)
              if cityName == zhName && zhName != originalCityName {
-                 return String(localized: String.LocalizationValue(originalCityName))
+                 return String(localized: String.LocalizationValue(originalCityName), bundle: WorldClock.cityNamesBundle)
              }
         }
         
         return cityName
     }
     
+    // Where the city names are translated: in the app. The widget extension
+    // has no city names of its own, so it reads them from the app it's in.
+    private static let cityNamesBundle: Bundle = {
+        guard Bundle.main.bundleURL.pathExtension == "appex" else { return .main }
+        // touchtime.app/PlugIns/touchtimeWidgetExtension.appex
+        let appURL = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+        return Bundle(url: appURL) ?? .main
+    }()
+    
     // Cache the Chinese bundle
     private static var zhHansBundle: Bundle? = {
-        if let path = Bundle.main.path(forResource: "zh-Hans", ofType: "lproj") {
+        if let path = cityNamesBundle.path(forResource: "zh-Hans", ofType: "lproj") {
             return Bundle(path: path)
         }
         return nil

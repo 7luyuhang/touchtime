@@ -27,12 +27,16 @@ struct SharePhotoFraming: Equatable {
 /// backdrop, and how it is framed there.
 ///
 /// Observed rather than passed around as a value, so that moving the photo
-/// redraws the photo alone: the share screen and the card hand it on
-/// without reading its framing, and only `SharePhotoBackdrop` does.
+/// redraws little more than the photo: the share screen and the card hand
+/// it on without reading its framing, and only `SharePhotoBackdrop` and the
+/// screen's title do.
 @Observable
 final class SharePhoto {
     let image: UIImage
     var framing = SharePhotoFraming()
+    /// True while the fingers are zooming the photo; the share screen's
+    /// title reads the zoom only then.
+    var isZooming = false
 
     init(image: UIImage) {
         self.image = image

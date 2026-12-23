@@ -213,6 +213,17 @@ extension HomeView {
             }) {
                 Label(String(localized: "Countdowns"), systemImage: "hourglass")
             }
+
+            Button(action: {
+                if hapticEnabled {
+                    let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                    impactFeedback.prepare()
+                    impactFeedback.impactOccurred()
+                }
+                showFocusTime()
+            }) {
+                Label(String(localized: "Focus Time"), systemImage: "sun.horizon")
+            }
         }
 
         Divider()

@@ -28,9 +28,14 @@ final class WatchSyncManager: NSObject, WCSessionDelegate {
     /// pixels look just like the whole photo, and they keep the application
     /// context small.
     private static let photoThumbnailSide: CGFloat = 24
-    /// How many pixels across the cover photo is for a countdown's details:
-    /// twice the points of the watch's circle, so it's as sharp there.
-    private static let coverPhotoSide: CGFloat = 176
+    /// How many pixels across the cover photo is for a countdown's details,
+    /// and its JPEG quality, from the sharpest: as many pixels as the square
+    /// a tap grows it into takes on the largest watch. To send less of it,
+    /// the quality drops first, which costs it less detail than as much
+    /// smaller a photo would, until the JPEG's blocks would start to show.
+    private static let coverPhotoSteps: [(side: CGFloat, quality: CGFloat)] = [
+        (360, 0.7), (360, 0.55), (360, 0.4), (288, 0.4), (224, 0.4), (176, 0.4), (128, 0.4), (96, 0.4)
+    ]
 
     private var session: WCSession? {
         WCSession.isSupported() ? WCSession.default : nil
@@ -79,10 +84,14 @@ final class WatchSyncManager: NSObject, WCSessionDelegate {
             ).rawValue,
             WatchSyncKeys.recentTimers: recentTimersData
         ]
-        // The photos are most of it: past the size limit, the covers go,
-        // then the thumbnails too, so the countdowns and everything else
-        // still get to the watch.
-        for photos in PhotoDetail.allCases {
+        // The photos are most of it. The covers share what the rest leaves of
+        // the 256 KB WatchConnectivity takes, with 2.5 KB set aside for each
+        // countdown's thumbnail and text. If it's still too much, they get
+        // half of that, then go, then the thumbnails too, so the countdowns
+        // and everything else still get to the watch.
+        let coversSize = 250_000 - citiesData.count - collectionsData.count - recentTimersData.count
+            - countdowns.count * 2_500
+        for photos in [PhotoDetail.covers(size: coversSize), .covers(size: coversSize / 2), .thumbnails, .none] {
             context[WatchSyncKeys.countdowns] = Self.encoded(countdowns, photos: photos)
             do {
                 try session.updateApplicationContext(context)
@@ -95,12 +104,12 @@ final class WatchSyncManager: NSObject, WCSessionDelegate {
         }
     }
 
-    /// How much of the countdowns' cover photos goes to the watch, from
-    /// the most.
-    private enum PhotoDetail: CaseIterable {
-        /// The cover for the details and the thumbnail behind the row.
-        case covers
-        /// Only the thumbnail.
+    /// How much of the countdowns' cover photos goes to the watch.
+    private enum PhotoDetail: Equatable {
+        /// The covers for the details, sharing this many bytes, and the
+        /// thumbnails behind the rows.
+        case covers(size: Int)
+        /// Only the thumbnails.
         case thumbnails
         /// Neither.
         case none
@@ -129,27 +138,57 @@ final class WatchSyncManager: NSObject, WCSessionDelegate {
     /// their cover photos as `photos` allows. Without any, those with a
     /// cover photo go without a background.
     private static func encoded(_ countdowns: [CountdownItem], photos: PhotoDetail) -> Data? {
+        var sizeLeft = 0
+        if case .covers(let size) = photos {
+            // They take a third more in JSON, as base64
+            sizeLeft = size * 3 / 4
+        }
+        var coversLeft = countdowns.count { $0.photoData != nil }
+
         let watchCountdowns = countdowns.map { item in
-            WatchCountdown(
+            var coverPhoto: Data?
+            if item.photoData != nil {
+                // An even share each, and what one doesn't need of its own
+                // goes to those after it
+                coverPhoto = Self.coverPhoto(of: item, within: sizeLeft / coversLeft)
+                sizeLeft -= coverPhoto?.count ?? 0
+                coversLeft -= 1
+            }
+            return WatchCountdown(
                 id: item.id,
                 title: item.title,
                 targetDate: item.targetDate,
                 repeatFrequency: item.repeatFrequency,
                 pausedAt: item.pausedAt,
                 emoji: item.emoji,
-                coverPhoto: photos == .covers ? coverPhoto(of: item) : nil,
+                coverPhoto: coverPhoto,
                 background: background(of: item, withPhoto: photos != .none)
             )
         }
         return try? JSONEncoder().encode(watchCountdowns)
     }
 
-    /// `item`'s cover photo as framed in its badge, as sharp as the watch's
-    /// details show it, or nil without one.
-    private static func coverPhoto(of item: CountdownItem) -> Data? {
-        guard let photoData = item.photoData,
+    /// `item`'s cover photo as framed in its badge, as the sharpest JPEG
+    /// that fits in `size` bytes, or nil without one. A photo that isn't
+    /// framed is cut to the square in its middle, which is all the watch
+    /// shows of it.
+    private static func coverPhoto(of item: CountdownItem, within size: Int) -> Data? {
+        guard size > 0,
+              let photoData = item.photoData,
               let photo = CountdownPreviewCard.cachedImage(from: photoData, crop: item.photoCrop) else { return nil }
-        return jpeg(of: photo, longerSide: coverPhotoSide)
+        // Shrunk from the whole photo only once, which takes much longer
+        // than encoding it
+        let side = min(coverPhotoSteps[0].side, photo.size.width, photo.size.height)
+        let square = shrunk(photo, toFill: CGSize(width: side, height: side))
+        for step in coverPhotoSteps {
+            let cover = step.side < side
+                ? shrunk(square, toFill: CGSize(width: step.side, height: step.side))
+                : square
+            if let data = cover.jpegData(compressionQuality: step.quality), data.count <= size {
+                return data
+            }
+        }
+        return nil
     }
 
     /// What fills `item`'s card, as on the iPhone: its photo blurred, or
@@ -158,7 +197,7 @@ final class WatchSyncManager: NSObject, WCSessionDelegate {
         if let photoData = item.photoData {
             guard withPhoto else { return nil }
             if let photo = CountdownPreviewCard.cachedImage(from: photoData, crop: item.photoCrop),
-               let thumbnail = jpeg(of: photo, longerSide: photoThumbnailSide) {
+               let thumbnail = thumbnail(of: photo) {
                 return .photo(thumbnail)
             }
         }
@@ -166,22 +205,32 @@ final class WatchSyncManager: NSObject, WCSessionDelegate {
         return .color(hue: color.hue, saturation: color.saturation, brightness: color.brightness)
     }
 
-    /// `photo` shrunk to `longerSide` pixels on its longer side, as a JPEG.
-    private static func jpeg(of photo: UIImage, longerSide targetSide: CGFloat) -> Data? {
-        let longerSide = max(photo.size.width, photo.size.height)
-        guard longerSide > 0 else { return nil }
-        let scale = min(1, targetSide / longerSide)
+    /// All of `photo`, as the thumbnail behind its row.
+    private static func thumbnail(of photo: UIImage) -> Data? {
+        let scale = min(1, photoThumbnailSide / max(photo.size.width, photo.size.height))
         let size = CGSize(
             width: max(1, (photo.size.width * scale).rounded()),
             height: max(1, (photo.size.height * scale).rounded())
         )
+        return shrunk(photo, toFill: size).jpegData(compressionQuality: 0.7)
+    }
+
+    /// As much of the middle of `photo` as fills `size`, in pixels.
+    private static func shrunk(_ photo: UIImage, toFill size: CGSize) -> UIImage {
+        let scale = max(size.width / photo.size.width, size.height / photo.size.height)
+        let photoSize = CGSize(width: photo.size.width * scale, height: photo.size.height * scale)
 
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.preferredRange = .standard
-        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.7) { context in
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
             context.cgContext.interpolationQuality = .high
-            photo.draw(in: CGRect(origin: .zero, size: size))
+            photo.draw(in: CGRect(
+                x: (size.width - photoSize.width) / 2,
+                y: (size.height - photoSize.height) / 2,
+                width: photoSize.width,
+                height: photoSize.height
+            ))
         }
     }
 
