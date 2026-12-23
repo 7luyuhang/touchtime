@@ -37,12 +37,12 @@ struct DetailsDateFormat {
         return formatted.replacingOccurrences(of: " ", with: "\u{202F}")
     }
 
-    /// e.g. "7:24", without am/pm
-    func timeWithoutPeriod(_ date: Date) -> String {
+    /// e.g. "7:24", or "7:24:05" with the seconds, without am/pm
+    func timeWithoutPeriod(_ date: Date, showsSeconds: Bool = false) -> String {
         let formatter = DateFormatter()
         formatter.timeZone = TimeZone(identifier: timeZoneIdentifier)
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = use24HourFormat ? "HH:mm" : "h:mm"
+        formatter.dateFormat = (use24HourFormat ? "HH:mm" : "h:mm") + (showsSeconds ? ":ss" : "")
 
         return formatter.string(from: date)
     }

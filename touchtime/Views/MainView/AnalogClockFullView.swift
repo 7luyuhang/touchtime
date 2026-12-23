@@ -1027,7 +1027,7 @@ struct AnalogClockFullView: View {
                 triggerMenuHaptic()
                 showFocusTime = true
             }) {
-                Label(String(localized: "Focus Time"), systemImage: "sun.horizon")
+                Label(String(localized: "Focus Time"), systemImage: "camera.macro")
             }
         }
 

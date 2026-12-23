@@ -69,14 +69,21 @@ float gust(float2 spot, float elapsed) {
 
 } // namespace water
 
-// `focal` is the camera's focal length and `pixel` the size of a pixel, both
-// in points. `zenith` and `horizon` are the colors of the sky the view shows,
-// at its top and at its bottom, and `starlight` how bright the sky is higher
-// up than the view shows, where only a dark night has anything to add.
+// `size` is the size of the view, and `pane` that of the part of it on the
+// screen, in the middle under the horizon. The sky it shows is as high as the
+// pane, and stands at its bottom: as see-through as that is, white light
+// shines in it. Only `shown` of the water is drawn, in the middle under the
+// horizon too. `focal` is the camera's focal length and
+// `pixel` the size of a pixel, both in points. `zenith` and `horizon` are the
+// colors of the sky the view shows, at its top and at its bottom, and
+// `starlight` how bright the sky is higher up than the view shows, where only
+// a dark night has anything to add.
 [[ stitchable ]]
 half4 waterSurface(float2 position,
                    SwiftUI::Layer layer,
                    float2 size,
+                   float2 pane,
+                   float2 shown,
                    float focal,
                    float pixel,
                    float elapsed,
@@ -90,6 +97,7 @@ half4 waterSurface(float2 position,
     // From the pixel to the spot of water it looks at
     float below = max(position.y, 0.5 * pixel);
     float across = position.x - 0.5 * size.x;
+    if (abs(across) > 0.5 * shown.x || below > shown.y) return half4(horizon.rgb, 1.0h);
     float3 gaze = normalize(float3(across, -below, focal));
     float2 spot = float2(across, focal) / below;
     // How much a pixel takes in: this much of the distance, either way
@@ -168,6 +176,15 @@ half4 waterSurface(float2 position,
     float3 stars = starlight * water::starColor;
     float scatter = fract(52.9829189 * fract(dot(position / pixel, float2(0.06711056, 0.00583715))));
     float spread = sqrt(rough.y);
+    // How near the eye, from the horizon at 0 to the pane's bottom edge at 1
+    float near = saturate(position.y / pane.y);
+    // How much of the light in the sky is mirrored there: the most toward the
+    // horizon, down to none before the edge
+    float lit = 1.5 * (1.0 - smoothstep(0.2, 0.9, near));
+    // The sky in the view, and no further: not into the pixels on its edge,
+    // which it may only fill in part
+    float2 skyStart = float2(0.0, size.y - pane.y) + 2.0 * pixel;
+    float2 skyEnd = size - 2.0 * pixel;
     float3 light = float3(0.0);
     float total = 0.0;
     const int faceCount = 5;
@@ -184,7 +201,8 @@ half4 waterSurface(float2 position,
         float3 ray = reflect(gaze, face);
         float2 toSky = ray.xy / max(ray.z, 1e-3);
         float2 at = float2(0.5 * size.x + focal * toSky.x, size.y - focal * max(toSky.y, 0.0));
-        float3 sky = water::toLinear(float3(layer.sample(clamp(at, 0.5 * pixel, size - 0.5 * pixel)).rgb));
+        float4 seen = float4(layer.sample(clamp(at, skyStart, skyEnd)));
+        float3 sky = water::toLinear(mix(seen.rgb / max(seen.a, 1e-3), 1.0, lit * (1.0 - seen.a)));
         // Light that comes up off other water rather than down from the sky
         sky *= mix(1.0, 0.4, smoothstep(0.0, 0.08, -toSky.y));
         float overhead = (toSky.y - 0.95) / 0.42;
@@ -199,7 +217,6 @@ half4 waterSurface(float2 position,
     // dark
     float clear = exp(-min(length(spot), 260.0) / 110.0);
     float3 color = water::toDisplay(mix(water::toLinear(float3(horizon.rgb)), light, clear));
-    float near = saturate(position.y / size.y);
     color *= 1.0 - 0.5 * near * smoothstep(0.55, 1.0, near);
 
     // Keeps the darkest gradients from banding

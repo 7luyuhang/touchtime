@@ -192,13 +192,35 @@ nonisolated private struct WaterRipple {
     }
 }
 
+/// Hands a size on to what's drawn for it: where that's animated, every size
+/// on the way as well.
+private struct SizeAnimator<Content: View>: View, Animatable {
+    var size: CGSize
+    @ViewBuilder let content: (CGSize) -> Content
+
+    var animatableData: CGSize.AnimatableData {
+        get { size.animatableData }
+        set { size.animatableData = newValue }
+    }
+
+    var body: some View {
+        content(size)
+            // Only the size: the rest of what a shader is given would be
+            // animated along with it
+            .transaction { $0.animation = nil }
+    }
+}
+
 private struct WaterSurfaceEffect: ViewModifier {
+    /// The size of the half of the screen the water fills.
+    let pane: CGSize
     let zenith: Color
     let horizon: Color
     let starlight: Double
 
     @State private var start = Date()
-    @State private var size = CGSize.zero
+    /// What `pane` is once the screen has come to rest. Nil while it turns.
+    @State private var restingPane: CGSize?
     @State private var ripples: [WaterRipple] = []
     @State private var rippleCount = 0
     /// Where and when each finger on the water last set a ripple off.
@@ -221,28 +243,38 @@ private struct WaterSurfaceEffect: ViewModifier {
         // it's touched.
         let frameInterval = ripples.isEmpty ? 1.0 / 30 : 1.0 / 60
         let isPaused = scenePhase == .background || (reduceMotion && ripples.isEmpty)
-        let zenith = zenith
-        let horizon = horizon
-        let starlight = starlight
-        let pixel = 1 / displayScale
+        // Large enough for the screen either way up. When it turns, all that's
+        // on it is laid out for its new size at once, and the system moves it
+        // there over the turn. Drawn no larger than the pane, the water would
+        // be missing wherever the pane has yet to shrink to it.
+        let side = max(pane.width, 2 * pane.height)
+        let size = CGSize(width: side, height: side / 2)
+        // The rest is out of sight but for then
+        let shown = restingPane == pane ? pane : size
 
         TimelineView(.animation(minimumInterval: frameInterval, paused: isPaused)) { context in
             let elapsed = reduceMotion ? 0 : max(context.date.timeIntervalSince(start), 0)
             let waves = WaterWave.values(at: elapsed)
             let rings = WaterRipple.values(for: ripples, at: context.date)
 
-            content
-                // Made one layer of first: left as the views it's made up
-                // of, each would get water of its own, with only itself to
-                // mirror
-                .compositingGroup()
-                .visualEffect { view, proxy in
-                    let size = proxy.size
-                    return view.layerEffect(
+            SizeAnimator(size: pane) { pane in
+                content
+                    .frame(height: pane.height)
+                    .frame(width: size.width, height: size.height, alignment: .bottom)
+                    // The water is placed by the edges of what's in here,
+                    // which have to stay where they are too
+                    .background(zenith)
+                    // Made one layer of first: left as the views it's made up
+                    // of, each would get water of its own, with only itself to
+                    // mirror
+                    .compositingGroup()
+                    .layerEffect(
                         ShaderLibrary.waterSurface(
                             .float2(size),
-                            .float(WaterCamera.focal(in: size)),
-                            .float(pixel),
+                            .float2(pane),
+                            .float2(shown),
+                            .float(WaterCamera.focal(in: pane)),
+                            .float(1 / displayScale),
                             .float(elapsed),
                             .color(zenith),
                             .color(horizon),
@@ -254,20 +286,32 @@ private struct WaterSurfaceEffect: ViewModifier {
                         // The water mirrors the view from anywhere in it
                         maxSampleOffset: size
                     )
-                }
-                // Or the water would reach as far out around the view
-                .clipped()
+                    // Or the water would reach as far out around the view
+                    .clipped()
+            }
+            // What the system doesn't do over a turn: the way the water looks
+            // from there. As long as it takes, 0.3 seconds
+            .animation(.easeInOut(duration: 0.3), value: pane)
+            // Not on another screen though, as when the iPhone Duo opens:
+            // that gets water of its own, there at once
+            .id(side)
+            .transition(.identity)
         }
+        // Where it is on the screen is the system's to animate, and not twice
+        .geometryGroup()
+        .frame(width: pane.width, height: pane.height, alignment: .top)
         .contentShape(Rectangle())
         .gesture(
             SpatialEventGesture()
                 .onChanged { touched($0) }
                 .onEnded { touched($0) }
         )
-        .onGeometryChange(for: CGSize.self) { proxy in
-            proxy.size
-        } action: { size in
-            self.size = size
+        .task(id: pane) {
+            restingPane = nil
+            // Long enough for the screen to have turned
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            restingPane = pane
         }
         // Once the last ripple is gone they're dropped, and the water goes
         // back to its own pace
@@ -305,9 +349,9 @@ private struct WaterSurfaceEffect: ViewModifier {
 
     private func addRipple(at point: CGPoint, strength: Double, date: Date) {
         // A finger can be drawn up past the horizon
-        guard CGRect(origin: .zero, size: size).contains(point) else { return }
+        guard CGRect(origin: .zero, size: pane).contains(point) else { return }
         ripples.removeAll { $0.end <= date }
-        ripples.append(WaterRipple(at: point, in: size, strength: strength, date: date))
+        ripples.append(WaterRipple(at: point, in: pane, strength: strength, date: date))
         // More than the water carries: the oldest fade out now, rather than
         // drop out once the shader has no room for them
         let fadeEnd = date.addingTimeInterval(WaterRipple.fade)
@@ -325,11 +369,18 @@ extension View {
     /// shows, as if that stood upright on the horizon. Waves cross the water,
     /// and it ripples where it's touched.
     ///
+    /// The water fills `pane`, the lower half of a screen. The view is made as
+    /// high, and as wide as the screen is along its longer side: the water
+    /// runs on past the pane's edges, for when the screen turns.
+    ///
+    /// What the view leaves see-through is taken for white light in its sky.
+    /// That's mirrored the fainter the nearer the viewer the water is.
+    ///
     /// `zenith` and `horizon` are the colors of the sky the view shows, at
     /// its top and at its bottom. `starlight` is how bright the night sky is
     /// higher up than that, which keeps the waves from going black in the
     /// dark: 0 by day.
-    func waterSurface(zenith: Color, horizon: Color, starlight: Double) -> some View {
-        modifier(WaterSurfaceEffect(zenith: zenith, horizon: horizon, starlight: starlight))
+    func waterSurface(filling pane: CGSize, zenith: Color, horizon: Color, starlight: Double) -> some View {
+        modifier(WaterSurfaceEffect(pane: pane, zenith: zenith, horizon: horizon, starlight: starlight))
     }
 }
