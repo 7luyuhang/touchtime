@@ -41,6 +41,7 @@ struct ScrollTimeView: View {
     var onTimerTap: (() -> Void)? = nil
     var onCountdownTap: (() -> Void)? = nil
     var onStopwatchTap: (() -> Void)? = nil
+    var onFocusTimeTap: (() -> Void)? = nil
     var onTimerResetTap: (() -> Void)? = nil
     var onTimerPlayPauseTap: (() -> Void)? = nil
     var timerPlayPauseSymbol: String = "play.fill"
@@ -687,6 +688,8 @@ struct ScrollTimeView: View {
             handleStopwatchAction()
         case .countdown:
             handleCountdownAction()
+        case .focusTime:
+            onFocusTimeTap?()
         }
     }
 
@@ -789,9 +792,9 @@ struct ScrollTimeView: View {
     }
 
     // Double-tap Feature: icon-only capsules for the user's quick actions
-    // (1–3 of Alarm, Timer, Stopwatch, Countdown), then the close button.
-    // The visible titles are gone, so each action keeps its name as the
-    // accessibility label.
+    // (1–3 of Alarm, Timer, Stopwatch, Countdown, Focus Time), then the close
+    // button. The visible titles are gone, so each action keeps its name as
+    // the accessibility label.
     @ViewBuilder
     private var quickActionButtons: some View {
         HStack(spacing: 5) {

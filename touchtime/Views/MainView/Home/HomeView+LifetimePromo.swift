@@ -31,9 +31,10 @@ extension HomeView {
     }
 
     // Whether a sheet, cover or alert is up, from Home or anywhere else in the
-    // window, which the promo sheet would fail to present over. Any view
-    // controller in the tree may be the presenter, such as the tab bar's.
-    private var isPresentingAnything: Bool {
+    // window, which a sheet that comes up by itself would fail to present over.
+    // Any view controller in the tree may be the presenter, such as the tab
+    // bar's.
+    var isPresentingAnything: Bool {
         func isPresenting(_ viewController: UIViewController) -> Bool {
             viewController.presentedViewController != nil
                 || viewController.children.contains(where: isPresenting)

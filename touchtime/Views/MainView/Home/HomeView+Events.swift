@@ -34,11 +34,20 @@ extension HomeView {
             // Time zone changes, for the Time Zone Updated tip
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
+                    hasBeenOpened = true
                     checkForTimeZoneChange()
                 }
             }
+            // One sheet at the most each time the app is opened
             .task(id: scenePhase) {
                 guard scenePhase == .active else { return }
+                if showWhatsNewFocusTime {
+                    // By then a quick action has brought up its own
+                    try? await Task.sleep(for: .seconds(0.5))
+                    guard !Task.isCancelled else { return }
+                    showFocusTimeOnboardingIfPossible()
+                    return
+                }
                 // Lets Home settle first, rather than the sheet greeting the user
                 try? await Task.sleep(for: .seconds(3))
                 guard !Task.isCancelled else { return }

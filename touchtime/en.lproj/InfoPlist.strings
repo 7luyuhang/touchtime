@@ -13,6 +13,9 @@
 /* Motion & Fitness - shown when the barometer first reads air pressure and elevation */
 "NSMotionUsageDescription" = "Allow motion access to show the air pressure and elevation where you are.";
 
+/* Apple Music - shown when user turns on Show Media in Focus Time */
+"NSAppleMusicUsageDescription" = "Allow Apple Music access to show and control what's playing in Focus Time.";
+
 /* Home Screen quick actions - shown when user long-presses the app icon */
 "Set Timer" = "Set Timer";
 

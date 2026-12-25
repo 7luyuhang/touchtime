@@ -172,7 +172,7 @@ struct CountdownSheet: View {
                             Menu {
                                 Section {
                                     Toggle(isOn: showAsPreviewBinding) {
-                                        Label(String(localized: "Show as Preview"), systemImage: "camera.macro")
+                                        Label(String(localized: "Show as Preview"), systemImage: "rectangle.stack")
                                     }
                                 }
 

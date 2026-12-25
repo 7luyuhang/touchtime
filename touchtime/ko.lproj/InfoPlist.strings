@@ -16,6 +16,9 @@
 /* Motion & Fitness - shown when the barometer first reads air pressure and elevation */
 "NSMotionUsageDescription" = "현재 위치의 기압과 해발 고도를 표시하려면 동작 및 피트니스 접근을 허용하세요.";
 
+/* Apple Music - shown when user turns on Show Media in Focus Time */
+"NSAppleMusicUsageDescription" = "시간에 집중하기에서 재생 중인 음악을 표시하고 제어하려면 Apple Music 접근을 허용하세요.";
+
 /* Home Screen quick actions - shown when user long-presses the app icon */
 "Set Timer" = "타이머 설정";
 

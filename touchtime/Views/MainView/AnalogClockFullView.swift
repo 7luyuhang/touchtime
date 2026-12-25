@@ -93,6 +93,7 @@ struct AnalogClockFullView: View {
     @Environment(\.isHingeFullyOpen) private var isHingeFullyOpen
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     
     @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("showLocalTime") private var showLocalTime = true
@@ -851,9 +852,11 @@ struct AnalogClockFullView: View {
     /// On the open iPhone Duo the digital time takes a pane of its own:
     /// beside the clock in landscape, and above it in portrait, flat or
     /// partially open. Only at regular width: the keyboard can leave the
-    /// folded iPhone Duo's window wider than it is tall.
+    /// folded iPhone Duo's window wider than it is tall. And only at regular
+    /// height: the largest iPhones are as wide in landscape, which they turn
+    /// to under Focus Time.
     private var splitAxis: Axis? {
-        guard #available(iOS 27.1, *), horizontalSizeClass == .regular else { return nil }
+        guard #available(iOS 27.1, *), horizontalSizeClass == .regular, verticalSizeClass == .regular else { return nil }
         return isLandscape ? .horizontal : .vertical
     }
 
@@ -1465,6 +1468,9 @@ struct AnalogClockFullView: View {
             },
             onStopwatchTap: {
                 showStopwatchRecordsSheet = true
+            },
+            onFocusTimeTap: {
+                showFocusTime = true
             },
             onTimerResetTap: {
                 resetHomeTimer()

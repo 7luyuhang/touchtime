@@ -86,11 +86,16 @@ struct HomeView: View {
     @State var showStopwatchRecordsSheet = false
     @State var showCountdownSheet = false
     @State var focusTimeCity: FocusTimeCity?
+    @State var showFocusTimeOnboarding = false
+    // Whether the app was opened with Home there, rather than on its own
+    // onboarding, with Home only coming after that
+    @State var hasBeenOpened = false
     // Pinned countdowns show their preview below the home timer; the shared
     // store is observed, so pins toggled inside the countdown sheet update
     // the cards immediately.
     @Environment(CountdownStore.self) var countdownStore
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.scenePhase) var scenePhase
     // Countdown being edited after tapping its pinned card on Home.
     @State var editingHomeCountdown: CountdownItem? = nil
@@ -164,6 +169,7 @@ struct HomeView: View {
     @AppStorage("showSolarCurve") var showSolarCurve = false
     @AppStorage("solarCurveShowSun") private var solarCurveShowSun = false
     @AppStorage("showWhatsNewSwipeAdjust") var showWhatsNewSwipeAdjust = true
+    @AppStorage("showWhatsNewFocusTime") var showWhatsNewFocusTime = true
     @AppStorage("showShakeToResetTip") var showShakeToResetTip = false
     @AppStorage("hasTriggeredShakeToResetTip") var hasTriggeredShakeToResetTip = false
     @AppStorage("showTimeZoneUpdatedTip") var showTimeZoneUpdatedTip = false
@@ -266,8 +272,10 @@ struct HomeView: View {
     /// fold and the list below it. Only at regular width: the keyboard can
     /// leave the folded iPhone Duo's window wider than it is tall, and
     /// switching layouts rebuilds the list along with every sheet it presents.
+    /// And only at regular height: the largest iPhones are as wide in
+    /// landscape, which they turn to under Focus Time.
     var splitAxis: Axis? {
-        guard #available(iOS 27.1, *), horizontalSizeClass == .regular else { return nil }
+        guard #available(iOS 27.1, *), horizontalSizeClass == .regular, verticalSizeClass == .regular else { return nil }
         return isLandscape ? .horizontal : .vertical
     }
 
@@ -291,12 +299,26 @@ struct HomeView: View {
         return nil
     }
 
-    /// Opens Focus Time with the city in the detail pane, or without the pane,
-    /// where no city stands out, with the first row. It doesn't follow the
-    /// pane from then on, nor close as folding the iPhone Duo takes it away.
-    func showFocusTime() {
+    /// The city Focus Time opens with: the one in the detail pane, or without
+    /// the pane, where no city stands out, the first row's.
+    private var cityForFocusTime: FocusTimeCity {
         let paneClock = usesSplitLayout ? displayedClocks.first { $0.id == detailPaneCityId } : nil
-        focusTimeCity = FocusTimeCity(paneClock ?? (showLocalTime ? nil : displayedClocks.first))
+        return FocusTimeCity(paneClock ?? (showLocalTime ? nil : displayedClocks.first))
+    }
+
+    /// Opens Focus Time. It doesn't follow the detail pane from then on, nor
+    /// close as folding the iPhone Duo takes that away.
+    func showFocusTime() {
+        focusTimeCity = cityForFocusTime
+    }
+
+    /// Says what Focus Time is for, once, as the app is opened. Not right after
+    /// the app's own onboarding, nor over what a quick action brought up: it's
+    /// left for the next time then.
+    func showFocusTimeOnboardingIfPossible() {
+        guard hasBeenOpened, !isPresentingAnything else { return }
+        showWhatsNewFocusTime = false
+        showFocusTimeOnboarding = true
     }
 
     var body: some View {
@@ -311,7 +333,7 @@ struct HomeView: View {
                 .background { splitSkyBackground(showsClouds: true) }
                 .overlay { skyOverFold }
                 // The clouds behind both panes, too
-                .weatherPaused(focusTimeCity != nil)
+                .weatherPaused(focusTimeCity != nil || showFocusTimeOnboarding)
             } else {
                 homeContent
             }
@@ -326,6 +348,11 @@ struct HomeView: View {
         // open it again, and it's to stay up as the iPhone Duo folds
         .fullScreenCover(item: $focusTimeCity) { city in
             FocusTimeView(city: city, worldClocks: worldClocks)
+                .environmentObject(weatherManager)
+        }
+        // Here as well, since Focus Time opens over it
+        .sheet(isPresented: $showFocusTimeOnboarding) {
+            FocusTimeOnboardingSheet(city: cityForFocusTime, worldClocks: worldClocks)
                 .environmentObject(weatherManager)
         }
     }
@@ -569,6 +596,9 @@ struct HomeView: View {
             },
             onStopwatchTap: {
                 showStopwatchRecordsSheet = true
+            },
+            onFocusTimeTap: {
+                showFocusTime()
             }
         )
             .padding(.horizontal)

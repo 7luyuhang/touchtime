@@ -4424,6 +4424,35 @@
         }
       }
     },
+    "Temperature" : {
+      "comment" : "Title of the sheet of every day's low and high temperatures that tapping Conditions' temperature arc brings up, and what VoiceOver calls the arc.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "気温"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기온"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "温度"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "溫度"
+          }
+        }
+      }
+    },
     "They'll also be removed from iPhone." : {
       "comment" : "Message of the alert that asks before Remove All empties the timer's Recents.",
       "localizations" : {

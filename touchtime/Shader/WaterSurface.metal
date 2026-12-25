@@ -31,13 +31,6 @@ constant int swellCount = 5;
 constant float3 bodyTint = float3(0.05, 0.12, 0.15);
 // The color of a night sky's own light
 constant float3 starColor = float3(0.35, 0.52, 1.0);
-// What a picture of the boat takes up, in half lengths of the boat: how far it
-// reaches to either side of the boat's middle, and down and up from the water
-constant float boatSide = 1.05;
-constant float2 boatHeights = float2(-0.26, 0.74);
-// How much brighter the water mirrors the boat than it would: seen from that
-// high up, next to nothing would come back of white paper
-constant float boatShine = 3.5;
 
 float3 toLinear(float3 color) {
     return pow(max(color, 0.0), 2.2);
@@ -74,20 +67,22 @@ float gust(float2 spot, float elapsed) {
     return mix(0.12, 1.9, smoothstep(0.28, 0.72, 0.62 * wide + 0.38 * narrow));
 }
 
-// What `ray` meets of the boat on its way up from the water at `spot`, `lift`
-// above level water. The boat is taken for a picture of itself, as it looks
-// from the water, that stands upright across its middle. `boat` is where that
-// is, across and away, half the boat's length, and how high it floats, and
-// `lean` is how far its right side is down.
-float4 boatAlong(float3 ray, float2 spot, float lift, float4 boat, float lean, texture2d<half> picture) {
+// What `ray` meets of what floats on its way up from the water at `spot`,
+// `lift` above level water. That's taken for a picture of itself, as it looks
+// from the water, that stands upright across its middle. `item` is where it is,
+// across and away, half its width, and how high it floats. `bounds` is what the
+// picture takes up around there, left, top, right and bottom, in half widths of
+// it, `lean` how far its right side is down, and `depth` how far its far side
+// goes on over the water behind there, in half widths too.
+float4 itemAlong(float3 ray, float2 spot, float lift, float4 item, float4 bounds, float lean, float depth, texture2d<half> picture) {
     constexpr sampler smooth(filter::linear, address::clamp_to_zero);
-    float reach = (boat.y - spot.y) / max(ray.z, 1e-3);
-    float2 at = (float2(spot.x, lift) + reach * ray.xy - boat.xw) / boat.z;
+    // Its far side is still over the water right behind its middle, but from
+    // further off, rays only lead away from it
+    if (spot.y > item.y + depth * item.z) return float4(0.0);
+    float reach = (item.y - spot.y) / max(ray.z, 1e-3);
+    float2 at = (float2(spot.x, lift) + reach * ray.xy - item.xw) / item.z;
     at = float2(cos(lean) * at.x - sin(lean) * at.y, sin(lean) * at.x + cos(lean) * at.y);
-    return float4(picture.sample(smooth, float2(
-        0.5 + 0.5 * at.x / boatSide,
-        (boatHeights.y - at.y) / (boatHeights.y - boatHeights.x)
-    )));
+    return float4(picture.sample(smooth, (float2(at.x, -at.y) - bounds.xy) / (bounds.zw - bounds.xy)));
 }
 
 } // namespace water
@@ -100,8 +95,9 @@ float4 boatAlong(float3 ray, float2 spot, float lift, float4 boat, float lean, t
 // `pixel` the size of a pixel, both in points. `zenith` and `horizon` are the
 // colors of the sky the view shows, at its top and at its bottom, and
 // `starlight` how bright the sky is higher up than the view shows, where only
-// a dark night has anything to add. `boat` floats on the water, as faint as
-// `boatOpacity`, and `boatPicture` is what the water sees of it.
+// a dark night has anything to add. `item` floats on the water, as faint as
+// `itemOpacity`, and `itemPicture` is what the water sees of it. It's mirrored
+// `itemShine` times as bright as it would be.
 [[ stitchable ]]
 half4 waterSurface(float2 position,
                    SwiftUI::Layer layer,
@@ -117,10 +113,13 @@ half4 waterSurface(float2 position,
                    device const float *waves, int waveFloats,
                    device const float *ripples, int rippleFloats,
                    float rippleCount,
-                   float4 boat,
-                   float boatLean,
-                   float boatOpacity,
-                   texture2d<half> boatPicture)
+                   float4 item,
+                   float4 itemBounds,
+                   float itemLean,
+                   float itemDepth,
+                   float itemShine,
+                   float itemOpacity,
+                   texture2d<half> itemPicture)
 {
     // From the pixel to the spot of water it looks at
     float below = max(position.y, 0.5 * pixel);
@@ -237,10 +236,10 @@ half4 waterSurface(float2 position,
         sky += exp(-overhead * overhead) * stars;
 
         float3 given = mix(body, sky, mirrored);
-        if (boatOpacity > 0.0) {
-            float4 paper = water::boatAlong(ray, spot, lift, boat, boatLean, boatPicture);
-            float3 color = water::toLinear(paper.rgb / max(paper.a, 1e-3));
-            given = mix(given, mix(body, color, min(water::boatShine * mirrored, 1.0)), boatOpacity * paper.a);
+        if (itemOpacity > 0.0) {
+            float4 met = water::itemAlong(ray, spot, lift, item, itemBounds, itemLean, itemDepth, itemPicture);
+            float3 color = water::toLinear(met.rgb / max(met.a, 1e-3));
+            given = mix(given, mix(body, color, min(itemShine * mirrored, 1.0)), itemOpacity * met.a);
         }
         light += weight * given;
         total += weight;

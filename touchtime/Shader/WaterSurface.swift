@@ -3,7 +3,8 @@
 //  touchtime
 //
 //  SwiftUI wrapper around the waterSurface Metal shader: the waves that
-//  cross the water, the ripples a touch leaves on it, and what floats there.
+//  cross the water, the ripples a touch leaves on it, what floats there, and
+//  the rain that falls onto it.
 //
 
 import SwiftUI
@@ -11,6 +12,16 @@ import SwiftUI
 /// What can be put on the water.
 nonisolated enum WaterItem: String {
     case paperBoat
+    case lantern
+    case duck
+
+    var vessel: Vessel {
+        switch self {
+        case .paperBoat: .paperBoat
+        case .lantern: .lantern
+        case .duck: .duck
+        }
+    }
 }
 
 /// How the water is looked at. Distances on it are in camera heights: the
@@ -135,6 +146,9 @@ nonisolated struct WaterRipple: Equatable {
     /// When it's gone: its lifetime on, or sooner, if the water has more
     /// ripples than it carries by then.
     var end: Date
+    /// Whether it's too slight to move what floats, or to draw the water more
+    /// often for: that sets some off itself.
+    var isFaint = false
 
     /// Seconds until a ripple is gone, and the last of them, in which it
     /// fades out.
@@ -247,17 +261,25 @@ private struct WaterSurfaceEffect: ViewModifier {
     let zenith: Color
     let horizon: Color
     let starlight: Double
+    let dimness: Double
+    let rain: Double
     let item: WaterItem?
+    let isCloseUp: Bool
 
     @State private var start = Date()
     /// What `pane` is once the screen has come to rest. Nil while it turns.
     @State private var restingPane: CGSize?
     @State private var ripples: [WaterRipple] = []
     @State private var rippleCount = 0
-    /// The boat, from when it's put on the water until it's gone from there.
-    @State private var boat: PaperBoat?
+    /// What floats, from when it's put on the water until it's gone from there.
+    @State private var afloat: Afloat?
     /// Where and when each finger on the water last set a ripple off.
     @State private var touches: [SpatialEventCollection.Event.ID: (location: CGPoint, date: Date)] = [:]
+    /// Whether there's any finger at all. Unlike the gesture's end, the system
+    /// doesn't keep it to itself when it takes them for something else.
+    @GestureState private var isTouched = false
+    @State private var splashHaptics = SplashHaptics()
+    @AppStorage("hapticEnabled") private var hapticEnabled = true
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -269,6 +291,12 @@ private struct WaterSurfaceEffect: ViewModifier {
     private static let wakeStrength = 0.7
     private static let wakeSpacing: CGFloat = 18
     private static let wakeInterval: TimeInterval = 0.04
+    /// How strong the ripple is where something's taken up from the water.
+    private static let takeUpStrength = 0.6
+    /// The ring that goes out now and then from something that's never quite
+    /// still there: the size of what would set it off, in half widths of that,
+    /// how strong it is, and how many seconds it is until the next.
+    private static let lapping = (reach: 0.30, strength: 0.15, interval: 6.0...10.0)
     /// What the system doesn't do as the screen turns: the way the water looks
     /// from there. It takes as long as the turn.
     private static let turn = Animation.easeInOut(duration: 0.3)
@@ -276,9 +304,10 @@ private struct WaterSurfaceEffect: ViewModifier {
     func body(content: Content) -> some View {
         // Left alone the water moves slowly, and half the frames will do.
         // With Reduce Motion its waves hold still, and it only moves where
-        // it's touched, and as the boat comes and goes or its light changes.
-        let frameInterval = ripples.isEmpty ? 1.0 / 30 : 1.0 / 60
-        let isSettled = ripples.isEmpty && boat?.start == nil && boat?.end == nil && boat?.lastLook == nil
+        // it's touched, and as what floats comes and goes or its light changes.
+        let isLeftAlone = ripples.allSatisfy(\.isFaint) && afloat?.hold == nil && afloat?.fall == nil
+        let frameInterval = isLeftAlone ? 1.0 / 30 : 1.0 / 60
+        let isSettled = isLeftAlone && afloat?.start == nil && afloat?.end == nil && afloat?.lastLook == nil
         let isPaused = scenePhase == .background || (reduceMotion && isSettled)
         // Large enough for the screen either way up. When it turns, all that's
         // on it is laid out for its new size at once, and the system moves it
@@ -287,7 +316,7 @@ private struct WaterSurfaceEffect: ViewModifier {
         let side = max(pane.width, 2 * pane.height)
         let size = CGSize(width: side, height: side / 2)
         // The rest is out of sight but for then
-        let shown = restingPane == pane ? pane : size
+        let shown = isCloseUp || restingPane == pane ? pane : size
         let scene = WaterScene(
             pane: pane,
             zenith: zenith.resolve(in: EnvironmentValues()),
@@ -303,7 +332,7 @@ private struct WaterSurfaceEffect: ViewModifier {
             ValueAnimator(value: scene) { scene in
                 let pane = scene.pane
                 let zenith = Color(scene.zenith)
-                let mirrored = boat?.mirrored(on: pane, elapsed: elapsed, ripples: ripples, at: context.date) ?? .nothing
+                let mirrored = afloat?.mirrored(on: pane, elapsed: elapsed, ripples: ripples, at: context.date) ?? .nothing
 
                 content
                     .frame(height: pane.height)
@@ -330,7 +359,13 @@ private struct WaterSurfaceEffect: ViewModifier {
                             .floatArray(rings.values),
                             .float(Float(rings.count)),
                             .float4(mirrored.place.x, mirrored.place.y, mirrored.place.z, mirrored.place.w),
+                            .float4(
+                                mirrored.bounds.minX, mirrored.bounds.minY,
+                                mirrored.bounds.maxX, mirrored.bounds.maxY
+                            ),
                             .float(mirrored.lean),
+                            .float(mirrored.depth),
+                            .float(mirrored.shine),
                             .float(mirrored.opacity),
                             .image(mirrored.picture)
                         ),
@@ -347,15 +382,29 @@ private struct WaterSurfaceEffect: ViewModifier {
             .transition(.identity)
         }
         .overlay {
-            if let boat {
+            // Under what floats, or it would leave its rings on that
+            if !reduceMotion {
+                RainOverWaterView(
+                    intensity: rain,
+                    pane: pane,
+                    horizon: horizon.resolve(in: EnvironmentValues()),
+                    displayScale: displayScale
+                )
+                .allowsHitTesting(false)
+                // One of its own there as well
+                .id(side)
+                .transition(.identity)
+            }
+            if let afloat {
                 ValueAnimator(value: pane) { shownPane in
-                    PaperBoatView(
-                        boat: boat,
+                    AfloatView(
+                        afloat: afloat,
                         pane: pane,
                         shownPane: shownPane,
                         ripples: ripples,
                         waterStart: reduceMotion ? nil : start
                     )
+                    .id(afloat.item)
                 }
                 .animation(Self.turn, value: pane)
                 .allowsHitTesting(false)
@@ -370,9 +419,15 @@ private struct WaterSurfaceEffect: ViewModifier {
         .contentShape(Rectangle())
         .gesture(
             SpatialEventGesture()
+                .updating($isTouched) { _, isTouched, _ in isTouched = true }
                 .onChanged { touched($0) }
                 .onEnded { touched($0) }
         )
+        .onChange(of: isTouched) {
+            guard !isTouched else { return }
+            touches.removeAll()
+            letGo(at: Date())
+        }
         .task(id: pane) {
             restingPane = nil
             // Long enough for the screen to have turned
@@ -388,14 +443,32 @@ private struct WaterSurfaceEffect: ViewModifier {
             guard !Task.isCancelled else { return }
             ripples.removeAll()
         }
-        .task(id: boatLook) {
-            await changeBoat(to: boatLook)
+        .task(id: look) {
+            await changeAfloat(to: look)
         }
-        .task(id: boat?.start) {
-            guard boat?.start != nil else { return }
-            try? await Task.sleep(for: .seconds(PaperBoat.arrival))
+        // Not in there: the light can change while it falls, and would cut
+        // this short
+        .task(id: afloat?.fall) {
+            guard let fall = afloat?.fall else { return }
+            if hapticEnabled, !isCloseUp {
+                await splashHaptics.play(at: fall.landing)
+            }
+            try? await Task.sleep(for: .seconds(fall.end.timeIntervalSinceNow))
             guard !Task.isCancelled else { return }
-            boat?.start = nil
+            afloat?.fall = nil
+        }
+        .task(id: afloat?.start) {
+            guard afloat?.start != nil else { return }
+            try? await Task.sleep(for: .seconds(Afloat.arrival))
+            guard !Task.isCancelled else { return }
+            afloat?.start = nil
+        }
+        .task(id: laps) {
+            while laps {
+                try? await Task.sleep(for: .seconds(.random(in: Self.lapping.interval)))
+                guard !Task.isCancelled else { return }
+                lap(at: Date())
+            }
         }
     }
 
@@ -404,72 +477,156 @@ private struct WaterSurfaceEffect: ViewModifier {
         reduceMotion ? 0 : max(date.timeIntervalSince(start), 0)
     }
 
-    /// What pictures of the boat it takes: in which light, and how wide, in
+    /// What pictures it takes: of what, in which light, and how wide, in
     /// pixels.
-    private struct BoatLook: Equatable {
-        let light: PaperBoatLight
+    private struct Look: Equatable {
+        let item: WaterItem
+        let light: VesselLight
         let width: Int
     }
 
-    /// Nil where there's to be no boat.
-    private var boatLook: BoatLook? {
-        guard item == .paperBoat, pane.width > 0, pane.height > 0 else { return nil }
-        let width = PaperBoatPictures.bounds.width * PaperBoatCourse(on: pane).size * displayScale
-        return BoatLook(
-            light: PaperBoatLight(zenith: zenith, horizon: horizon, starlight: starlight),
+    /// Nil where there's to be nothing on the water.
+    private var look: Look? {
+        guard let item, pane.width > 0, pane.height > 0 else { return nil }
+        let vessel = item.vessel
+        let course = VesselCourse(of: vessel, on: pane, isCloseUp: isCloseUp)
+        let width = vessel.aboveBounds.width * course.size * displayScale
+        return Look(
+            item: item,
+            light: VesselLight(zenith: zenith, horizon: horizon, starlight: starlight, dimness: dimness),
             width: Int(width.rounded())
         )
     }
 
-    /// Puts the boat on the water or takes it off, or has it look like `look`.
-    private func changeBoat(to look: BoatLook?) async {
-        guard let look else {
-            guard boat != nil else { return }
-            boat?.end = Date()
-            try? await Task.sleep(for: .seconds(PaperBoat.fade))
-            guard !Task.isCancelled else { return }
-            boat = nil
-            return
+    /// Puts something on the water or takes it off, or has it look like `look`.
+    private func changeAfloat(to look: Look?) async {
+        // What's there goes before anything else comes
+        if let afloat, afloat.end == nil, afloat.item != look?.item {
+            self.afloat?.end = Date()
         }
-        let pictures = await Task.detached(priority: .userInitiated) {
-            PaperBoatPictures.make(in: look.light, width: look.width)
-        }.value
-        guard let pictures, !Task.isCancelled else { return }
+        var pictures: VesselPictures?
+        if let look {
+            pictures = await Task.detached(priority: .userInitiated) {
+                VesselPictures.make(of: look.item.vessel, in: look.light, width: look.width)
+            }.value
+            guard !Task.isCancelled else { return }
+        }
+        if let end = afloat?.end {
+            try? await Task.sleep(for: .seconds(end.addingTimeInterval(Afloat.fade).timeIntervalSinceNow))
+            guard !Task.isCancelled else { return }
+            afloat = nil
+        }
+        guard let look, let pictures else { return }
+
         let now = Date()
-        if let boat, boat.end == nil {
-            self.boat?.changeLight(to: pictures, elapsed: elapsed(at: now), at: now)
-            try? await Task.sleep(for: .seconds(PaperBoat.fade))
+        if afloat != nil {
+            afloat?.changeLight(to: pictures, elapsed: elapsed(at: now), at: now)
+            try? await Task.sleep(for: .seconds(Afloat.fade))
             guard !Task.isCancelled else { return }
-            self.boat?.lastLook = nil
+            afloat?.lastLook = nil
             return
         }
-        let falls = !reduceMotion
-        boat = PaperBoat(pictures: pictures, start: now, falls: falls)
-        if falls {
-            add(PaperBoat.splash(on: pane, elapsed: elapsed(at: now), start: now), at: now)
+        afloat = Afloat(look.item, pictures: pictures, isCloseUp: isCloseUp, start: now, falls: !reduceMotion)
+        addSplash(at: now)
+    }
+
+    /// Has the water splash once what's falling by now comes down on it.
+    private func addSplash(at now: Date) {
+        guard let afloat, let fall = afloat.fall else { return }
+        for ring in afloat.vessel.rings {
+            let date = fall.landing.addingTimeInterval(ring.delay)
+            let splash = afloat.ripple(
+                on: pane,
+                elapsed: elapsed(at: date),
+                ripples: ripples,
+                reach: ring.reach,
+                strength: ring.strength * fall.force,
+                at: date
+            )
+            add(splash, at: now)
         }
     }
 
+    /// Whether there's something on the water that rings go out from now and then.
+    private var laps: Bool {
+        afloat?.vessel.bobs.isEmpty == false && !reduceMotion && scenePhase == .active
+    }
+
+    /// Has one go out from it, if it lies there by itself.
+    private func lap(at now: Date) {
+        guard let afloat, afloat.end == nil, afloat.hold == nil, afloat.fall == nil else { return }
+        var ring = afloat.ripple(
+            on: pane, elapsed: elapsed(at: now), ripples: ripples,
+            reach: Self.lapping.reach, strength: Self.lapping.strength, at: now
+        )
+        ring.isFaint = true
+        add(ring, at: now)
+    }
+
+    /// Has a finger that comes down on what floats there take it up. Tells
+    /// whether it does.
+    private func takeUp(with finger: SpatialEventCollection.Event, at now: Date) -> Bool {
+        let elapsed = elapsed(at: now)
+        guard let afloat, afloat.end == nil, afloat.hold == nil,
+              afloat.isWithinReach(of: finger.location, on: pane, elapsed: elapsed, ripples: ripples, at: now)
+        else { return false }
+
+        let ripple = afloat.ripple(
+            on: pane, elapsed: elapsed, ripples: ripples, strength: Self.takeUpStrength, at: now
+        )
+        self.afloat?.takeUp(
+            with: finger.id, at: finger.location, swings: !reduceMotion,
+            on: pane, elapsed: elapsed, ripples: ripples, date: now
+        )
+        // What it has yet to set off of its splash, it no longer does
+        ripples.removeAll { $0.start > now }
+        if (afloat.fall?.landing ?? now) <= now {
+            add(ripple, at: now)
+        }
+        if hapticEnabled {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Task { await splashHaptics.prepare() }
+        }
+        return true
+    }
+
+    /// Lets what's in a hand fall onto the water.
+    private func letGo(at now: Date) {
+        guard afloat?.hold != nil else { return }
+        afloat?.letGo(on: pane, elapsed: elapsed(at: now), ripples: ripples, at: now)
+        addSplash(at: now)
+    }
+
     /// A finger coming down on the water sets a ripple off, and one drawn
-    /// through it leaves a wake of smaller ones.
+    /// through it leaves a wake of smaller ones. One that comes down on what
+    /// floats there takes that up, and carries it until it's lifted.
     private func touched(_ events: SpatialEventCollection) {
         let now = Date()
         for event in events {
+            let isHolding = afloat?.hold?.finger == event.id
             switch event.phase {
             case .active:
+                if isHolding {
+                    afloat?.carry(to: event.location, on: pane, at: now)
+                    continue
+                }
                 if let last = touches[event.id] {
                     let moved = hypot(event.location.x - last.location.x, event.location.y - last.location.y)
                     guard moved >= Self.wakeSpacing,
                           now.timeIntervalSince(last.date) >= Self.wakeInterval else { continue }
                     addRipple(at: event.location, strength: Self.wakeStrength, date: now)
+                } else if takeUp(with: event, at: now) {
+                    continue
                 } else {
                     addRipple(at: event.location, strength: Self.touchStrength, date: now)
                 }
                 touches[event.id] = (event.location, now)
             case .ended, .cancelled:
                 touches[event.id] = nil
+                if isHolding { letGo(at: now) }
             @unknown default:
                 touches[event.id] = nil
+                if isHolding { letGo(at: now) }
             }
         }
     }
@@ -510,22 +667,36 @@ extension View {
     /// `zenith` and `horizon` are the colors of the sky the view shows, at
     /// its top and at its bottom. `starlight` is how bright the night sky is
     /// higher up than that, which keeps the waves from going black in the
-    /// dark: 0 by day.
+    /// dark: 0 by day. `dimness` is how well the light of a lamp shows, from 0
+    /// by day to 1 at night.
     ///
-    /// `item` floats on the water, in the light of that sky.
+    /// `rain` is how hard it rains onto the water, in [0, 1]. It falls from as
+    /// far over the view as the water reaches down, in front of what's there.
+    ///
+    /// `item` floats on the water, in the light of that sky. It falls onto it
+    /// first, which is felt as well. A finger can take it up, and put it down
+    /// somewhere else. `isCloseUp` is for when only what's around it is shown of
+    /// the pane, which stays as it is then: it stays in the middle of that, and
+    /// is only seen to fall.
     func waterSurface(
         filling pane: CGSize,
         zenith: Color,
         horizon: Color,
         starlight: Double,
-        item: WaterItem? = nil
+        dimness: Double = 0,
+        rain: Double = 0,
+        item: WaterItem? = nil,
+        isCloseUp: Bool = false
     ) -> some View {
         modifier(WaterSurfaceEffect(
             pane: pane,
             zenith: zenith,
             horizon: horizon,
             starlight: starlight,
-            item: item
+            dimness: dimness,
+            rain: rain,
+            item: item,
+            isCloseUp: isCloseUp
         ))
     }
 }

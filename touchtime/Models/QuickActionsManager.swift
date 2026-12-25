@@ -61,6 +61,14 @@ final class QuickActionsAppDelegate: NSObject, UIApplicationDelegate {
         configuration.delegateClass = QuickActionsSceneDelegate.self
         return configuration
     }
+
+    /// Before iOS 27 it's the app delegate that's asked, not the scene's.
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        QuickActionsSceneDelegate.supportedInterfaceOrientations
+    }
 }
 
 /// Receives the quick action when the app is already running in the background,
@@ -77,9 +85,13 @@ final class QuickActionsSceneDelegate: NSObject, UIWindowSceneDelegate {
         }
     }
 
+    static var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        turnsToLandscape ? .allButUpsideDown : .portrait
+    }
+
     @available(iOS 27.0, *)
     func supportedInterfaceOrientations(for windowScene: UIWindowScene) -> UIInterfaceOrientationMask {
-        Self.turnsToLandscape ? .allButUpsideDown : .portrait
+        Self.supportedInterfaceOrientations
     }
 
     func windowScene(

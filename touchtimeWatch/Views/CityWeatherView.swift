@@ -10,7 +10,8 @@ import WeatherKit
 /// without its hours: today at the bottom left, each day after it clockwise,
 /// and a mark on the ring's inner edge that the Digital Crown moves from day
 /// to day. In the middle, the chosen day's low and high over its conditions,
-/// and between the days' ends at the bottom, an arc showing them.
+/// and between the days' ends at the bottom, an arc showing them, which
+/// brings up every day's low and high side by side when tapped.
 /// Tapping the middle trades the days for the temperature and conditions now,
 /// inside a ring of the next 12 hours' conditions, laid out like the daylight
 /// ring with its hours showing: now at its hour, as on a clock's face, where
@@ -30,6 +31,8 @@ struct CityWeatherView: View {
     @Binding var showsDays: Bool
     /// How many days after today the Digital Crown has turned to.
     @Binding var crownDays: Double
+    /// Brings up every day's low and high.
+    let onTemperaturesTap: () -> Void
 
     @Environment(WatchWeatherStore.self) private var weatherStore
     @Environment(\.isPresented) private var isPresented
@@ -60,7 +63,7 @@ struct CityWeatherView: View {
         let weather = weatherStore.weather[placeIdentifier]
         let isLoading = weather == nil && !weatherStore.unavailableTimeZones.contains(placeIdentifier)
         let hours = WeatherRing.clockHours(from: currentHour, in: timeZone)
-        let days = days(in: weather)
+        let days = weather?.ringDays(from: date, in: timeZone) ?? []
         let chosenDayIndex = min(max(Int(crownDays.rounded()), 0), max(days.count - 1, 0))
         let chosenDay = showsDays && days.indices.contains(chosenDayIndex) ? days[chosenDayIndex] : nil
 
@@ -107,7 +110,18 @@ struct CityWeatherView: View {
                         temperature: weather?.current.temperature,
                         isVisible: chosenDay != nil
                     )
-                    .accessibilityHidden(true)
+                    // Anywhere on the ring between the days' ends rather
+                    // than only on the arc, too thin a line to tap.
+                    .contentShape(WeatherRingBottom(ringWidth: ringWidth))
+                    .onTapGesture(perform: onTemperaturesTap)
+                    .allowsHitTesting(chosenDay != nil)
+                    .accessibilityElement()
+                    .accessibilityLabel("Temperature")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction {
+                        onTemperaturesTap()
+                    }
+                    .accessibilityHidden(chosenDay == nil)
 
                     WeatherRingCenter(
                         conditions: weather?.current,
@@ -215,16 +229,6 @@ struct CityWeatherView: View {
         }
     }
 
-    /// The forecast's days from today in the city, as many as go around the
-    /// ring.
-    private func days(in weather: CityWeather?) -> [CityWeather.Day] {
-        guard let weather else { return [] }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let today = calendar.startOfDay(for: date)
-        return Array(weather.days.filter { $0.date >= today }.prefix(WeatherRing.dayCount))
-    }
-
     /// Right now's conditions for the hour under way, and the forecast's for
     /// the others.
     private func conditions(hoursAhead: Int, in weather: CityWeather?) -> CityWeather.Conditions? {
@@ -259,6 +263,17 @@ struct CityWeatherView: View {
     /// other views.
     private func dayLabel(_ day: Date) -> String {
         day.formattedDate(style: dateStyle, timeZone: timeZone, relativeTo: date)
+    }
+}
+
+extension CityWeather {
+    /// The forecast's days from `date`'s in the city, as many as go around
+    /// Conditions' ring.
+    func ringDays(from date: Date, in timeZone: TimeZone) -> [Day] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let today = calendar.startOfDay(for: date)
+        return Array(days.filter { $0.date >= today }.prefix(WeatherRing.dayCount))
     }
 }
 
@@ -573,6 +588,28 @@ private struct WeatherRingNowCap: Shape {
     }
 }
 
+/// The ring across its bottom, from the last day's end clockwise to today's
+/// start, where the chosen day's temperatures are.
+private struct WeatherRingBottom: Shape {
+    let ringWidth: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let outerRadius = min(rect.width, rect.height) / 2
+        // A circle's path starts at its right, a quarter turn past the top.
+        let start = WeatherRing.dayEndAngles[0] - .degrees(90)
+        // The slots the days leave.
+        let sweep = Angle.degrees(
+            Double(WeatherRing.slotCount - WeatherRing.dayCount) * 360 / Double(WeatherRing.slotCount)
+        )
+        var path = Path()
+        path.addRelativeArc(center: center, radius: outerRadius, startAngle: start, delta: sweep)
+        path.addRelativeArc(center: center, radius: outerRadius - ringWidth, startAngle: start + sweep, delta: -sweep)
+        path.closeSubpath()
+        return path
+    }
+}
+
 /// Lines across the ring at each of `angles`, from the top, clockwise, from
 /// its inner edge's line to its outer edge's, meeting them without
 /// overlapping them.
@@ -620,13 +657,7 @@ private struct WeatherRingTemperatures: View {
     let isVisible: Bool
 
     var body: some View {
-        // The temperature now too, so its dot is on the arc even where it's
-        // past today's forecast.
-        let celsius = (days.flatMap { [$0.lowTemperature, $0.highTemperature] } + [temperature].compactMap { $0 })
-            .map { $0.converted(to: .celsius).value }
-        let lowest = celsius.min() ?? 0
-        // Never an empty span, even where every day's the same.
-        let scale = Scale(lowest: lowest, highest: max(celsius.max() ?? 0, lowest + 1))
+        let scale = Scale(span: TemperatureSpan(days: days, temperature: temperature))
         let day = days.indices.contains(chosenDay) ? days[chosenDay] : nil
         let lineWidth = WeatherRing.markWidth(ringWidth: ringWidth)
         // Through the middle of the ring.
@@ -702,58 +733,90 @@ private struct WeatherRingTemperatures: View {
             slot: (WeatherRing.todaySlot + WeatherRing.dayCount) % WeatherRing.slotCount
         ).degrees - 90) / 360
 
-        let lowest: Double
-        let highest: Double
+        let span: TemperatureSpan
 
         func fraction(_ temperature: Measurement<UnitTemperature>) -> Double {
-            let celsius = temperature.converted(to: .celsius).value
-            let along = min(max((celsius - lowest) / (highest - lowest), 0), 1)
-            return Self.lowEnd + (Self.highEnd - Self.lowEnd) * along
+            Self.lowEnd + (Self.highEnd - Self.lowEnd) * span.fraction(temperature)
         }
 
         /// Each temperature's color where it is along the arc, from the
         /// highest's end clockwise to the lowest's.
         var gradient: AngularGradient {
-            let inside = TemperatureColors.stops.reversed().filter { lowest < $0.celsius && $0.celsius < highest }
-            let stops = [Gradient.Stop(color: TemperatureColors.color(celsius: highest), location: 0)]
-                + inside.map { Gradient.Stop(color: $0.color, location: (highest - $0.celsius) / (highest - lowest)) }
-                + [Gradient.Stop(color: TemperatureColors.color(celsius: lowest), location: 1)]
-            return AngularGradient(
-                stops: stops,
+            AngularGradient(
+                gradient: TemperatureColors.gradient(from: span.highest, to: span.lowest),
                 center: .center,
                 startAngle: .degrees(360 * Self.highEnd),
                 endAngle: .degrees(360 * Self.lowEnd)
             )
         }
     }
+}
 
-    /// The Weather app's colors for temperatures, which its bars blend from
-    /// each day's low to its high: dark blue below 0°C, light blue to 15°,
-    /// green to 20°, yellow to 25°, orange to 30° and red above. Each is at
-    /// its band's middle, the open-ended bands taken as wide as the next.
-    private enum TemperatureColors {
-        static let stops: [(celsius: Double, color: Color)] = [
-            (-7.5, .blue),
-            (7.5, .cyan),
-            (17.5, .green),
-            (22.5, .yellow),
-            (27.5, .orange),
-            (32.5, .red)
-        ]
+/// The days' lowest temperature to their highest, which every day's colors
+/// share, as the Weather app's bars do, so the days compare at a glance: along
+/// the ring's arc, and across the bars of every day's low and high.
+struct TemperatureSpan {
+    /// In Celsius.
+    let lowest: Double
+    let highest: Double
 
-        /// Blended as the gradient blends them.
-        static func color(celsius: Double) -> Color {
-            guard let next = stops.firstIndex(where: { $0.celsius > celsius }) else {
-                return stops[stops.count - 1].color
-            }
-            guard next > 0 else { return stops[0].color }
-            let (below, above) = (stops[next - 1], stops[next])
-            return below.color.mix(
-                with: above.color,
-                by: (celsius - below.celsius) / (above.celsius - below.celsius),
-                in: .device
-            )
+    init(days: [CityWeather.Day], temperature: Measurement<UnitTemperature>?) {
+        // The temperature now too, so its dot is on the span even where it's
+        // past today's forecast.
+        let celsius = (days.flatMap { [$0.lowTemperature, $0.highTemperature] } + [temperature].compactMap { $0 })
+            .map { $0.converted(to: .celsius).value }
+        lowest = celsius.min() ?? 0
+        // Never an empty span, even where every day's the same.
+        highest = max(celsius.max() ?? 0, lowest + 1)
+    }
+
+    /// How far `temperature` is from the lowest to the highest, from 0 to 1.
+    func fraction(_ temperature: Measurement<UnitTemperature>) -> Double {
+        let celsius = temperature.converted(to: .celsius).value
+        return min(max((celsius - lowest) / (highest - lowest), 0), 1)
+    }
+}
+
+/// The Weather app's colors for temperatures, which its bars blend from each
+/// day's low to its high: dark blue below 0°C, light blue to 15°, green to
+/// 20°, yellow to 25°, orange to 30° and red above. Each is at its band's
+/// middle, the open-ended bands taken as wide as the next.
+enum TemperatureColors {
+    static let stops: [(celsius: Double, color: Color)] = [
+        (-7.5, .blue),
+        (7.5, .cyan),
+        (17.5, .green),
+        (22.5, .yellow),
+        (27.5, .orange),
+        (32.5, .red)
+    ]
+
+    /// Each temperature's color from `start`, at the gradient's start, to
+    /// `end`, either way round.
+    static func gradient(from start: Double, to end: Double) -> Gradient {
+        let inside = stops
+            .filter { min(start, end) < $0.celsius && $0.celsius < max(start, end) }
+            .map { Gradient.Stop(color: $0.color, location: ($0.celsius - start) / (end - start)) }
+            .sorted { $0.location < $1.location }
+        return Gradient(
+            stops: [Gradient.Stop(color: color(celsius: start), location: 0)]
+                + inside
+                + [Gradient.Stop(color: color(celsius: end), location: 1)]
+        )
+    }
+
+    /// Blended as the gradient blends them.
+    static func color(celsius: Double) -> Color {
+        guard let next = stops.firstIndex(where: { $0.celsius > celsius }) else {
+            return stops[stops.count - 1].color
         }
+        guard next > 0 else { return stops[0].color }
+        let (below, above) = (stops[next - 1], stops[next])
+        return below.color.mix(
+            with: above.color,
+            by: (celsius - below.celsius) / (above.celsius - below.celsius),
+            in: .device
+        )
     }
 }
 
@@ -927,7 +990,7 @@ private extension View {
             dateStyle: "Relative",
             showsDays: $showsDays,
             crownDays: $crownDays
-        )
+        ) {}
         .ignoresSafeArea(edges: .bottom)
         .containerBackground(for: .navigation) {
             CitySkyBackground(date: date, timeZone: .current)

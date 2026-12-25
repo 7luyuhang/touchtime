@@ -2,9 +2,10 @@
 //  FocusTimeView.swift
 //  touchtime
 //
-//  Full screen from the Tools menu: the sky on the upper half, the time in
-//  the middle of it in Liquid Glass, and on the lower half water that mirrors
-//  both. With the iPhone Duo stood half folded, they meet at the fold.
+//  Full screen from the Tools menu or the time slider's quick actions: the sky
+//  on the upper half, the time in the middle of it in Liquid Glass, and on the
+//  lower half water that mirrors both. With the iPhone Duo stood half folded,
+//  they meet at the fold.
 //
 
 import CoreText
@@ -28,15 +29,12 @@ struct FocusTimeCity: Identifiable {
         timeZoneIdentifier = clock?.timeZoneIdentifier ?? TimeZone.current.identifier
         cityIdentifier = clock?.cityIdentifier ?? TimeZone.current.identifier
     }
-}
 
-/// How far Focus Time has come in. The sky and the water do along with the
-/// screen, the time after them, and last what floats on the water.
-private enum FocusEntrance: Equatable {
-    case sky
-    /// The time is on its way, and there by that date.
-    case time(by: Date)
-    case all
+    /// Tells the city's clouds from another's: by its name, as everywhere
+    /// else, so they're the same clouds here.
+    var cloudVariation: String {
+        name ?? String(localized: "Local")
+    }
 }
 
 struct FocusTimeView: View {
@@ -45,29 +43,29 @@ struct FocusTimeView: View {
     @State private var city: FocusTimeCity
 
     @EnvironmentObject private var weatherManager: WeatherManager
-    @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("showLocalTime") private var showLocalTime = true
     @AppStorage("showWeather") private var showWeather = false
     @AppStorage("focusTimeShowSeconds") private var showSeconds = false
     @AppStorage("focusTimeItem") private var item: WaterItem?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.hasHinge) private var hasHinge
-    @Environment(\.isWindowLandscape) private var isWindowLandscape
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The middle of the screen across it, where the time is, and the middle
-    /// of the city's name as the navigation bar places it.
-    @State private var screenMiddle: CGFloat?
+    /// The middle of the time across the screen, and the middle of the city's
+    /// name as the navigation bar places it.
+    @State private var timeMiddle: CGFloat?
     @State private var titleMiddle: CGFloat?
-    @State private var entrance = FocusEntrance.sky
+    /// Whether the screen has come in.
+    @State private var hasComeIn = false
+    @State private var media = FocusMedia.shared
 
-    /// What shows of it by now. With Reduce Motion it all comes at once.
-    private var shown: FocusEntrance {
-        reduceMotion ? .all : entrance
-    }
+    /// How far the player is from the screen's sides and bottom.
+    private static let playerMargin: CGFloat = 32
+    /// How wide it is at the most in the corner it takes in landscape. Any wider,
+    /// and on the smallest iPhone what's on the water could drift right behind it.
+    private static let playerWidthInCorner: CGFloat = 240
 
     /// Opens with `city`, which the menu can change.
     init(city: FocusTimeCity, worldClocks: [WorldClock]) {
@@ -77,22 +75,31 @@ struct FocusTimeView: View {
 
     /// Moves the city's name over the time. The iPhone Duo has a bar down one
     /// side while closed and in landscape, and the navigation bar centers its
-    /// title in the width that leaves.
+    /// title in the width that leaves. In landscape that's not where the time
+    /// is.
     private var titleShift: CGFloat {
-        guard let screenMiddle, let titleMiddle else { return 0 }
-        return screenMiddle - titleMiddle
+        guard let timeMiddle, let titleMiddle else { return 0 }
+        return timeMiddle - titleMiddle
     }
 
-    /// The city's weather now, which grays its sky and brings clouds over it.
+    /// The city's weather now, which grays its sky, brings clouds over it, and
+    /// has it rain onto the water.
     private var weatherCondition: WeatherCondition? {
         guard showWeather else { return nil }
         return weatherManager.weatherData[city.cityIdentifier]?.condition
     }
 
-    /// Tells the city's clouds from another's: by its name, as everywhere
-    /// else, so they're the same clouds here.
-    private var cloudVariation: String {
-        city.name ?? String(localized: "Local")
+    /// What floats on the water. It falls onto that, which the screen's own fade
+    /// or slide would hide. With Reduce Motion it doesn't fall, and is there from
+    /// the start.
+    private var shownItem: WaterItem? {
+        hasComeIn || reduceMotion ? item : nil
+    }
+
+    /// Whether the player is in a corner: in landscape, other than on the open
+    /// iPhone Duo.
+    private var isInCorner: Bool {
+        verticalSizeClass == .compact
     }
 
     /// Whether the list has another city to change to.
@@ -127,6 +134,26 @@ struct FocusTimeView: View {
         )
     }
 
+    /// Turning it on asks for access to Apple Music the first time, and it
+    /// stays off without that.
+    private var showMediaBinding: Binding<Bool> {
+        Binding(
+            get: { media.isConnected },
+            set: { newValue in
+                if newValue {
+                    Task {
+                        await media.connect()
+                    }
+                } else {
+                    media.disconnect()
+                }
+                if hapticEnabled {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            }
+        )
+    }
+
     private var itemBinding: Binding<WaterItem?> {
         Binding(
             get: { item },
@@ -141,9 +168,21 @@ struct FocusTimeView: View {
 
     var body: some View {
         NavigationStack {
-            GeometryReader { screen in
+            GeometryReader { safeArea in
+                let insets = safeArea.safeAreaInsets
+                let screen = CGSize(
+                    width: safeArea.size.width + insets.leading + insets.trailing,
+                    height: safeArea.size.height + insets.top + insets.bottom
+                )
                 // The sky fills one, and the water the other
-                let pane = CGSize(width: screen.size.width, height: screen.size.height / 2)
+                let pane = CGSize(width: screen.width, height: screen.height / 2)
+                // What the time keeps clear of: in portrait the bar down the
+                // side of the closed iPhone Duo, which is right beside it. In
+                // landscape there's room to spare, and the time is in the
+                // middle of the screen
+                let timeInsets = screen.width < screen.height
+                    ? EdgeInsets(top: 0, leading: insets.leading, bottom: 0, trailing: insets.trailing)
+                    : EdgeInsets()
 
                 TimelineView(.everyMinute) { context in
                     // Not an ArrangementView: half folded it keeps clear of the
@@ -151,16 +190,36 @@ struct FocusTimeView: View {
                     // it drops the water
                     VStack(spacing: 0) {
                         sky(at: context.date, filling: pane)
-                        water(at: context.date, filling: pane)
+                        // It's given the sky again, at the same size, to
+                        // mirror
+                        FocusTimeWater(
+                            city: city,
+                            date: context.date,
+                            weatherCondition: weatherCondition,
+                            pane: pane,
+                            timeInsets: timeInsets,
+                            item: shownItem
+                        )
+                    }
+                    // Over both, for the rain to fall behind the glass: it
+                    // comes with the water, but falls out of the sky
+                    .overlay(alignment: .top) {
+                        glassTime(in: pane, timeInsets: timeInsets)
                     }
                 }
+                // In landscape there's so little water that the player would
+                // cover what floats on it, and makes room for that in a corner
+                .overlay(alignment: isInCorner ? .bottomLeading : .bottom) {
+                    if media.isConnected {
+                        FocusMediaPlayer(media: media)
+                            .frame(maxWidth: isInCorner ? Self.playerWidthInCorner : nil)
+                            .padding([.horizontal, .bottom], Self.playerMargin)
+                            .padding(timeInsets)
+                            .transition(.opacity)
+                    }
+                }
+                .ignoresSafeArea()
             }
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.frame(in: .global).midX
-            } action: { middle in
-                screenMiddle = middle
-            }
-            .ignoresSafeArea()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -224,14 +283,22 @@ struct FocusTimeView: View {
                                 Label(String(localized: "Show Seconds"), systemImage: "clock")
                             }
 
+                            Toggle(isOn: showMediaBinding) {
+                                Label(String(localized: "Show Media"), systemImage: "music.note")
+                            }
+
                             Picker(selection: itemBinding) {
                                 Text("Paper Boat")
                                     .tag(WaterItem?.some(.paperBoat))
+                                Text("Lantern")
+                                    .tag(WaterItem?.some(.lantern))
+                                Text("Rubber Duck")
+                                    .tag(WaterItem?.some(.duck))
                                 Divider()
                                 Text("None")
                                     .tag(WaterItem?.none)
                             } label: {
-                                Label(String(localized: "Items"), systemImage: "water.waves")
+                                Label(String(localized: "Items"), systemImage: "fossil.shell")
                             }
                             .pickerStyle(.menu)
                         }
@@ -245,23 +312,20 @@ struct FocusTimeView: View {
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .crossFades()
+        .focusMediaAlert(media)
         .background {
             ScreenArrival {
-                guard entrance == .sky else { return }
-                entrance = .time(by: Date().addingTimeInterval(0.9))
+                hasComeIn = true
+            } completion: {
+                // From here on it turns to landscape with the iPhone, where the
+                // rest of the app stays in portrait. Any sooner, and with the
+                // iPhone already on its side it would turn without an animation
+                QuickActionsSceneDelegate.turnsToLandscape = true
             }
         }
-        .task(id: entrance) {
-            guard case .time(let date) = entrance else { return }
-            try? await Task.sleep(for: .seconds(date.timeIntervalSinceNow))
-            entrance = .all
-        }
-        // A clock left out to look at: the screen stays on while it's up, and
-        // turns to landscape on the closed iPhone Duo, too, where the rest of
-        // the app stays in portrait
+        // A clock left out to look at: the screen stays on while it's up
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
-            QuickActionsSceneDelegate.turnsToLandscape = hasHinge
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
@@ -277,12 +341,13 @@ struct FocusTimeView: View {
         }
     }
 
-    /// Closes it, in landscape on the closed iPhone Duo once the screen is back
-    /// in portrait. Turning while this goes, the screen would go back and forth,
-    /// and turning after, the city list or the clock would show in landscape.
+    /// Closes it, in landscape once the screen is back in portrait. Turning
+    /// while this goes, the screen would go back and forth, and turning after,
+    /// the city list or the clock would show in landscape. The open iPhone Duo,
+    /// with its height regular either way up, doesn't turn.
     private func close() {
         QuickActionsSceneDelegate.turnsToLandscape = false
-        guard horizontalSizeClass == .compact, isWindowLandscape else {
+        guard verticalSizeClass == .compact else {
             dismiss()
             return
         }
@@ -293,29 +358,33 @@ struct FocusTimeView: View {
         }
     }
 
-    /// The city's time in the middle of `pane`, each of its digits drawn by
-    /// `content`, and as white light as bright as `light` while it blurs.
-    private func digits<Content: View>(
-        in pane: CGSize,
-        light: Double,
-        @ViewBuilder content: @escaping (FocusDigit) -> Content
-    ) -> some View {
-        FocusDigits(
-            format: DetailsDateFormat(
-                timeZoneIdentifier: city.timeZoneIdentifier,
-                use24HourFormat: use24HourFormat
-            ),
-            // By the screen's shorter side, so it's as large either way up: in
-            // portrait the time is a little over half as wide as the screen.
-            // With the seconds its digits are smaller, so that it still is:
-            // the closed iPhone Duo has the buttons right beside it.
-            size: (showSeconds ? 0.14 : 0.2) * min(pane.width, 2 * pane.height),
-            showsSeconds: showSeconds,
-            light: light,
-            pane: pane,
-            entrance: shown,
-            content: content
-        )
+    /// The time in the sky that fills `pane`, in the middle of what
+    /// `timeInsets` leave of that.
+    private func glassTime(in pane: CGSize, timeInsets: EdgeInsets) -> some View {
+        FocusDigits(city: city, light: 0.15, pane: pane) { digit in
+            // Glass bends light by a share of its whole size: in a digit, up
+            // to three times the width of a stroke. That would bring patches
+            // of the next digit's edge into the strokes, or of what's beside
+            // the digit. In a container all glass goes by the narrowest in it,
+            // which is what the hairline is for. Each digit has a container to
+            // itself: in one around the time, those that roll in would show at
+            // full size from the start.
+            GlassEffectContainer(spacing: 0) {
+                ZStack {
+                    Color.clear
+                        .glassEffect(.clear, in: digit)
+                    Color.clear
+                        .glassEffect(.clear, in: digit.hairline)
+                }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.frame(in: .global).midX
+        } action: { middle in
+            timeMiddle = middle
+        }
+        .padding(timeInsets)
+        .frame(width: pane.width, height: pane.height)
     }
 
     /// The sky, as wide as the screen is along its longer side: like the water
@@ -330,7 +399,7 @@ struct FocusTimeView: View {
             weatherCondition: weatherCondition,
             // Over the top of the sky, gone by the time below them
             showClouds: true,
-            cloudVariation: cloudVariation,
+            cloudVariation: city.cloudVariation,
             cloudScale: SunriseSunsetSheet.cloudScale,
             appliesCardChrome: false,
             drawsOverBlack: true,
@@ -338,22 +407,29 @@ struct FocusTimeView: View {
             starCount: pane.width > 0 ? Int(75 * width / pane.width) : 75,
             starsMotion: StarsView.Motion(timeOffset: 0, timeZoneIdentifier: city.cityIdentifier)
         )
-        .overlay {
-            digits(in: pane, light: 0.15) { digit in
-                Color.clear
-                    .glassEffect(.clear, in: digit)
-            }
-        }
         // A pixel down under the water: while the screen turns, a hairline
         // between the two would show black
         .frame(width: width, height: pane.height + 1 / displayScale)
         .frame(width: pane.width, height: pane.height, alignment: .top)
     }
+}
 
-    /// The water below that sky. It's given the sky again, at the same size,
-    /// to mirror: glass would come out opaque in what a shader is given, so
-    /// the digits are plain light there.
-    private func water(at date: Date, filling pane: CGSize) -> some View {
+/// The lower half of Focus Time: water that fills `pane`, from the horizon at
+/// its top edge, and mirrors a city's sky with the time in the middle of it.
+struct FocusTimeWater: View {
+    let city: FocusTimeCity
+    let date: Date
+    let weatherCondition: WeatherCondition?
+    let pane: CGSize
+    /// What the time keeps clear of.
+    var timeInsets = EdgeInsets()
+    /// What floats on it.
+    let item: WaterItem?
+    /// Whether only what's around that is shown of `pane`, and the time isn't
+    /// mirrored.
+    var isCloseUp = false
+
+    var body: some View {
         let gradient = SkyColorGradient(
             date: date,
             timeZoneIdentifier: city.cityIdentifier,
@@ -365,34 +441,43 @@ struct FocusTimeView: View {
         // shouldn't outshine it
         let light = 0.6 - 0.28 * night
 
-        return LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
             .overlay {
-                // The same clouds, which go by the clock and keep in step
+                // The same clouds as over the water, which go by the clock and
+                // keep in step
                 SkyCloudsView(
                     gradient: gradient,
                     skyOpacity: SkyBackgroundView.skyOpacity,
-                    variation: cloudVariation,
+                    variation: city.cloudVariation,
                     scale: SunriseSunsetSheet.cloudScale
                 )
             }
             // Along with the sky above
             .animation(.easeInOut(duration: 0.5), value: gradient.animationValue)
             .overlay {
-                digits(in: pane, light: light) { digit in
-                    digit.fill(.white.opacity(light))
+                if !isCloseUp {
+                    // Glass would come out opaque in what a shader is given, so
+                    // the digits are plain light here
+                    FocusDigits(city: city, light: light, pane: pane) { digit in
+                        digit.fill(.white.opacity(light))
+                    }
+                    .padding(timeInsets)
+                    // Cut out of the sky, which is how the water tells them from
+                    // it: it mirrors them the fainter the nearer the eye. As one,
+                    // or what's blurred would be added to the sky instead
+                    .compositingGroup()
+                    .blendMode(.destinationOut)
                 }
-                // Cut out of the sky, which is how the water tells them from
-                // it: it mirrors them the fainter the nearer the eye. As one,
-                // or what's blurred would be added to the sky instead
-                .compositingGroup()
-                .blendMode(.destinationOut)
             }
             .waterSurface(
                 filling: pane,
                 zenith: colors.first ?? .black,
                 horizon: colors.last ?? .black,
                 starlight: 0.05 * night,
-                item: shown == .all ? item : nil
+                dimness: Self.dimness(atSolarAltitude: gradient.solarAltitude),
+                rain: Double(weatherCondition?.rainIntensity ?? 0),
+                item: item,
+                isCloseUp: isCloseUp
             )
             // And the water along with what it mirrors
             .animation(.easeInOut(duration: 0.5), value: gradient.animationValue)
@@ -403,6 +488,13 @@ struct FocusTimeView: View {
     /// gone.
     private static func night(atSolarAltitude altitude: Double) -> Double {
         min(max((-6 - altitude) / 8, 0), 1)
+    }
+
+    /// How well the light of a candle shows: 0 while the sun is well up, and 1
+    /// late in the dusk, when there's little light besides.
+    private static func dimness(atSolarAltitude altitude: Double) -> Double {
+        let daylight = min(max((altitude + 9) / 21, 0), 1)
+        return 1 - daylight * daylight * (3 - 2 * daylight)
     }
 }
 
@@ -419,10 +511,14 @@ private extension View {
     }
 }
 
-/// Tells when the screen it's on has come in. That's a while after `onAppear`,
-/// and longer the first time, when the water takes a moment to be ready.
-private struct ScreenArrival: UIViewControllerRepresentable {
+/// Tells when the screen it's on has nearly come in, its fade or slide nine
+/// tenths done. That's a while after `onAppear`, and longer the first time,
+/// when the water takes a moment to be ready. `viewDidAppear` only comes a
+/// quarter of a second later, once the last of it is done.
+struct ScreenArrival: UIViewControllerRepresentable {
     let action: () -> Void
+    /// Called once it has come in all the way.
+    var completion: () -> Void = {}
 
     func makeUIViewController(context: Context) -> Controller {
         Controller()
@@ -430,45 +526,91 @@ private struct ScreenArrival: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: Controller, context: Context) {
         controller.action = action
+        controller.completion = completion
     }
 
     final class Controller: UIViewController {
         var action: () -> Void = {}
+        var completion: () -> Void = {}
+        private var link: CADisplayLink?
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            link?.invalidate()
+            link = CADisplayLink(target: self, selector: #selector(look))
+            link?.add(to: .main, forMode: .common)
+        }
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
+            arrive()
+            completion()
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            link?.invalidate()
+            link = nil
+        }
+
+        /// Looks how far in the screen is, as it's shown this frame.
+        @objc private func look() {
+            guard let window = view.window,
+                  let shown = view.layer.presentation(),
+                  let screen = window.layer.presentation()
+            else { return }
+            var opacity: Float = 1
+            var layer: CALayer? = view.layer
+            while let current = layer {
+                opacity *= (current.presentation() ?? current).opacity
+                layer = current.superlayer
+            }
+            let place = window.layer.convert(CGPoint.zero, from: view.layer)
+            let now = screen.convert(CGPoint.zero, from: shown)
+            let away = max(
+                abs(now.x - place.x) / window.bounds.width,
+                abs(now.y - place.y) / window.bounds.height
+            )
+            if opacity >= 0.9, away <= 0.1 {
+                arrive()
+            }
+        }
+
+        private func arrive() {
+            link?.invalidate()
+            link = nil
             action()
         }
     }
 }
 
-/// The time, each of its digits drawn by `content`.
+/// The time in a city, each of its digits drawn by `content`.
 private struct FocusDigits<Content: View>: View {
-    let format: DetailsDateFormat
-    /// The size of the font.
-    let size: CGFloat
-    let showsSeconds: Bool
+    let city: FocusTimeCity
     /// How bright a digit is as it blurs, in white, to look like `content`.
     let light: Double
-    /// What it's in the middle of.
+    /// The size of what it's in, which changes as the screen turns.
     let pane: CGSize
-    let entrance: FocusEntrance
     @ViewBuilder let content: (FocusDigit) -> Content
+
+    @AppStorage("use24HourFormat") private var use24HourFormat = false
+    @AppStorage("focusTimeShowSeconds") private var showsSeconds = false
 
     /// The time it stays at while the screen turns. The system moves the
     /// digits along with it, but one that came in meanwhile would be where
     /// it's to end up from the start, out of line with the others.
     @State private var heldDate: Date?
 
-    /// The time it comes in as: what it'll be once it's there, so that no
-    /// digit changes on the way.
-    private var arrivalDate: Date? {
-        if case .time(let date) = entrance { date } else { nil }
-    }
-
     var body: some View {
-        let font = Self.font(size: size)
-        let isShown = entrance != .sky
+        let format = DetailsDateFormat(
+            timeZoneIdentifier: city.timeZoneIdentifier,
+            use24HourFormat: use24HourFormat
+        )
+        // By the screen's shorter side, so it's as large either way up: in
+        // portrait the time is a little over half as wide as the screen. With
+        // the seconds its digits are smaller, so that it still is: the closed
+        // iPhone Duo has the buttons right beside it.
+        let font = Self.font(size: (showsSeconds ? 0.14 : 0.2) * min(pane.width, 2 * pane.height))
 
         // A timeline of its own, from the start of a minute: the seconds only
         // change the digits, while the sky and the water still go by the
@@ -477,7 +619,7 @@ private struct FocusDigits<Content: View>: View {
             from: Date(timeIntervalSinceReferenceDate: 0),
             by: showsSeconds ? 1 : 60
         )) { context in
-            let date = heldDate ?? arrivalDate ?? context.date
+            let date = heldDate ?? context.date
             let time = format.timeWithoutPeriod(date, showsSeconds: showsSeconds)
             let digits = FocusDigit.digits(of: time, font: font)
 
@@ -502,15 +644,9 @@ private struct FocusDigits<Content: View>: View {
                                 .easeOut(duration: 0.3).delay(0.08 * Double(digit.placesCarried)),
                                 value: digit.glyph
                             )
-                            .modifier(DigitBlur(digit: digit, light: light, amount: isShown ? 0 : 1))
                             .transition(DigitFade(digit: digit, light: light))
                         }
                     }
-                    // As it comes in: up from below, out of a blur. All as one,
-                    // or a digit that changes right then would be up already
-                    .geometryGroup()
-                    .offset(y: isShown ? 0 : 0.8 * size)
-                    .animation(.smooth(duration: 1.2), value: isShown)
                 }
                 // As the seconds come and go, and as the hour gets longer
                 .animation(.spring(), value: digits.count)
@@ -617,7 +753,7 @@ private struct FocusDigit: Shape, Identifiable {
     private var start: CGFloat
     private let ascent: CGFloat
     private let descent: CGFloat
-    private let outline: Path
+    private var outline: Path
 
     /// As the seconds come and go, and as the hour gets longer, the line
     /// changes its size and its width, and the digits in it move along.
@@ -627,6 +763,18 @@ private struct FocusDigit: Shape, Identifiable {
             size = newValue.first
             start = newValue.second
         }
+    }
+
+    /// A hairline in the middle of it, as wide and as high as a dot of the
+    /// colon. It has no area, so it doesn't show.
+    var hairline: FocusDigit {
+        let bounds = outline.boundingRect
+        var hairline = self
+        hairline.outline = Path { path in
+            path.move(to: CGPoint(x: bounds.midX - 0.064, y: bounds.midY - 0.064))
+            path.addLine(to: CGPoint(x: bounds.midX + 0.064, y: bounds.midY + 0.064))
+        }
+        return hairline
     }
 
     func path(in rect: CGRect) -> Path {

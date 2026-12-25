@@ -522,7 +522,7 @@ private extension Double {
     }
 }
 
-private extension Measurement<UnitTemperature> {
+extension Measurement<UnitTemperature> {
     /// In whole degrees toward zero, without the unit's letter, as Conditions
     /// and the iPhone app show temperatures.
     func degrees(useCelsius: Bool) -> String {

@@ -15,6 +15,7 @@ enum ScrollTimeQuickAction: String, CaseIterable, Identifiable {
     case timer
     case stopwatch
     case countdown
+    case focusTime
 
     var id: String { rawValue }
 
@@ -28,6 +29,8 @@ enum ScrollTimeQuickAction: String, CaseIterable, Identifiable {
             return "stopwatch"
         case .countdown:
             return "hourglass"
+        case .focusTime:
+            return "camera.macro"
         }
     }
 
@@ -41,6 +44,8 @@ enum ScrollTimeQuickAction: String, CaseIterable, Identifiable {
             return String(localized: "Stopwatch")
         case .countdown:
             return String(localized: "Countdown")
+        case .focusTime:
+            return String(localized: "Focus Time")
         }
     }
 

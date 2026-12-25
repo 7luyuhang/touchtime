@@ -16,6 +16,9 @@
 /* Motion & Fitness - shown when the barometer first reads air pressure and elevation */
 "NSMotionUsageDescription" = "允許存取運動與健身，以便顯示所在位置的氣壓和海拔。";
 
+/* Apple Music - shown when user turns on Show Media in Focus Time */
+"NSAppleMusicUsageDescription" = "允許存取 Apple Music，以便在專注時間中顯示和控制正在播放的音樂。";
+
 /* Home Screen quick actions - shown when user long-presses the app icon */
 "Set Timer" = "設定計時器";
 
