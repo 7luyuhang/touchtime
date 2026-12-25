@@ -49,6 +49,8 @@ struct FocusTimeOnboardingSheet: View {
             }
         }
         .presentationDetents([.medium])
+        // Only its buttons close it, not a swipe down or a tap next to it
+        .interactiveDismissDisabled()
         // Closing it closes the sheet as well. Were that closed first, Home
         // would show for most of a second before Focus Time: nothing comes up
         // until a sheet is all the way down
@@ -153,8 +155,8 @@ struct FocusTimeOnboardingSheet: View {
                 isCloseUp: true
             )
         }
-        // Or a swipe down over it would only stir the water, and the sheet
-        // would stay
+        // Only to be looked at: a finger could take the boat up, and put it down
+        // off the middle
         .allowsHitTesting(false)
     }
 }

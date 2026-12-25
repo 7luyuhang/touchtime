@@ -215,7 +215,7 @@ struct FocusTimeView: View {
                             .frame(maxWidth: isInCorner ? Self.playerWidthInCorner : nil)
                             .padding([.horizontal, .bottom], Self.playerMargin)
                             .padding(timeInsets)
-                            .transition(.opacity)
+                            .transition(.blurReplace)
                     }
                 }
                 .ignoresSafeArea()
