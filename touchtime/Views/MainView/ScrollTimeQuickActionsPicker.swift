@@ -103,12 +103,8 @@ struct ScrollTimeQuickActionsPicker: View {
             } footer: {
                 Text("Double-tap the time slider to show quick actions.")
             }
-        }
-        .scrollIndicators(.hidden)
-        .navigationTitle("Custom Quick Actions")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+
+            Section {
                 Button {
                     withAnimation {
                         // Empty storage means "not customised" and decodes to the default set
@@ -121,12 +117,18 @@ struct ScrollTimeQuickActionsPicker: View {
                         feedback.notificationOccurred(.success)
                     }
                 } label: {
-                    Image(systemName: "arrow.counterclockwise")
+                    HStack(spacing: 12) {
+                        SystemIconImage(systemName: "arrow.counterclockwise", topColor: .gray, bottomColor: .gray, style: .plain)
+                        Text("Reset to Default")
+                    }
                 }
-                .accessibilityLabel(Text("Reset to Default"))
+                .foregroundStyle(.primary)
                 .disabled(isDefaultSelection)
             }
         }
+        .scrollIndicators(.hidden)
+        .navigationTitle("Custom Quick Actions")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     /// The capsule row as ScrollTimeView shows it after a double-tap:

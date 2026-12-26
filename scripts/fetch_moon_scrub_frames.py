@@ -67,7 +67,7 @@ def moon_age_days(date: datetime) -> float:
     sun_equation_of_centre = 360.0 / math.pi * 0.016708 * math.sin(rad(sun_mean_anomaly))
     sun_longitude = (sun_mean_anomaly + sun_equation_of_centre + 282.938346) % 360.0
 
-    mean_longitude = (13.176339686 * d + 218.316433) % 360.0
+    mean_longitude = (13.1763966 * d + 218.316433) % 360.0
     mean_anomaly = (mean_longitude - 0.1114041 * d - 83.353451) % 360.0
 
     annual_equation = 0.1858 * math.sin(rad(sun_mean_anomaly))

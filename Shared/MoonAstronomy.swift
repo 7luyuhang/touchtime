@@ -339,7 +339,7 @@ enum MoonAstronomy {
         let sunLongitude = mod360(sunMeanAnomaly + sunEquationOfCentre + 282.938346)
 
         // Moon: mean elements
-        let meanLongitude = mod360(13.176339686 * d + 218.316433)
+        let meanLongitude = mod360(13.1763966 * d + 218.316433)
         let meanAnomaly = mod360(meanLongitude - 0.1114041 * d - 83.353451)
         let meanAscendingNode = mod360(125.044522 - 0.0529539 * d)
 

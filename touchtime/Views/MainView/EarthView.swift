@@ -328,6 +328,12 @@ struct EarthView: View {
         let a = sin((lat2 - lat1) / 2) * sin((lat2 - lat1) / 2) +
                 cos(lat1) * cos(lat2) * sin(dLon / 2) * sin(dLon / 2)
         let c = 2 * atan2(sqrt(a), sqrt(1 - a))
+
+        // Two entries can share coordinates, like a time zone and its capital:
+        // the route is then that single point, and sin(c) below would be zero
+        guard c > 0 else {
+            return Array(repeating: from, count: segments + 1)
+        }
         
         // Generate intermediate points along the great circle
         for i in 0...segments {
