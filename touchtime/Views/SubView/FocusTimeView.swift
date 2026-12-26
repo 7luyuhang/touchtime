@@ -266,17 +266,30 @@ struct FocusTimeView: View {
                                 if showLocalTime || city.id == nil {
                                     Text("Local")
                                         .tag(UUID?.none)
-                                    Divider()
                                 }
                                 ForEach(worldClocks) { clock in
                                     Text(clock.localizedCityName)
                                         .tag(UUID?.some(clock.id))
                                 }
                             } label: {
-                                Label(String(localized: "City"), systemImage: "globe.desk")
+                                Label(String(localized: "Cities"), systemImage: "globe.desk")
                             }
                             .pickerStyle(.menu)
                         }
+
+                        Picker(selection: itemBinding) {
+                            Text("None")
+                                .tag(WaterItem?.none)
+                            Text("Paper Boat")
+                                .tag(WaterItem?.some(.paperBoat))
+                            Text("Lantern")
+                                .tag(WaterItem?.some(.lantern))
+                            Text("Rubber Duck")
+                                .tag(WaterItem?.some(.duck))
+                        } label: {
+                            Label(String(localized: "Items"), systemImage: "fossil.shell")
+                        }
+                        .pickerStyle(.menu)
 
                         Section(String(localized: "Settings")) {
                             Toggle(isOn: showSecondsBinding) {
@@ -286,21 +299,6 @@ struct FocusTimeView: View {
                             Toggle(isOn: showMediaBinding) {
                                 Label(String(localized: "Show Media"), systemImage: "music.note")
                             }
-
-                            Picker(selection: itemBinding) {
-                                Text("Paper Boat")
-                                    .tag(WaterItem?.some(.paperBoat))
-                                Text("Lantern")
-                                    .tag(WaterItem?.some(.lantern))
-                                Text("Rubber Duck")
-                                    .tag(WaterItem?.some(.duck))
-                                Divider()
-                                Text("None")
-                                    .tag(WaterItem?.none)
-                            } label: {
-                                Label(String(localized: "Items"), systemImage: "fossil.shell")
-                            }
-                            .pickerStyle(.menu)
                         }
                     } label: {
                         Image(systemName: "ellipsis")

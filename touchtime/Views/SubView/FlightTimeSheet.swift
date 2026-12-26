@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import CoreLocation
 
 struct FlightTimeSheet: View {
     @Binding var worldClocks: [WorldClock]
@@ -18,25 +17,10 @@ struct FlightTimeSheet: View {
     @State private var localTimeOrder: Int? = nil // Track when local time was selected (1 or 2)
     @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("showLocalTime") private var showLocalTimeInHome = true
-    @AppStorage("customLocalName") private var customLocalName = ""
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     
     let currentDate: Date
     var onSelectionConfirm: ((WorldClock?, WorldClock?) -> Void)?
-    
-    // Get local city name from timezone
-    var localCityName: String {
-        let identifier = TimeZone.current.identifier
-        let components = identifier.split(separator: "/")
-        let cityName: String
-        if components.count >= 2 {
-            cityName = components.last!.replacingOccurrences(of: "_", with: " ")
-        } else {
-            cityName = identifier
-        }
-        // Return localized city name
-        return String(localized: String.LocalizationValue(cityName))
-    }
     
     // Create a virtual WorldClock for local time
     var localTimeAsClock: WorldClock {
@@ -61,34 +45,6 @@ struct FlightTimeSheet: View {
         }
         
         return formatter.string(from: currentDate).lowercased()
-    }
-    
-    // Calculate flight time between two cities, by their city identifiers
-    func calculateFlightTime(from fromCityIdentifier: String, to toCityIdentifier: String) -> String {
-        // Get coordinates for both cities
-        guard let fromCoords = TimeZoneCoordinates.getCoordinate(for: fromCityIdentifier),
-              let toCoords = TimeZoneCoordinates.getCoordinate(for: toCityIdentifier) else {
-            return "Unable to calculate"
-        }
-        
-        // Calculate distance using Haversine formula
-        let fromLocation = CLLocation(latitude: fromCoords.latitude, longitude: fromCoords.longitude)
-        let toLocation = CLLocation(latitude: toCoords.latitude, longitude: toCoords.longitude)
-        let distanceInMeters = fromLocation.distance(from: toLocation)
-        let distanceInKm = distanceInMeters / 1000
-        
-        // Rough estimate: average flight speed 900 km/h + 30 min taxi/takeoff/landing
-        let flightHours = distanceInKm / 900
-        let totalHours = flightHours + 0.5
-        
-        let hours = Int(totalHours)
-        let minutes = Int((totalHours - Double(hours)) * 60)
-        
-        if hours > 0 {
-            return "\(hours)h \(minutes)m"
-        } else {
-            return "\(minutes)m"
-        }
     }
     
     // Get selected clocks for confirm button (in order: departure first, then arrival)
@@ -389,11 +345,7 @@ struct FlightTimeSheet: View {
                             showSheet = false
                         }) {
                             Image(systemName: "checkmark")
-                            //                                .font(.headline)
-                            //                                .foregroundStyle(.black)
                         }
-                        //                        .buttonStyle(.borderedProminent)
-                        //                        .tint(.yellow)
                     }
                 }
                 

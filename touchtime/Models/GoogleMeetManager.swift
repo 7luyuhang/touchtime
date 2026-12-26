@@ -416,7 +416,6 @@ private struct TokenResponse: Decodable {
     let accessToken: String
     let expiresIn: Int
     let refreshToken: String?
-    let idToken: String?
 }
 
 private struct UserInfoResponse: Decodable {

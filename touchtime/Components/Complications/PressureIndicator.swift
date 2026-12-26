@@ -15,7 +15,6 @@ import SwiftUI
 import WeatherKit
 
 struct PressureIndicator: View {
-    let timeZone: TimeZone
     /// What the city's place is looked up by: `timeZone`'s identifier,
     /// unless the city is another one in that zone.
     let cityIdentifier: String
@@ -36,7 +35,6 @@ struct PressureIndicator: View {
     private static let glowHalfSpread: Double = 55
 
     init(timeZone: TimeZone = .current, size: CGFloat = 100, useMaterialBackground: Bool = false, cityIdentifier: String? = nil) {
-        self.timeZone = timeZone
         self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground

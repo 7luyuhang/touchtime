@@ -9,7 +9,6 @@ import SwiftUI
 import WeatherKit
 
 struct WindDirectionIndicator: View {
-    let timeZone: TimeZone
     /// What the city's place is looked up by: `timeZone`'s identifier,
     /// unless the city is another one in that zone.
     let cityIdentifier: String
@@ -28,7 +27,6 @@ struct WindDirectionIndicator: View {
         previewWindFromDegrees: Double? = nil,
         cityIdentifier: String? = nil
     ) {
-        self.timeZone = timeZone
         self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground

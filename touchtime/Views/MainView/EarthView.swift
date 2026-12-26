@@ -47,7 +47,6 @@ struct EarthView: View {
     @State private var eventStore = EKEventStore()
     @State private var showEventEditor = false
     @State private var eventToEdit: EKEvent?
-    @State private var showMapMenu = false
     @State private var showFlightTimeSheet = false
     @State private var selectedFlightCities: (from: WorldClock?, to: WorldClock?) = (nil, nil)
     @State private var showSunriseSunsetSheet = false
@@ -64,26 +63,11 @@ struct EarthView: View {
     @AppStorage("defaultEventDuration") private var defaultEventDuration: Double = 3600
     @AppStorage("selectedCalendarIdentifier") private var selectedCalendarIdentifier: String = ""
     @AppStorage("showLocalTime") private var showLocalTime = true
-    @AppStorage("customLocalName") private var customLocalName = ""
     @AppStorage("showMapLabels") private var showMapLabels = true // 默认显示地图标签
     @AppStorage("showWeather") private var showWeather = false
     
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    
-    // Get local city name from timezone
-    var localCityName: String {
-        let identifier = TimeZone.current.identifier
-        let components = identifier.split(separator: "/")
-        let cityName: String
-        if components.count >= 2 {
-            cityName = components.last!.replacingOccurrences(of: "_", with: " ")
-        } else {
-            cityName = identifier
-        }
-        // Return localized city name
-        return String(localized: String.LocalizationValue(cityName))
-    }
     
     // Convert timezone identifier to coordinate using shared utility
     func getCoordinate(for timeZoneIdentifier: String) -> CLLocationCoordinate2D? {
@@ -302,36 +286,6 @@ struct EarthView: View {
     func stopTimer() {
         timerCancellable?.cancel()
         timerCancellable = nil
-    }
-    
-    // Calculate geodesic midpoint between two coordinates
-    func calculateGeodesicMidpoint(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) -> CLLocationCoordinate2D {
-        let midLat = (from.latitude + to.latitude) / 2
-        
-        // Handle longitude wrapping for International Date Line
-        var lon1 = from.longitude
-        var lon2 = to.longitude
-        
-        // If the difference is greater than 180, we're crossing the date line
-        if abs(lon2 - lon1) > 180 {
-            // Adjust the western longitude to be on the same "side" for averaging
-            if lon1 < 0 {
-                lon1 += 360
-            } else {
-                lon2 += 360
-            }
-        }
-        
-        var midLon = (lon1 + lon2) / 2
-        
-        // Normalize back to -180 to 180 range
-        if midLon > 180 {
-            midLon -= 360
-        } else if midLon < -180 {
-            midLon += 360
-        }
-        
-        return CLLocationCoordinate2D(latitude: midLat, longitude: midLon)
     }
     
     // Set flight cities and center map on flight path

@@ -125,6 +125,25 @@ nonisolated struct VesselPictures: @unchecked Sendable {
         )
     }
 
+    /// All that's over the water where its waterline is `line`, from `top` on, in
+    /// half widths of it around its middle, or in those times `size`.
+    static func dryRegion(over line: [CGPoint], from top: Double, size: Double = 1) -> CGPath {
+        // Far enough to the sides for all of it
+        let side = 2.0
+        // Next to where it's in the water there's only what hangs over that,
+        // such as a beak, and that's to be seen right down to it
+        let line = line.map { CGPoint(x: $0.x, y: max($0.y, 0)) }
+        let region = CGMutablePath()
+        region.addLines(
+            between: [CGPoint(x: -side, y: top), CGPoint(x: -side, y: 0)] + line + [
+                CGPoint(x: side, y: 0), CGPoint(x: side, y: top),
+            ],
+            transform: CGAffineTransform(scaleX: size, y: size)
+        )
+        region.closeSubpath()
+        return region
+    }
+
     private static func waterlines(named name: String) -> [[CGPoint]]? {
         Bundle.main.url(forResource: name, withExtension: "json")
             .flatMap { try? Data(contentsOf: $0) }

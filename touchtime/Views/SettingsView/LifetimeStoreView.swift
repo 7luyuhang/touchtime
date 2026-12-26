@@ -62,26 +62,6 @@ struct LifetimeStoreView: View {
         case pressure
 
         var id: Int { rawValue }
-
-        var localizedName: String {
-            switch self {
-            case .analogClock: return String(localized: "Analog Clock")
-            case .sunElevation: return String(localized: "Sun Elevation")
-            case .sunAzimuth: return String(localized: "Sun Azimuth")
-            case .sunriseSunset: return String(localized: "Sunrise & Sunset")
-            case .solarCurve: return String(localized: "Solar Curve")
-            case .daylight: return String(localized: "Daylight Curve")
-            case .moonAzimuth: return String(localized: "Moon Azimuth")
-            case .moonSunAzimuth: return String(localized: "Moon & Sun Azimuth")
-            case .weatherCondition: return String(localized: "Weather Condition")
-            case .temperature: return String(localized: "Temperature Indicator")
-            case .temperatureRange: return String(localized: "Temperature Range")
-            case .uvIndex: return String(localized: "UV Index")
-            case .windDirection: return String(localized: "Wind Direction")
-            case .windSpeed: return String(localized: "Wind Speed")
-            case .pressure: return String(localized: "Pressure")
-            }
-        }
     }
 
     /// On a wide screen (the unfolded iPhone Duo, either way up) the store

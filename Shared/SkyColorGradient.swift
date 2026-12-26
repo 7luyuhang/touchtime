@@ -48,8 +48,6 @@ import SwiftUI
 import WeatherKit
 
 struct SkyColorGradient {
-    let date: Date
-    let timeZoneIdentifier: String
     let weatherCondition: WeatherCondition?
 
     // Solar elevation in degrees above the horizon (negative below it).
@@ -70,8 +68,6 @@ struct SkyColorGradient {
         timeZoneIdentifier: String,
         weatherCondition: WeatherCondition? = nil
     ) {
-        self.date = date
-        self.timeZoneIdentifier = timeZoneIdentifier
         self.weatherCondition = weatherCondition
 
         let coords = TimeZoneCoordinates.getCoordinate(for: timeZoneIdentifier)
@@ -396,11 +392,6 @@ struct SkyColorGradient {
         var cloudCover: Double
         // How far one can see through the air, in meters.
         var visibility: Double
-
-        init(cloudCover: Double, visibility: Double) {
-            self.cloudCover = cloudCover
-            self.visibility = visibility
-        }
 
         init(_ weather: CurrentWeather) {
             // Cirrus veils the sky more than it hides it, so the share of

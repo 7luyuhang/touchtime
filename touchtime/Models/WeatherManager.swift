@@ -337,20 +337,6 @@ class WeatherManager: ObservableObject {
         // For now, we'll just return nil if not found in our database
         return nil
     }
-    
-    // Format temperature for display
-    func formatTemperature(_ temperature: Measurement<UnitTemperature>, celsius: Bool = false) -> String {
-        let formatter = MeasurementFormatter()
-        formatter.numberFormatter.maximumFractionDigits = 0
-        
-        if celsius {
-            formatter.unitOptions = .providedUnit
-            return formatter.string(from: temperature.converted(to: .celsius))
-        } else {
-            formatter.unitOptions = .providedUnit
-            return formatter.string(from: temperature.converted(to: .fahrenheit))
-        }
-    }
 
     // Get wind direction in degrees clockwise from north for a timezone.
     func windDirectionDegrees(for timeZoneIdentifier: String) -> Double? {

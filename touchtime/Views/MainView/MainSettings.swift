@@ -20,8 +20,6 @@ struct SettingsView: View {
     @AppStorage("showSkyDot") private var showSkyDot = true
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("availableTimeEnabled") private var availableTimeEnabled = false
-    @AppStorage("availableStartTime") private var availableStartTime = "09:00"
-    @AppStorage("availableEndTime") private var availableEndTime = "17:00"
     @AppStorage("dateStyle") private var dateStyle = "Relative"
     @AppStorage("showWeather") private var showWeather = false
     @AppStorage("useCelsius") private var useCelsius = true
@@ -592,7 +590,6 @@ struct SettingsView: View {
                     .listRowBackground(
                         ZStack {
                             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                            //                          .fill(Color.black.opacity(0.25))
                                 .fill(LinearGradient(
                                     colors: [
                                         .pink,
@@ -601,12 +598,6 @@ struct SettingsView: View {
                                     startPoint: .top,
                                     endPoint: .bottom
                                 ).opacity(0.15))
-                            //                            .fill(
-                            //                                SkyColorGradient(
-                            //                                    date: currentDate,
-                            //                                    timeZoneIdentifier: TimeZone.current.identifier
-                            //                                ).linearGradient(opacity: 0.50)
-                            //                            )
                                 .glassEffect(.clear.interactive(),
                                              in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                         }

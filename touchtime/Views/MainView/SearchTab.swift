@@ -11,7 +11,6 @@ import Combine
 
 struct SearchTabView: View {
     @Binding var worldClocks: [WorldClock]
-    @State private var isShowingPicker = false
     
     var body: some View {
         // Directly embed TimeZonePickerView for the search tab
@@ -336,7 +335,6 @@ struct TimeZonePickerViewWrapper: View {
                     }
                 }
             }
-//            .listStyle(.plain)
             .listSectionIndexVisibility(searchText.isEmpty ? .visible : .hidden)
             .safeAreaPadding(.bottom, searchText.isEmpty ? 0 : 48)
             // Keeps a margin beside the vertical bar in the split layout

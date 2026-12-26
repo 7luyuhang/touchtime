@@ -124,9 +124,10 @@ nonisolated struct Vessel {
         turn: Swing(reach: 1, period: 64)
     )
 
-    /// Which of its headings it's at `elapsed` seconds into the waves.
-    func heading(at elapsed: TimeInterval) -> Int {
-        Int((Double(headingCount - 1) * (1 + turn.value(at: elapsed)) / 2).rounded())
+    /// Which of its headings it's at `elapsed` seconds into the waves, or of
+    /// `count` that go evenly from its first to its last.
+    func heading(at elapsed: TimeInterval, of count: Int? = nil) -> Int {
+        Int((Double((count ?? headingCount) - 1) * (1 + turn.value(at: elapsed)) / 2).rounded())
     }
 }
 
@@ -279,16 +280,21 @@ nonisolated struct Afloat {
         let lean: Float
         /// How far its far side goes on over the water, in half widths of it.
         let depth: Float
-        /// What the picture takes up around there, in half widths of it.
+        /// What the picture takes up around there, in half widths of it, and
+        /// what the one beside it does.
         let bounds: CGRect
+        let cover: CGRect
         /// How many times as bright as it would be it's mirrored.
         let shine: Float
         let opacity: Float
+        /// It as the water sees it. Where it's faint, that's the left half, and
+        /// the right half is what it's in front of.
         let picture: Image
 
         /// For water with nothing on it.
         static let nothing = Mirrored(
-            place: .zero, lean: 0, depth: 0, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), shine: 0, opacity: 0,
+            place: .zero, lean: 0, depth: 0, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+            cover: CGRect(x: 0, y: 0, width: 1, height: 1), shine: 0, opacity: 0,
             picture: Image(size: CGSize(width: 1, height: 1)) { _ in }
         )
     }
@@ -306,14 +312,16 @@ nonisolated struct Afloat {
         let ownShine = shine(exposure: pictures.exposureBelow, haze: pictures.haze)
         let lastShine = lastLook.map { shine(exposure: $0.exposureBelow, haze: $0.haze) } ?? ownShine
         let brightness = vessel.lamp?.brightness(at: elapsed) ?? 1
+        let opacity = Float(opacity(at: date))
         return Mirrored(
             place: SIMD4<Float>(SIMD4(pose.place.x, course.focal, pose.size, pose.height) / pose.place.y),
             lean: Float(pose.lean),
             depth: Float(vessel.depth),
             bounds: vessel.belowBounds,
+            cover: coverBounds,
             shine: Float((lastShine + (ownShine - lastShine) * relit(at: date)) * (1 - lit + lit * brightness)),
-            opacity: Float(opacity(at: date)),
-            picture: pictureFromBelow(elapsed: elapsed, at: date)
+            opacity: opacity,
+            picture: pictureFromBelow(elapsed: elapsed, at: date, besideCoverOf: opacity < 1 ? pose : nil)
         )
     }
 
@@ -324,8 +332,9 @@ nonisolated struct Afloat {
     }
 
     /// In step with what's shown of it over the water: from one light to the
-    /// next, and as its lamp comes on.
-    private func pictureFromBelow(elapsed: TimeInterval, at date: Date) -> Image {
+    /// next, and as its lamp comes on. With a `pose`, what it's in front of in that
+    /// is on the right of it, as large.
+    private func pictureFromBelow(elapsed: TimeInterval, at date: Date, besideCoverOf pose: VesselPose?) -> Image {
         let lit = lit(at: date), relit = relit(at: date)
         func layers(of look: VesselPicture, share: Double) -> [(picture: CGImage, share: Double)] {
             [(look.plain, share * (1 - lit)), (look.lit ?? look.plain, share * lit)]
@@ -335,18 +344,43 @@ nonisolated struct Afloat {
             shown = layers(of: lastLook.below, share: 1 - relit) + shown
         }
         shown.removeAll { $0.share <= 0 }
-        guard shown.count > 1 else { return Image(decorative: shown[0].picture, scale: 1) }
+        guard shown.count > 1 || pose != nil else { return Image(decorative: shown[0].picture, scale: 1) }
 
-        let size = CGSize(width: shown[0].picture.width, height: shown[0].picture.height)
-        return Image(size: size) { context in
+        let frame = CGRect(x: 0, y: 0, width: shown[0].picture.width, height: shown[0].picture.height)
+        return Image(size: CGSize(width: (pose == nil ? 1 : 2) * frame.width, height: frame.height)) { context in
+            if let pose {
+                drawCover(in: frame.offsetBy(dx: frame.width, dy: 0), of: context, pose: pose, elapsed: elapsed)
+            }
             // Each covers up what's below it, which leaves all their shares
             var sum = 0.0
             for layer in shown {
                 sum += layer.share
                 context.opacity = layer.share / sum
-                context.draw(Image(decorative: layer.picture, scale: 1), in: CGRect(origin: .zero, size: size))
+                context.draw(Image(decorative: layer.picture, scale: 1), in: frame)
             }
         }
+    }
+
+    /// What the picture of what it's in front of takes up around the middle of
+    /// it, in half widths of it: it needs some room to lean.
+    private var coverBounds: CGRect { vessel.aboveBounds.insetBy(dx: -0.25, dy: -0.25) }
+
+    /// Draws all that `pose` has over the water, for what it's in front of, into
+    /// `frame`.
+    private func drawCover(in frame: CGRect, of context: GraphicsContext, pose: VesselPose, elapsed: TimeInterval) {
+        let bounds = coverBounds, lines = pictures.waterlines
+        var context = context
+        context.clip(to: Path(frame))
+        context.translateBy(x: frame.minX, y: frame.minY)
+        context.scaleBy(x: frame.width / bounds.width, y: frame.height / bounds.height)
+        context.translateBy(x: -bounds.minX, y: -bounds.minY)
+        if !lines.isEmpty {
+            // As level as the water, however it leans itself
+            let dry = VesselPictures.dryRegion(over: lines[vessel.heading(at: elapsed, of: lines.count)], from: -8)
+            context.clip(to: Path(dry).offsetBy(dx: 0, dy: pose.rise / pose.size + pose.clearance))
+        }
+        context.rotate(by: .radians(pose.lean))
+        context.draw(Image(decorative: pictures.above[vessel.heading(at: elapsed)].plain, scale: 1), in: vessel.aboveBounds)
     }
 
     /// The ripple it sets off on the water of `pane` as it falls onto that, bobs
@@ -383,6 +417,10 @@ nonisolated struct VesselPose {
 
     /// How high it is over where it would be on level water, in points.
     var height: Double { lift + rise }
+
+    /// How far down from the water the rest of it shows as well, in half widths
+    /// of it: out of the water there's nothing to hide of it, however it hangs.
+    var clearance: Double { 1.5 * min(max(rise / size - 0.2, 0) / 0.2, 1) }
 
     /// Where it is, whatever the size of the `pane`: as shares of that, across
     /// from its middle and down from the horizon, and how high over the water,
@@ -748,8 +786,8 @@ struct AfloatView: UIViewRepresentable {
                     || old?.afloat.hold != floating.afloat.hold || old?.afloat.fall != floating.afloat.fall {
                     disturb(at: now)
                 }
-                if old?.afloat.fall != floating.afloat.fall {
-                    throwUpDrops(insteadOf: old?.afloat.fall, at: now)
+                if old?.pane != floating.pane || old?.afloat.fall != floating.afloat.fall {
+                    throwUpDrops(insteadOf: old, at: now)
                 }
                 if old?.afloat.start != floating.afloat.start || old?.afloat.end != floating.afloat.end {
                     fade(at: now)
@@ -844,23 +882,13 @@ struct AfloatView: UIViewRepresentable {
         private func cut() {
             let lines = floating.afloat.pictures.waterlines, size = path.size
             guard !lines.isEmpty else { return }
-            // Far enough to the sides for all of it, and up past anywhere a hand
-            // can have it. Only what's near the water changes, and that's little
-            let side = 2 * size, low = -0.5 * size, high = -8 * path.pane.y
-            clear.frame = CGRect(x: -side, y: high, width: 2 * side, height: low + 0.1 * size - high)
-            let regions = lines.map { line in
-                // Next to where it's in the water there's only what hangs over that,
-                // such as a beak, and that's to be seen right down to it
-                let line = line.map { CGPoint(x: $0.x * size, y: max($0.y, 0) * size) }
-                let region = CGMutablePath()
-                region.addLines(between: [CGPoint(x: -side, y: low), CGPoint(x: -side, y: 0)] + line + [
-                    CGPoint(x: side, y: 0), CGPoint(x: side, y: low),
-                ])
-                region.closeSubpath()
-                return region
-            }
-            let share = (1 + floating.afloat.vessel.turn.value(at: 0)) / 2
-            surface.path = regions[Int((share * Double(regions.count - 1)).rounded())]
+            // Up past anywhere a hand can have it. Only what's near the water
+            // changes, and that's little
+            let low = -0.5, high = -8 * path.pane.y
+            let regions = lines.map { VesselPictures.dryRegion(over: $0, from: low, size: size) }
+            let sides = regions[0].boundingBox
+            clear.frame = CGRect(x: sides.minX, y: high, width: sides.width, height: (low + 0.1) * size - high)
+            surface.path = regions[floating.afloat.vessel.heading(at: 0, of: regions.count)]
             guard floating.waterStart != nil else { return }
             surface.add(turning("path", through: regions), forKey: "path")
         }
@@ -984,9 +1012,7 @@ struct AfloatView: UIViewRepresentable {
                 heaved.append(CATransform3DRotate(
                     CATransform3DMakeTranslation(0, -risen, 0), shown.lean - undisturbed.lean, 0, 0, 1
                 ))
-                // Out of the water there's nothing to hide of it, however it hangs
-                let open = min(max(shown.rise / shown.size - 0.2, 0) / 0.2, 1)
-                opened.append(CATransform3DMakeTranslation(0, 1.5 * open * path.size, 0))
+                opened.append(CATransform3DMakeTranslation(0, shown.clearance * path.size, 0))
             }
             for (layers, transforms) in [([sway], swayed), (heaves, heaved), ([dry], opened)] {
                 let animation = CAKeyframeAnimation(keyPath: "transform")
@@ -1006,25 +1032,27 @@ struct AfloatView: UIViewRepresentable {
         }
 
         /// Has it throw up drops once it falls into the water, if it's one that
-        /// goes in, but not as it would have by `last` if it was caught before
+        /// goes in, but not as it would have in `old` if it was caught before
         /// that.
-        private func throwUpDrops(insteadOf last: VesselFall?, at now: Date) {
-            if let last, last.landing > now {
+        private func throwUpDrops(insteadOf old: AfloatView?, at now: Date) {
+            if old?.pane != floating.pane {
+                // Those in the air go too: they're where it was on the last pane
+                horizon.sublayers = [course]
+            } else if let last = old?.afloat.fall, last.landing > now {
                 splash?.remove()
             }
             let afloat = floating.afloat
             guard afloat.vessel.waterlineName != nil, floating.waterStart != nil,
                   let fall = afloat.fall, fall.landing > now else { return }
-            let elapsed = elapsed(at: fall.landing)
-            let landed = afloat.pose(on: path, elapsed: elapsed, ripples: floating.ripples, at: fall.landing)
-            // From where its course has it, in the measure of that layer
-            let undisturbed = path.pose(at: elapsed)
-            let nearness = undisturbed.size / path.size
-            let moved = (landed.place - undisturbed.place) / nearness
+            let landed = afloat.pose(
+                on: path, elapsed: elapsed(at: fall.landing), ripples: floating.ripples, at: fall.landing
+            )
+            // Around the layer that takes it along its course, not in there: in a hand
+            // it's off that, and it can be taken up again while they still fly
             splash = SplashDrops(
-                around: sway,
-                at: CGPoint(x: moved.x, y: moved.y - landed.lift / nearness),
-                size: landed.size / nearness,
+                around: course,
+                at: CGPoint(x: landed.place.x, y: landed.place.y - landed.lift),
+                size: landed.size,
                 force: fall.force,
                 color: afloat.pictures.light.dropColor(by: afloat.pictures.haze * afloat.lit(at: fall.landing)),
                 time: Self.mediaTime(at: fall.landing)

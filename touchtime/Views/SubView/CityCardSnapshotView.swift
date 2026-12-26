@@ -7,7 +7,6 @@
 
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 import WeatherKit
 
 private struct SnapshotStar: Identifiable {
@@ -80,20 +79,6 @@ private struct SnapshotStarsView: View {
                 y: CGFloat.random(in: 0...size.height, using: &generator),
                 size: starSize
             )
-        }
-    }
-}
-
-// Transferable image for sharing via ShareLink
-struct CardImage: Transferable {
-    let uiImage: UIImage
-    
-    static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .png) { cardImage in
-            guard let data = cardImage.uiImage.pngData() else {
-                throw CocoaError(.fileWriteUnknown)
-            }
-            return data
         }
     }
 }

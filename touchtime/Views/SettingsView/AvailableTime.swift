@@ -40,7 +40,6 @@ struct AvailableTimePicker: View {
     @State private var endDate = Date()
     @State private var selectedWeekdays: Set<Int> = []
     @State private var showComplicationsSheet = false
-    @Environment(\.dismiss) private var dismiss
     
     // Weekday names and indices (1 = Sunday, 2 = Monday, etc. in Calendar)
     private var weekdays: [(name: String, index: Int)] {
@@ -164,25 +163,6 @@ struct AvailableTimePicker: View {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone.current
         return formatter.string(from: date)
-    }
-    
-    // Format time for display
-    private func formatTimeForDisplay(_ timeString: String) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone.current
-        
-        guard let date = formatter.date(from: timeString) else {
-            return timeString
-        }
-        
-        if use24HourFormat {
-            return timeString
-        } else {
-            formatter.dateFormat = "h:mm a"
-            return formatter.string(from: date)
-        }
     }
     
     // Calculate available hours duration

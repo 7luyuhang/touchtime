@@ -14,7 +14,6 @@ struct DotMatrixOverlay: View {
     let rows = 30
     let columns = 20
     let dotSize: CGFloat = 2.5
-    let spacing: CGFloat = 10
     
     @State private var animatedDots = Set<Int>()
     private let timer = Timer.publish(every: 0.75, on: .main, in: .common).autoconnect()

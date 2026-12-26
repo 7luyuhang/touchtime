@@ -83,7 +83,6 @@ struct ShareCitiesSheet: View {
     @State private var countdownShareData: CountdownShareData? = nil
     @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("showLocalTime") private var showLocalTimeInHome = true
-    @AppStorage("customLocalName") private var customLocalName = ""
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("dateStyle") private var dateStyle = "Relative"
     @AppStorage("showSkyDot") private var showSkyDot = true
@@ -518,8 +517,6 @@ struct ShareCitiesSheet: View {
                                 impactFeedback.impactOccurred()
                             }
                         }
-//                            Divider()
-//                                .padding(.vertical, 12)
                     }
                     
                     // World clocks cards

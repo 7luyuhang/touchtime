@@ -147,7 +147,6 @@ struct HomeTimerSection: View {
                 Button(action: onReset) {
                     Image(systemName: "arrow.counterclockwise")
                 }
-//                .tint(.orange)
             }
             .contextMenu {
                 if !isTimerRunning {

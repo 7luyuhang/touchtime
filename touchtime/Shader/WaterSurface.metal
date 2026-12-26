@@ -67,22 +67,33 @@ float gust(float2 spot, float elapsed) {
     return mix(0.12, 1.9, smoothstep(0.28, 0.72, 0.62 * wide + 0.38 * narrow));
 }
 
+// What a picture of something has at `at`, in half widths of that from the
+// middle of it, right and down. `bounds` is what the picture takes up around
+// there, left, top, right and bottom. It's the part of `pictures` that starts at
+// `part.x` and is `part.y` wide, in shares of their width.
+float4 look(float2 at, float4 bounds, texture2d<half> pictures, float2 part) {
+    constexpr sampler smooth(filter::linear, address::clamp_to_zero);
+    float2 share = (at - bounds.xy) / (bounds.zw - bounds.xy);
+    // Or it would go on into the one beside it
+    if (share.x < 0.0 || share.x > 1.0) return float4(0.0);
+    return float4(pictures.sample(smooth, float2(part.x + part.y * share.x, share.y)));
+}
+
 // What `ray` meets of what floats on its way up from the water at `spot`,
 // `lift` above level water. That's taken for a picture of itself, as it looks
 // from the water, that stands upright across its middle. `item` is where it is,
-// across and away, half its width, and how high it floats. `bounds` is what the
-// picture takes up around there, left, top, right and bottom, in half widths of
-// it, `lean` how far its right side is down, and `depth` how far its far side
-// goes on over the water behind there, in half widths too.
-float4 itemAlong(float3 ray, float2 spot, float lift, float4 item, float4 bounds, float lean, float depth, texture2d<half> picture) {
-    constexpr sampler smooth(filter::linear, address::clamp_to_zero);
+// across and away, half its width, and how high it floats. `bounds`, `pictures`
+// and `part` are as `look` has them, `lean` is how far its right side is down,
+// and `depth` how far its far side goes on over the water behind its middle, in
+// half widths of it.
+float4 itemAlong(float3 ray, float2 spot, float lift, float4 item, float4 bounds, float lean, float depth, texture2d<half> pictures, float2 part) {
     // Its far side is still over the water right behind its middle, but from
     // further off, rays only lead away from it
     if (spot.y > item.y + depth * item.z) return float4(0.0);
     float reach = (item.y - spot.y) / max(ray.z, 1e-3);
     float2 at = (float2(spot.x, lift) + reach * ray.xy - item.xw) / item.z;
     at = float2(cos(lean) * at.x - sin(lean) * at.y, sin(lean) * at.x + cos(lean) * at.y);
-    return float4(picture.sample(smooth, (float2(at.x, -at.y) - bounds.xy) / (bounds.zw - bounds.xy)));
+    return look(float2(at.x, -at.y), bounds, pictures, part);
 }
 
 } // namespace water
@@ -97,7 +108,9 @@ float4 itemAlong(float3 ray, float2 spot, float lift, float4 item, float4 bounds
 // `starlight` how bright the sky is higher up than the view shows, where only
 // a dark night has anything to add. `item` floats on the water, as faint as
 // `itemOpacity`, and `itemPicture` is what the water sees of it. It's mirrored
-// `itemShine` times as bright as it would be.
+// `itemShine` times as bright as it would be. Where it's faint, that's only the
+// left half of the picture, and the right half is what it's in front of, which
+// takes up `itemCover` around it.
 [[ stitchable ]]
 half4 waterSurface(float2 position,
                    SwiftUI::Layer layer,
@@ -115,6 +128,7 @@ half4 waterSurface(float2 position,
                    float rippleCount,
                    float4 item,
                    float4 itemBounds,
+                   float4 itemCover,
                    float itemLean,
                    float itemDepth,
                    float itemShine,
@@ -212,7 +226,21 @@ half4 waterSurface(float2 position,
     // which it may only fill in part
     float2 skyStart = float2(0.0, size.y - pane.y) + 2.0 * pixel;
     float2 skyEnd = size - 2.0 * pixel;
+
+    // It's in front of some of its own mirror image. That isn't to show through
+    // it where it's faint: together they're as faint as each is by itself.
+    bool isFaint = itemOpacity < 1.0;
+    float itemShown = itemOpacity;
+    if (isFaint && itemOpacity > 0.0) {
+        float row = focal / item.y;
+        float2 middle = float2(0.5 * size.x + row * item.x, row * (1.0 - item.w));
+        float hidden = water::look((position - middle) / (row * item.z), itemCover, itemPicture, float2(0.5, 0.5)).a;
+        itemShown *= (1.0 - hidden) / (1.0 - itemOpacity * hidden);
+    }
+
     float3 light = float3(0.0);
+    // The same with what floats there in it
+    float3 itemLight = float3(0.0);
     float total = 0.0;
     const int faceCount = 5;
     for (int i = 0; i < faceCount; i++) {
@@ -236,20 +264,29 @@ half4 waterSurface(float2 position,
         sky += exp(-overhead * overhead) * stars;
 
         float3 given = mix(body, sky, mirrored);
-        if (itemOpacity > 0.0) {
-            float4 met = water::itemAlong(ray, spot, lift, item, itemBounds, itemLean, itemDepth, itemPicture);
-            float3 color = water::toLinear(met.rgb / max(met.a, 1e-3));
-            given = mix(given, mix(body, color, min(itemShine * mirrored, 1.0)), itemOpacity * met.a);
-        }
         light += weight * given;
+        if (itemShown > 0.0) {
+            float4 met = water::itemAlong(
+                ray, spot, lift, item, itemBounds, itemLean, itemDepth, itemPicture, float2(0.0, isFaint ? 0.5 : 1.0)
+            );
+            float3 color = water::toLinear(met.rgb / max(met.a, 1e-3));
+            given = mix(given, mix(body, color, min(itemShine * mirrored, 1.0)), met.a);
+        }
+        itemLight += weight * given;
         total += weight;
     }
-    light /= total;
 
     // Far water fades into the sky at the horizon, and near water into the
     // dark
     float clear = exp(-min(length(spot), 260.0) / 110.0);
-    float3 color = water::toDisplay(mix(water::toLinear(float3(horizon.rgb)), light, clear));
+    float3 far = water::toLinear(float3(horizon.rgb));
+    // What floats fades in the colors on the screen. In linear light its mirror
+    // image would stay much the brighter of the two.
+    float3 color = mix(
+        water::toDisplay(mix(far, light / total, clear)),
+        water::toDisplay(mix(far, itemLight / total, clear)),
+        itemShown
+    );
     color *= 1.0 - 0.5 * near * smoothstep(0.55, 1.0, near);
 
     // Keeps the darkest gradients from banding

@@ -255,16 +255,6 @@ struct AboutView: View {
                     .fontWeight(.medium)
                     .foregroundStyle(.secondary)
             }
-            
-//            Section {
-//                // Version
-//                HStack {
-//                    Text("Version")
-//                    Spacer()
-//                    Text(getVersionString())
-//                        .foregroundColor(.secondary)
-//                }
-//            }
         }
         .scrollIndicators(.hidden)
         // A string, not a key: the bar only retitles for a new one when

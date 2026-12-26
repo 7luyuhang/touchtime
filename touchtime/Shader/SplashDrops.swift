@@ -79,7 +79,11 @@ struct SplashDrops {
     }
 
     func remove() {
+        CATransaction.begin()
+        // Or all that's in the layer they're in would fade from how it was with them
+        CATransaction.setDisableActions(true)
         behind.removeFromSuperlayer()
         before.removeFromSuperlayer()
+        CATransaction.commit()
     }
 }

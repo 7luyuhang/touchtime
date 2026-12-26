@@ -160,13 +160,6 @@ struct AppleWatchIntroSheet: View {
         .preferredColorScheme(.dark)
         .presentationDetents(fullHeight ? [.large] : [.medium])
         .presentationDragIndicator(.hidden)
-//        .presentationBackground {
-//            LinearGradient(
-//                colors: [.black, .black.opacity(0)],
-//                startPoint: .top,
-//                endPoint: .bottom
-//            )
-//        }
     }
 
     private var openWatchButton: some View {

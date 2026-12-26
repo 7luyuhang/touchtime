@@ -1344,7 +1344,6 @@ struct AnalogClockFullView: View {
             timerIsPaused: homeTimerPaused,
             timerPausedRemainingSeconds: homeTimerPausedRemainingSeconds,
             timerIsAdjusting: isTimerCircleAdjusting,
-            onTimerTap: handleHomeTimerTap,
             onTimerConfigureTap: {
                 triggerMenuHaptic()
                 showSetTimerSheet = true
@@ -2506,16 +2505,6 @@ struct AnalogClockFaceView: View {
         return hourAngle + minuteAngle + clockHandTimeOffsetDegrees
     }
     
-    // Calculate angle for a given hour and minute
-    private func angleForTime(hour: Int, minute: Int) -> Double {
-        // 24-hour clock: full rotation = 24 hours
-        // 12 o'clock = 0 degrees (top)
-        // Each hour = 15 degrees (360/24)
-        let hourAngle = Double(hour) * 15.0
-        let minuteAngle = Double(minute) * 0.25 // 15 degrees per hour / 60 minutes
-        return hourAngle + minuteAngle - 90 // Adjust so 0 hours is at top
-    }
-    
     // Group non-selected world clocks by time - show only one city per unique time
     // Also excludes times that match the selected city's time
     private var groupedNonSelectedClocks: [WorldClock] {
@@ -2922,7 +2911,6 @@ struct AnalogClockFaceView: View {
             Circle()
                 .fill(.white)
                 .frame(width: 8, height: 8)
-//                .glassEffect(.clear.tint(.white.opacity(0.25)))
         }
         .frame(width: size, height: size)
         .onChange(of: continuousScrollMode) { _, newValue in
@@ -3486,7 +3474,6 @@ struct DigitalTimeDisplayView: View {
     let timerIsPaused: Bool
     let timerPausedRemainingSeconds: Int
     let timerIsAdjusting: Bool
-    let onTimerTap: () -> Void
     let onTimerConfigureTap: () -> Void
     let stopwatch: StopwatchSnapshot
     let onStopwatchTap: () -> Void
@@ -3518,7 +3505,6 @@ struct DigitalTimeDisplayView: View {
         timerIsPaused: Bool,
         timerPausedRemainingSeconds: Int,
         timerIsAdjusting: Bool,
-        onTimerTap: @escaping () -> Void,
         onTimerConfigureTap: @escaping () -> Void,
         stopwatch: StopwatchSnapshot,
         onStopwatchTap: @escaping () -> Void,
@@ -3541,7 +3527,6 @@ struct DigitalTimeDisplayView: View {
         self.timerIsPaused = timerIsPaused
         self.timerPausedRemainingSeconds = timerPausedRemainingSeconds
         self.timerIsAdjusting = timerIsAdjusting
-        self.onTimerTap = onTimerTap
         self.onTimerConfigureTap = onTimerConfigureTap
         self.stopwatch = stopwatch
         self.onStopwatchTap = onStopwatchTap

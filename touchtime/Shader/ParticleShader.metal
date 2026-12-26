@@ -23,11 +23,6 @@ struct VertexOut {
     float3 particleColor;
 };
 
-// 简单的随机数生成函数
-float random(float2 co) {
-    return fract(sin(dot(co, float2(12.9898, 78.233))) * 43758.5453);
-}
-
 vertex VertexOut particleVertex(uint vertexID [[vertex_id]],
                                  constant Particle *particles [[buffer(0)]],
                                  constant float2 &viewSize [[buffer(1)]],

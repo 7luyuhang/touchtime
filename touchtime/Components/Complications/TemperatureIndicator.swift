@@ -9,7 +9,6 @@ import SwiftUI
 import WeatherKit
 
 struct TemperatureIndicator: View {
-    let timeZone: TimeZone
     /// What the city's place is looked up by: `timeZone`'s identifier,
     /// unless the city is another one in that zone.
     let cityIdentifier: String
@@ -22,7 +21,6 @@ struct TemperatureIndicator: View {
     private let trimEnd: Double = 0.85
 
     init(timeZone: TimeZone = .current, size: CGFloat = 100, useMaterialBackground: Bool = false, cityIdentifier: String? = nil) {
-        self.timeZone = timeZone
         self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground
@@ -76,10 +74,6 @@ struct TemperatureIndicator: View {
 
     private var markerProgress: Double {
         currentBand.normalizedProgress
-    }
-
-    private var markerOpacity: Double {
-        markerProgress
     }
 
     private var markerAngle: Double {

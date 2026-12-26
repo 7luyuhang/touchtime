@@ -47,7 +47,6 @@ struct HomeView: View {
     @State var currentDate = Date()
     @State var showingRenameAlert = false
     @State var renamingClockId: UUID? = nil
-    @State private var renamingLocalTime = false
     @State var newClockName = ""
     @State var originalClockName = ""
     @State var showingTimerRenameAlert = false
@@ -121,33 +120,14 @@ struct HomeView: View {
     @State var recentlyDeletedCity: DeletedCitySnapshot? = nil
     @AppStorage("selectedCollectionId") var savedSelectedCollectionId: String = ""
     
-    // Computed binding for picker
-    private var pickerSelection: Binding<UUID?> {
-        Binding(
-            get: { selectedCollectionId },
-            set: { newValue in
-                selectedCollectionId = newValue
-                saveSelectedCollection()
-                if hapticEnabled {
-                    let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-                    impactFeedback.impactOccurred()
-                }
-            }
-        )
-    }
-    
     @AppStorage("use24HourFormat") var use24HourFormat = false
     @AppStorage("showLocalTime") var showLocalTime = true
-    @AppStorage("customLocalName") private var customLocalName = ""
     @AppStorage("showSkyDot") var showSkyDot = true
     @AppStorage("hapticEnabled") var hapticEnabled = true
     @AppStorage("defaultEventDuration") var defaultEventDuration: Double = 3600 // Default 1 hour in seconds
     @AppStorage("selectedCalendarIdentifier") var selectedCalendarIdentifier: String = ""
     @AppStorage("addMeetLinkToEvents") var addMeetLinkToEvents = false
     @AppStorage("availableTimeEnabled") private var availableTimeEnabled = false
-    @AppStorage("availableStartTime") private var availableStartTime = "09:00"
-    @AppStorage("availableEndTime") private var availableEndTime = "17:00"
-    @AppStorage("availableWeekdays") private var availableWeekdays = "2,3,4,5,6" // Default Mon-Fri
     @AppStorage("hasLifetimeAccess") var hasLifetimeAccess = false
     @AppStorage("showWeather") var showWeather = false
     @AppStorage("showAnalogClock") var showAnalogClock = false
@@ -261,10 +241,6 @@ struct HomeView: View {
             solarCurveShowSun: solarCurveShowSun
         )
     }
-
-    private var hasVisibleComplication: Bool {
-        complicationOptions.hasVisibleComplication
-    }
     
     /// On the unfolded iPhone Duo a city's details share the screen with the
     /// list instead of opening as a sheet: side by side in landscape, and
@@ -330,6 +306,10 @@ struct HomeView: View {
                     homeContent
                 }
                 .arrangementViewStyle(.split.axes(splitAxis == .horizontal ? .horizontal : .vertical))
+                // Not shortened by the keyboard: stacked above it the panes
+                // don't fit, and the split drops the list, along with the
+                // alert whose text field brought the keyboard up
+                .ignoresSafeArea(.keyboard, edges: .bottom)
                 .background { splitSkyBackground(showsClouds: true) }
                 .overlay { skyOverFold }
                 // The clouds behind both panes, too
@@ -538,7 +518,6 @@ struct HomeView: View {
         
         // Animations
         .animation(.spring(), value: showingRenameAlert)
-        .animation(.spring(), value: customLocalName)
         .animation(.spring(), value: worldClocks)
         .animation(.spring(), value: showSkyDot)
         .animation(.spring(), value: showLocalTime)

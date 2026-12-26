@@ -305,9 +305,11 @@ private struct WaterSurfaceEffect: ViewModifier {
         // Left alone the water moves slowly, and half the frames will do.
         // With Reduce Motion its waves hold still, and it only moves where
         // it's touched, and as what floats comes and goes or its light changes.
-        let isLeftAlone = ripples.allSatisfy(\.isFaint) && afloat?.hold == nil && afloat?.fall == nil
+        // As that goes, its mirror image has to keep up with it.
+        let isLeftAlone = ripples.allSatisfy(\.isFaint)
+            && afloat?.hold == nil && afloat?.fall == nil && afloat?.end == nil
         let frameInterval = isLeftAlone ? 1.0 / 30 : 1.0 / 60
-        let isSettled = isLeftAlone && afloat?.start == nil && afloat?.end == nil && afloat?.lastLook == nil
+        let isSettled = isLeftAlone && afloat?.start == nil && afloat?.lastLook == nil
         let isPaused = scenePhase == .background || (reduceMotion && isSettled)
         // Large enough for the screen either way up. When it turns, all that's
         // on it is laid out for its new size at once, and the system moves it
@@ -362,6 +364,10 @@ private struct WaterSurfaceEffect: ViewModifier {
                             .float4(
                                 mirrored.bounds.minX, mirrored.bounds.minY,
                                 mirrored.bounds.maxX, mirrored.bounds.maxY
+                            ),
+                            .float4(
+                                mirrored.cover.minX, mirrored.cover.minY,
+                                mirrored.cover.maxX, mirrored.cover.maxY
                             ),
                             .float(mirrored.lean),
                             .float(mirrored.depth),
@@ -512,7 +518,10 @@ private struct WaterSurfaceEffect: ViewModifier {
             guard !Task.isCancelled else { return }
         }
         if let end = afloat?.end {
-            try? await Task.sleep(for: .seconds(end.addingTimeInterval(Afloat.fade).timeIntervalSinceNow))
+            // And a few frames more: what comes next holds the water up for a moment,
+            // which would still have the last of its mirror image in it
+            let gone = end.addingTimeInterval(Afloat.fade + 0.05)
+            try? await Task.sleep(for: .seconds(gone.timeIntervalSinceNow))
             guard !Task.isCancelled else { return }
             afloat = nil
         }
