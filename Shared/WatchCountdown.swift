@@ -33,10 +33,12 @@ struct WatchCountdown: Codable, Identifiable, Hashable {
     let pausedAt: Date?
     /// The cover emoji, which a cover photo takes the place of.
     let emoji: String?
-    /// The cover photo as framed in its badge, as a JPEG as sharp as the
-    /// details show it. Nil without one, and when the photos are too much
-    /// to send: the background's few pixels stand in for it then.
-    let coverPhoto: Data?
+    /// The square of the cover photo its badge shows, as a JPEG as sharp as
+    /// the details show it once a tap has grown it, or less so the more
+    /// photos there are to send. Nil without one, when they're too much even
+    /// so, and in the widget's copy, which doesn't show it: in the details,
+    /// the background's few pixels stand in for it then.
+    var coverPhoto: Data?
     /// Nil when the cover gave none, as for a countdown saved without one.
     let background: Background?
 

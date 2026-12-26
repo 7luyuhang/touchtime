@@ -256,10 +256,7 @@ struct TimerClockFaceView: View {
 
     var body: some View {
         ZStack {
-            Circle()
-                .fill(Color.black.opacity(0.25))
-                .glassEffect(.clear.interactive())
-                .frame(width: max(size - 24, 0), height: max(size - 24, 0))
+            ClockFaceGlass(diameter: max(size - 24, 0))
                 .contentShape(Circle())
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 0, coordinateSpace: .local)

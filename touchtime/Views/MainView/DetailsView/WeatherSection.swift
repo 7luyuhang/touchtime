@@ -15,12 +15,16 @@ struct WeatherSection: View {
     let dailyWeather: DayWeather?
     let weeklyWeather: [DayWeather]
     let hourlyWeather: [HourWeather]
-    let recentPressureTrends: [PressureTrend]
     let loadAttempted: Bool
     let timeZoneIdentifier: String
+    /// What the city's weather is looked up by, for the cards' complications.
+    let cityIdentifier: String
     let currentDate: Date
     let dateFormat: DetailsDateFormat
     @Binding var isExpanded: Bool
+    /// The wind's, UV index's or pressure's sheet, which its card's
+    /// complication opens.
+    @Binding var shownInstrument: WeatherInstrument?
     @AppStorage("showHourlyWeather") private var isHourlyForecastExpanded = false
 
     // Today's precipitation chance, rounded to whole percent
@@ -83,7 +87,9 @@ struct WeatherSection: View {
                 WindCard(
                     speed: weather.wind.speed,
                     gust: weather.wind.gust,
-                    timeZoneIdentifier: timeZoneIdentifier
+                    timeZoneIdentifier: timeZoneIdentifier,
+                    cityIdentifier: cityIdentifier,
+                    shownInstrument: $shownInstrument
                 )
                 .padding(.horizontal, 16)
 
@@ -94,7 +100,9 @@ struct WeatherSection: View {
                     hourlyWeather: hourlyWeather,
                     currentDate: currentDate,
                     timeZoneIdentifier: timeZoneIdentifier,
-                    dateFormat: dateFormat
+                    cityIdentifier: cityIdentifier,
+                    dateFormat: dateFormat,
+                    shownInstrument: $shownInstrument
                 )
                 .padding(.horizontal, 16)
 
@@ -102,8 +110,11 @@ struct WeatherSection: View {
                 PressureCard(
                     pressure: weather.pressure,
                     trend: weather.pressureTrend,
-                    recentTrends: recentPressureTrends,
-                    timeZoneIdentifier: timeZoneIdentifier
+                    hourlyWeather: hourlyWeather,
+                    currentDate: currentDate,
+                    timeZoneIdentifier: timeZoneIdentifier,
+                    cityIdentifier: cityIdentifier,
+                    shownInstrument: $shownInstrument
                 )
                 .padding(.horizontal, 16)
             }

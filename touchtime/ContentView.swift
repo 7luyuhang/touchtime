@@ -15,13 +15,21 @@ struct ContentView: View {
     }
 
     @Environment(CountdownStore.self) private var countdownStore
+    // Changed through `select(_:)`, which hands the time offset over
     @State private var selectedTab: MainTab = .list
     @State private var worldClocks: [WorldClock] = []
     @State private var hasCompletedOnboarding = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
     private let weatherManager = WeatherManager.shared
     
-    // Shared time offset state for HomeView and AnalogClockFullView
-    @State private var timeOffset: TimeInterval = 0
+    // HomeView and AnalogClockFullView show the same adjusted time, but each
+    // scrubs a time offset of its own: sharing one, the tab out of sight was
+    // recomputed on every frame of a scrub too. The one being switched to
+    // takes the offset over in `select(_:)`.
+    @State private var listTimeOffset: TimeInterval = 0
+    @State private var clockTimeOffset: TimeInterval = 0
+    // The List or the Clock tab, whichever was on screen last: its offset is
+    // the current one, as Search has none
+    @State private var timeOffsetTab: MainTab = .list
     @State private var listShowScrollTimeButtons = false
     @State private var clockShowScrollTimeButtons = false
     // Asks the Clock tab to open its camera, for the Camera Control; the tab clears it
@@ -56,14 +64,71 @@ struct ContentView: View {
                 }
             }
     }
+
+    /// The tab view, whose tab bar asks `select` for another tab instead of
+    /// switching to it itself.
+    ///
+    /// That takes a binding that reads the selection, and the view that makes
+    /// one runs its body again on every switch. Here that only hands on the
+    /// tabs as ContentView built them. Made by ContentView, it would build
+    /// them again on every switch, and the tabs' root views would run theirs.
+    private struct MainTabView<Content: TabContent<MainTab>>: View {
+        @Binding var selection: MainTab
+        let select: (MainTab) -> Void
+        let content: Content
+
+        init(
+            selection: Binding<MainTab>,
+            select: @escaping (MainTab) -> Void,
+            @TabContentBuilder<MainTab> content: () -> Content
+        ) {
+            _selection = selection
+            self.select = select
+            self.content = content()
+        }
+
+        var body: some View {
+            TabView(selection: Binding(
+                get: { selection },
+                set: { tab, transaction in
+                    withTransaction(transaction) {
+                        select(tab)
+                    }
+                }
+            )) {
+                content
+            }
+        }
+    }
+
+    /// Switches to `tab`. The List or the Clock tab first takes over the time
+    /// offset of the other, if that was the one on screen last: before the
+    /// switch, so a tab opened for the first time is built at that offset,
+    /// and without animation, since it's not on screen yet and would
+    /// otherwise turn up still catching up.
+    private func select(_ tab: MainTab) {
+        if tab != .search && tab != timeOffsetTab {
+            var handover = Transaction()
+            handover.disablesAnimations = true
+            withTransaction(handover) {
+                if tab == .list {
+                    listTimeOffset = clockTimeOffset
+                } else {
+                    clockTimeOffset = listTimeOffset
+                }
+            }
+            timeOffsetTab = tab
+        }
+        selectedTab = tab
+    }
     
     var body: some View {
         if hasCompletedOnboarding {
-            TabView(selection: $selectedTab) {
+            MainTabView(selection: $selectedTab, select: select) {
             Tab(String(localized: "List"), systemImage: "list.bullet", value: MainTab.list) {
                 HomeView(
                     worldClocks: $worldClocks,
-                    timeOffset: $timeOffset,
+                    timeOffset: $listTimeOffset,
                     showScrollTimeButtons: $listShowScrollTimeButtons,
                     weatherManager: weatherManager,
                     detailPaneTimeCardBottom: $duoCloudsBottom
@@ -73,7 +138,7 @@ struct ContentView: View {
             Tab(String(localized: "Clock"), systemImage: "clock", value: MainTab.clock) {
                 AnalogClockFullView(
                     worldClocks: $worldClocks,
-                    timeOffset: $timeOffset,
+                    timeOffset: $clockTimeOffset,
                     showScrollTimeButtons: $clockShowScrollTimeButtons,
                     opensCamera: $clockOpensCamera,
                     weatherManager: weatherManager,
@@ -140,6 +205,14 @@ struct ContentView: View {
             .onChange(of: countdownShowMonths) {
                 WatchSyncManager.shared.sync()
             }
+            // What was already written out in the old language, when
+            // another is picked in About: the city names sent to the Apple
+            // Watch app, and the notifications waiting to go off
+            .onChange(of: AppLanguage.current) {
+                WatchSyncManager.shared.sync()
+                HourlyNotificationManager.shared.reschedule()
+                CountdownReminderManager.shared.reschedule(for: countdownStore.countdowns)
+            }
             // Quick actions (Home Screen icon menu / Spotlight App Shortcuts)
             // land on the List tab, where HomeView presents the matching sheet;
             // the Camera Control lands on the Clock tab, which opens its camera.
@@ -147,7 +220,7 @@ struct ContentView: View {
             // which covers cold launches.
             .onReceive(QuickActionsManager.shared.$pendingAction) { action in
                 guard let action else { return }
-                selectedTab = action == .camera ? .clock : .list
+                select(action == .camera ? .clock : .list)
                 DispatchQueue.main.async {
                     QuickActionsManager.shared.pendingAction = nil
                     switch action {

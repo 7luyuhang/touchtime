@@ -18,6 +18,7 @@ struct DSTSheet: View {
     let dateFormat: DetailsDateFormat
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @AppStorage("hapticEnabled") private var hapticEnabled = true
 
     private static let minColumnGap: CGFloat = 16
@@ -42,7 +43,7 @@ struct DSTSheet: View {
     private var offsetChangeText: String {
         guard offsetChange.isMultiple(of: 3_600) else {
             let amount = Duration.seconds(abs(offsetChange))
-                .formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+                .formatted(.units(allowed: [.hours, .minutes], width: .narrow).locale(locale))
             return (offsetChange > 0 ? "+" : "-") + amount
         }
         let hours = offsetChange / 3_600

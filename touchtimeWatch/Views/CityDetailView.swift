@@ -31,6 +31,9 @@ struct CityDetailView: View {
     @State private var moonInfoDate = Date()
     @State private var showsSunTimes = false
     @State private var sunTimesDate = Date()
+    /// Whether Conditions' every day's low and high show.
+    @State private var showsTemperatures = false
+    @State private var temperaturesDate = Date()
     /// Whether Sun Position's or Wind's compass, or Pressure's barometer, is
     /// live: where the watch is rather than the city.
     @State private var isLive = false
@@ -109,6 +112,8 @@ struct CityDetailView: View {
                             date: date,
                             timeZoneIdentifiers: mapCities.map(\.cityIdentifier),
                             highlightedTimeZoneIdentifier: city.cityIdentifier,
+                            localTimeZoneIdentifier: mapCities.first(where: \.isLocal)?.cityIdentifier,
+                            highlightsLocal: city.isLocal,
                             isGlobe: $showsGlobe
                         ) {
                             clock(date: date)
@@ -175,7 +180,10 @@ struct CityDetailView: View {
                         dateStyle: cityStore.dateStyle,
                         showsDays: $showsWeatherDays,
                         crownDays: $crownDays
-                    )
+                    ) {
+                        temperaturesDate = date
+                        showsTemperatures = true
+                    }
                 case .precipitation:
                     CityPrecipitationView(
                         date: date,
@@ -280,7 +288,7 @@ struct CityDetailView: View {
             // list button with a reset button in the same leading corner.
             if isAdjusted || showsLaterDay {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Current Time", systemImage: "xmark") {
+                    Button("Current Time", systemImage: "arrow.uturn.backward") {
                         currentTimeTaps += 1
                         showCurrentTime()
                         withAnimation(.smooth) {
@@ -327,6 +335,15 @@ struct CityDetailView: View {
                 timeZone: city.timeZone,
                 cityIdentifier: city.cityIdentifier,
                 dateStyle: cityStore.dateStyle
+            )
+        }
+        .sheet(isPresented: $showsTemperatures) { [temperaturesDate] in
+            CityTemperaturesSheet(
+                date: temperaturesDate,
+                timeZone: city.timeZone,
+                cityIdentifier: city.cityIdentifier,
+                useCelsius: cityStore.useCelsius,
+                chosenDay: Int(crownDays.rounded())
             )
         }
         .onAppear {

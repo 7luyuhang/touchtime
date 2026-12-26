@@ -25,11 +25,6 @@ struct SkyDotView: View {
         Capsule(style: .continuous)
             .fill(gradient.linearGradient())
             .frame(width: 24, height: 16)
-//            .overlay(
-//                Capsule(style: .continuous)
-//                    .stroke(Color.white.opacity(0.25), lineWidth: 0.5)
-//                    .blendMode(.plusLighter)
-//            )
             .glassEffect(.clear)
             .animation(.easeInOut(duration: 0.5), value: gradient.animationValue)
     }

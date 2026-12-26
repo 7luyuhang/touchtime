@@ -78,10 +78,6 @@ struct SetTimerSheet: View {
         selectedDuration % 60
     }
 
-    private var selectedTimeText: String {
-        String(format: "%02d:%02d", selectedMinutes, selectedSeconds)
-    }
-
     private var selectedMinutesBinding: Binding<Int> {
         Binding(
             get: { selectedMinutes },

@@ -202,15 +202,31 @@ struct TipJarView: View {
                         }
                         .buttonStyle(.plain)
                         
-                        // Unable Loading
+                        // Unable Loading: the fetch failed, or came back empty
                     } else {
-                        HStack {
-                            ProgressView()
+                        Text(String(localized: "Couldn't load the tips."))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                        
+                        Button(action: {
+                            if hapticEnabled {
+                                let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                                impactFeedback.impactOccurred()
+                            }
+                            Task {
+                                await iapManager.fetchProducts()
+                            }
+                        }) {
+                            Text(String(localized: "Try Again"))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.vertical, 15)
+                                .padding(.horizontal, 20)
+                                .clipShape(.capsule)
+                                .glassEffect(.clear.interactive())
                         }
-                        .padding()
-                        .glassEffect(.clear)
-//                        Text("Nothing here.")
-//                            .foregroundStyle(.secondary)
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding()

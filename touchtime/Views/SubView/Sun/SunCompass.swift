@@ -4,7 +4,8 @@
 //
 //  The sun compass's sun and triangle, drawn like the watch's Sun Compass
 //  (touchtimeWatch/Views/CitySunPositionView.swift): the sun on the dial's
-//  track, and in the middle a glass triangle casting the sun's shadow.
+//  track, and in the middle a glass triangle casting the sun's shadow. With
+//  the moon brought in, the moon on its own track inside the sun's.
 //
 
 import SwiftUI
@@ -12,10 +13,8 @@ import SwiftUI
 // MARK: - Measurements
 
 private extension CompassDialLayout {
-    /// The sun on its track, with room between it and the track's rings.
-    var sunDiameter: CGFloat { trackWidth * 0.6 }
     var sunOutlineWidth: CGFloat { max(diameter * 0.009, 2.5) }
-    /// Where the sun rises and sets, on its track.
+    /// Where the sun or the moon rises and sets, on its track.
     var horizonDotDiameter: CGFloat { trackWidth * 0.2 }
 
     /// From the triangle's center to where its sides would meet.
@@ -48,6 +47,12 @@ private extension CompassDialLayout {
     /// The shadow at its longest, as the sun meets the horizon: past the
     /// track's inner ring.
     var maxShadowLength: CGFloat { max(trackInnerRadius - triangleRadius, 1) * 1.3 }
+}
+
+private extension CompassTrack {
+    /// Where a tap on a horizon dot lands: across the track, and at least a
+    /// fingertip wide.
+    var horizonDotTapDiameter: CGFloat { max(width, 44) }
 }
 
 // MARK: - Sun
@@ -130,96 +135,181 @@ struct SunOrbit: View, Animatable {
         }
         .animation(.smooth, value: fill)
         .frame(width: layout.sunDiameter, height: layout.sunDiameter)
-            .position(layout.point(atDegrees: azimuth, radius: layout.trackRadius))
+            .position(layout.point(atDegrees: azimuth, radius: layout.sunTrack.radius))
             .frame(width: layout.diameter, height: layout.diameter)
     }
 }
 
-/// Where the sun rises and sets, small glass dots on its track, turned with
-/// the dial.
-struct SunHorizonDots: View, Animatable {
-    /// Degrees clockwise from north that the sun rises at. It sets as far
-    /// round the other way.
-    var sunriseAzimuth: Double
+/// The sun or the moon rising or setting.
+enum HorizonCrossing {
+    case sunrise
+    case sunset
+    case moonrise
+    case moonset
+}
+
+/// Where the sun or the moon rises and sets, small glass dots on its track,
+/// turned with the dial. Tapping one goes to it rising or setting there.
+/// Each fades out as the sun or the moon comes over it, rather than showing
+/// through.
+struct HorizonDots: View, Animatable {
+    /// Degrees clockwise from north that it rises and sets at.
+    var riseAzimuth: Double
+    var setAzimuth: Double
     /// How far the dial is turned counterclockwise, in degrees.
     var heading: Double
+    /// Degrees clockwise from the top of the dial that the sun or the moon is
+    /// at, and how wide it is.
+    var discAzimuth: Double
+    let discDiameter: CGFloat
+    let track: CompassTrack
+    /// How far the dots have grown in, as the moon track opens.
+    var dotScale: CGFloat = 1
+    /// What tapping the dot where it rises goes to, and where it sets.
+    let rising: HorizonCrossing
+    let setting: HorizonCrossing
     let layout: CompassDialLayout
+    let onTap: (HorizonCrossing) -> Void
 
-    var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(sunriseAzimuth, heading) }
+    var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>> {
+        get { AnimatablePair(AnimatablePair(riseAzimuth, setAzimuth), AnimatablePair(heading, discAzimuth)) }
         set {
-            sunriseAzimuth = newValue.first
-            heading = newValue.second
+            (riseAzimuth, setAzimuth) = (newValue.first.first, newValue.first.second)
+            (heading, discAzimuth) = (newValue.second.first, newValue.second.second)
         }
     }
 
     var body: some View {
         ZStack {
-            dot(atAzimuth: sunriseAzimuth)
-            dot(atAzimuth: 360 - sunriseAzimuth)
+            dot(atAzimuth: riseAzimuth, for: rising)
+            dot(atAzimuth: setAzimuth, for: setting)
         }
         .frame(width: layout.diameter, height: layout.diameter)
     }
 
-    private func dot(atAzimuth azimuth: Double) -> some View {
-        Color.clear
-            .frame(width: layout.horizonDotDiameter, height: layout.horizonDotDiameter)
+    private func dot(atAzimuth azimuth: Double, for crossing: HorizonCrossing) -> some View {
+        let diameter = layout.horizonDotDiameter * dotScale
+        let center = layout.point(atDegrees: azimuth - heading, radius: track.radius)
+
+        return Color.clear
+            .frame(width: diameter, height: diameter)
             // Clear, as the triangle's glass is
             .glassEffect(.clear, in: Circle())
-            .position(layout.point(atDegrees: azimuth - heading, radius: layout.trackRadius))
+            .opacity(visibility(ofDotAt: center, diameter: diameter))
+            .frame(width: track.horizonDotTapDiameter, height: track.horizonDotTapDiameter)
+            .contentShape(Circle())
+            .onTapGesture {
+                onTap(crossing)
+            }
+            .position(center)
+    }
+
+    /// How much of a dot `diameter` wide at `center` shows: all of it until
+    /// the sun's or the moon's edge reaches it, then fading out, gone once
+    /// the edge is over its middle.
+    private func visibility(ofDotAt center: CGPoint, diameter: CGFloat) -> Double {
+        guard diameter > 0 else { return 0 }
+        let discCenter = layout.point(atDegrees: discAzimuth, radius: track.radius)
+        // From the disc's edge to the dot's middle
+        let gap = hypot(center.x - discCenter.x, center.y - discCenter.y) - discDiameter / 2
+        return smoothstep(from: 0, to: diameter / 2, value: gap)
     }
 }
 
-/// The sun's way round its track from sunrise to sunset, lit as the watch's
-/// weather ring is from now: brightest where the sun rises, rounding off
-/// around its dot there, and fading the way it goes to all but nothing where
-/// it sets. Turned with the dial.
-struct SunDayGlow: View, Animatable {
-    /// Where the sun rises, where it's brightest.
+/// The sun's or the moon's way round its track from where it rises to where
+/// it sets, lit as the watch's weather ring is from now: brightest where it
+/// rises, rounding off around its dot there, and fading the way it goes to
+/// all but nothing where it sets. Turned with the dial.
+struct RiseSetGlow: View, Animatable {
+    /// Where it rises, where it's brightest.
     private static let opacity = 0.14
-    /// How far the light would reach before it's faded away, in the sun's
-    /// ways from sunrise to sunset: past sunset, so it's all but gone there.
+    /// How far the light would reach before it's faded away, in its ways
+    /// from rising to setting: past where it sets, so it's all but gone
+    /// there.
     private static let reachScale = 1.4
     /// The furthest `RingGlow`'s light reaches, half way round.
     private static let maxReach = 180.0
 
-    /// Degrees clockwise from north that the sun rises at. It sets as far
-    /// round the other way.
-    var sunriseAzimuth: Double
+    /// Degrees clockwise from north that it rises at.
+    var riseAzimuth: Double
+    /// Degrees round the dial from there to where it sets, the way it goes:
+    /// clockwise, passing south of overhead, if positive, and
+    /// counterclockwise by the north if negative.
+    var way: Double
     /// How far the dial is turned counterclockwise, in degrees.
     var heading: Double
-    /// Whether the sun goes round clockwise, passing south of overhead,
-    /// rather than counterclockwise by the north.
-    let passesSouth: Bool
+    let track: CompassTrack
     let layout: CompassDialLayout
 
-    var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(sunriseAzimuth, heading) }
+    var animatableData: AnimatablePair<AnimatablePair<Double, Double>, Double> {
+        get { AnimatablePair(AnimatablePair(riseAzimuth, way), heading) }
         set {
-            sunriseAzimuth = newValue.first
+            (riseAzimuth, way) = (newValue.first.first, newValue.first.second)
             heading = newValue.second
         }
     }
 
     var body: some View {
-        // Degrees round the dial from sunrise to sunset, the way the sun goes
-        let way = passesSouth ? 360 - 2 * sunriseAzimuth : 2 * sunriseAzimuth
-        let reach = min(way * Self.reachScale, Self.maxReach)
+        let reach = min(abs(way) * Self.reachScale, Self.maxReach)
         // Any further, and the band would come round into the light reaching
         // the other way
-        let length = min(way, reach)
+        let length = min(abs(way), reach)
 
         RingGlow(
-            bandWidth: layout.trackWidth,
+            bandWidth: track.width,
             opacity: Self.opacity,
             reach: reach,
-            counterclockwiseLength: passesSouth ? 0 : length,
-            clockwiseLength: passesSouth ? length : 0
+            counterclockwiseLength: way < 0 ? length : 0,
+            clockwiseLength: way < 0 ? 0 : length
         )
-        .frame(width: layout.trackOuterRadius * 2, height: layout.trackOuterRadius * 2)
-        .rotationEffect(.degrees(sunriseAzimuth - heading))
+        .frame(width: track.outerRadius * 2, height: track.outerRadius * 2)
+        .rotationEffect(.degrees(riseAzimuth - heading))
         .blendMode(.plusLighter)
         .frame(width: layout.diameter, height: layout.diameter)
+    }
+}
+
+// MARK: - Moon
+
+/// The moon on its track inside the sun's, growing in as the track opens:
+/// the moon details' photo of it, whether it's up or down.
+struct MoonOrbit: View, Animatable {
+    /// Crops the photo's black margin, as the moon details do.
+    private static let discCropScale: CGFloat = 1.18
+
+    /// Degrees clockwise from the top of the dial.
+    var azimuth: Double
+    /// The moon details' photo of it at its age.
+    let imageName: String
+    let layout: CompassDialLayout
+
+    /// As big as the sun once the track is open, just inside its lines.
+    static func diameter(in layout: CompassDialLayout) -> CGFloat {
+        max(layout.moonTrack.width - CompassDialLayout.lineWidth, 0)
+    }
+
+    var animatableData: Double {
+        get { azimuth }
+        set { azimuth = newValue }
+    }
+
+    var body: some View {
+        let track = layout.moonTrack
+        let diameter = Self.diameter(in: layout)
+
+        Image(imageName)
+            .resizable()
+            .scaledToFill()
+            .scaleEffect(Self.discCropScale)
+            .clipShape(Circle())
+            .grayscale(1)
+            // Frames swap in place, as in the moon details: cross-faded,
+            // the two moons add up near white
+            .transaction { $0.animation = nil }
+            .blendMode(.plusLighter)
+            .frame(width: diameter, height: diameter)
+            .position(layout.point(atDegrees: azimuth, radius: track.radius))
+            .frame(width: layout.diameter, height: layout.diameter)
     }
 }
 

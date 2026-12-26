@@ -8,20 +8,26 @@
 import SwiftUI
 import WeatherKit
 
-/// Sea-level pressure and its trend (left) + pressure complication (right)
+/// Sea-level pressure and its trend (left) + pressure complication (right).
+/// Tap the complication for the pressure gauge.
 struct PressureCard: View {
     let pressure: Measurement<UnitPressure>
     let trend: PressureTrend
-    // 9, 6 and 3 hours ago, oldest first
-    let recentTrends: [PressureTrend]
+    let hourlyWeather: [HourWeather]
+    let currentDate: Date
     let timeZoneIdentifier: String
+    /// What the city's weather is looked up by.
+    let cityIdentifier: String
+    @Binding var shownInstrument: WeatherInstrument?
 
     @AppStorage(PressureUnit.storageKey) private var pressureUnit = PressureUnit.millibars
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let complicationSize: CGFloat = 64
         let pressureText = formattedPressure
         let trendText = trendName
+        let upcomingTrends = upcomingTrends
 
         HStack(spacing: 16) {
             VStack(spacing: 12) {
@@ -56,19 +62,19 @@ struct PressureCard: View {
                     Spacer()
 
                     HStack(spacing: 8) {
-                        ForEach(recentTrends.indices, id: \.self) { index in
-                            Image(systemName: recentTrends[index].symbolName)
+                        Image(systemName: trend.symbolName)
+                            .contentTransition(.symbolEffect(.replace))
+
+                        ForEach(upcomingTrends.indices, id: \.self) { index in
+                            Image(systemName: upcomingTrends[index].symbolName)
                                 .foregroundStyle(.tertiary)
                                 .blendMode(.plusLighter)
                                 .contentTransition(.symbolEffect(.replace))
                         }
-
-                        Image(systemName: trend.symbolName)
-                            .contentTransition(.symbolEffect(.replace))
                     }
                     .font(.subheadline.weight(.semibold))
-                    .animation(.spring(), value: recentTrends)
                     .animation(.spring(), value: trend)
+                    .animation(.spring(), value: upcomingTrends)
                 }
             }
 
@@ -79,15 +85,13 @@ struct PressureCard: View {
         // Over the card rather than in it: the card's plusLighter blend would
         // add the glass's copy of the sky back onto the sky and wash it out
         .overlay(alignment: .trailing) {
-            PressureIndicator(
-                timeZone: TimeZone(identifier: timeZoneIdentifier) ?? .current,
-                size: complicationSize
-            )
-            .overlay(
-                Circle()
-                    .stroke(.white.opacity(0.1), lineWidth: 1)
-                    .blendMode(.plusLighter)
-            )
+            WeatherInstrumentButton(instrument: .pressure, shownInstrument: $shownInstrument) {
+                PressureIndicator(
+                    timeZone: TimeZone(identifier: timeZoneIdentifier) ?? .current,
+                    size: complicationSize,
+                    cityIdentifier: cityIdentifier
+                )
+            }
             .padding(.trailing, 16)
         }
     }
@@ -100,7 +104,18 @@ struct PressureCard: View {
                 usage: .asProvided,
                 numberFormatStyle: .number.precision(.fractionLength(pressureUnit.fractionDigits))
             )
+            .locale(locale)
         )
+    }
+
+    // Trends 3, 6 and 9 hours after the hour under way, soonest first:
+    // three-hour steps, as consecutive hours mostly share one trend
+    private var upcomingTrends: [PressureTrend] {
+        let currentHourStart = WeatherManager.hourStart(of: currentDate)
+        return [3, 6, 9].compactMap { hoursAhead in
+            let hourStart = currentHourStart.addingTimeInterval(Double(hoursAhead) * 3600)
+            return hourlyWeather.first { $0.date == hourStart }?.pressureTrend
+        }
     }
 
     private var trendName: String {

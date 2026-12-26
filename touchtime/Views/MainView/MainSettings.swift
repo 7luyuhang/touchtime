@@ -20,8 +20,6 @@ struct SettingsView: View {
     @AppStorage("showSkyDot") private var showSkyDot = true
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("availableTimeEnabled") private var availableTimeEnabled = false
-    @AppStorage("availableStartTime") private var availableStartTime = "09:00"
-    @AppStorage("availableEndTime") private var availableEndTime = "17:00"
     @AppStorage("dateStyle") private var dateStyle = "Relative"
     @AppStorage("showWeather") private var showWeather = false
     @AppStorage("useCelsius") private var useCelsius = true
@@ -374,6 +372,30 @@ struct SettingsView: View {
         )
     }
 
+    /// The Clock section's tiles. The UTC hand is only on the face while the
+    /// additional time is UTC.
+    private var clockFeatureOptions: [ClockFeatureGrid.Option] {
+        var options = [
+            ClockFeatureGrid.Option(feature: .arcIndicator, isOn: $showArcIndicator),
+            ClockFeatureGrid.Option(feature: .sunriseSunsetLines, isOn: $showSunriseSunsetLines),
+            ClockFeatureGrid.Option(feature: .goldenHourLines, isOn: goldenHourBinding, isLocked: !hasLifetimeAccess),
+            ClockFeatureGrid.Option(feature: .minuteHand, isOn: minuteHandBinding, isLocked: !hasLifetimeAccess)
+        ]
+        if additionalTimeDisplay == "UTC" {
+            options.append(ClockFeatureGrid.Option(feature: .utcHand, isOn: $showUTCHand))
+        }
+        return options
+    }
+
+    /// AM/PM is only an option in the 12-hour format. Picked there, it reads
+    /// as None in the 24-hour one, and comes back with the 12-hour format.
+    private var additionalTimeBinding: Binding<String> {
+        Binding(
+            get: { use24HourFormat && additionalTimeDisplay == "AM/PM" ? "None" : additionalTimeDisplay },
+            set: { additionalTimeDisplay = $0 }
+        )
+    }
+
     private var secondsPulseBinding: Binding<Bool> {
         Binding(
             get: { hasLifetimeAccess && secondsPulse },
@@ -568,7 +590,6 @@ struct SettingsView: View {
                     .listRowBackground(
                         ZStack {
                             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                            //                          .fill(Color.black.opacity(0.25))
                                 .fill(LinearGradient(
                                     colors: [
                                         .pink,
@@ -577,12 +598,6 @@ struct SettingsView: View {
                                     startPoint: .top,
                                     endPoint: .bottom
                                 ).opacity(0.15))
-                            //                            .fill(
-                            //                                SkyColorGradient(
-                            //                                    date: currentDate,
-                            //                                    timeZoneIdentifier: TimeZone.current.identifier
-                            //                                ).linearGradient(opacity: 0.50)
-                            //                            )
                                 .glassEffect(.clear.interactive(),
                                              in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                         }
@@ -801,14 +816,6 @@ struct SettingsView: View {
                         }
                     }
                     
-                    // 24 Hours Format
-                    TouchTimeToggle(isOn: $use24HourFormat) {
-                        HStack(spacing: 12) {
-                            SystemIconImage(systemName: "24.circle.fill", topColor: .gray, bottomColor: .gray, style: .plain)
-                            Text("24-Hour Format")
-                        }
-                    }
-                    
                     
                     // Seconds Pulse
                     TouchTimeToggle(isOn: secondsPulseBinding) {
@@ -826,13 +833,17 @@ struct SettingsView: View {
                     
                     
                     // Additional Time
-                    Picker(selection: $additionalTimeDisplay) {
+                    Picker(selection: additionalTimeBinding) {
                         Text("Time Shift")
                             .tag("Time Difference")
                         Text("UTC")
                             .tag("UTC")
                         Text("Weekday")
                             .tag("Weekday")
+                        if !use24HourFormat {
+                            Text("AM/PM")
+                                .tag("AM/PM")
+                        }
                         Divider()
                         Text("None")
                             .tag("None")
@@ -894,55 +905,12 @@ struct SettingsView: View {
                 
                 // Analog Time Section
                 Section(header: Text("Clock")) {
-                    TouchTimeToggle(isOn: $showArcIndicator) {
-                        HStack(spacing: 12) {
-                            SystemIconImage(systemName: "circle", topColor: .gray, bottomColor: .gray, style: .plain)
-                            Text("Arc Indicator")
-                        }
-                    }
-
-                    TouchTimeToggle(isOn: $showSunriseSunsetLines) {
-                        HStack(spacing: 12) {
-                            SystemIconImage(systemName: "circle.and.line.horizontal", topColor: .gray, bottomColor: .gray, style: .plain)
-                            Text(String(localized: "Sunrise & Sunset Lines"))
-                        }
-                    }
-
-                    TouchTimeToggle(isOn: goldenHourBinding) {
-                        HStack(spacing: 12) {
-                            SystemIconImage(systemName: "angle", topColor: .gray, bottomColor: .gray, style: .plain)
-                            Text(String(localized: "Golden Hour Lines"))
-                            Spacer()
-                            if !hasLifetimeAccess {
-                                Image(systemName: "lock.fill")
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                    }
-                    
-                    TouchTimeToggle(isOn: minuteHandBinding) {
-                        HStack(spacing: 12) {
-                            SystemIconImage(systemName: "hand.raised.fill", topColor: .gray, bottomColor: .gray, style: .plain)
-                            Text(String(localized: "Minute Hand"))
-                            Spacer()
-                            if !hasLifetimeAccess {
-                                Image(systemName: "lock.fill")
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                    }
-
-                    if additionalTimeDisplay == "UTC" {
-                        TouchTimeToggle(isOn: $showUTCHand) {
-                            HStack(spacing: 12) {
-                                SystemIconImage(systemName: "line.diagonal", topColor: .gray, bottomColor: .gray, style: .plain)
-                                Text(String(localized: "UTC Hand"))
-                            }
-                        }
-                    }
-                    
+                    ClockFeatureGrid(
+                        options: clockFeatureOptions,
+                        date: currentDate,
+                        weatherCondition: weatherConditionForSky
+                    )
+                    .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 14, trailing: 16))
                 }
                 
                 // Hourly Notification
@@ -1173,7 +1141,9 @@ struct SettingsView: View {
                 }
             }
             .scrollIndicators(.hidden)
-            .navigationTitle("Settings")
+            // A string, not a key: the bar only retitles for a new one when
+            // the language changes in About
+            .navigationTitle(String(localized: "Settings"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

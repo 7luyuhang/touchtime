@@ -126,6 +126,12 @@ struct DotsGlobeCanvas: View, Animatable {
     /// A city whose dot is bigger and in the tint, over the rest, as the
     /// watch's map shows the city on screen.
     let highlightedTimeZoneIdentifier: String?
+    /// Local's city, whose dot is in yellow, over the rest but under the
+    /// highlighted city's, as on the watch's map.
+    let localTimeZoneIdentifier: String?
+    /// Whether the highlighted city is Local, whose dot then takes the
+    /// highlighted one's place, as big.
+    let highlightsLocal: Bool
     /// Scales the globe's land dots' opacity, for a background that washes
     /// them out, like the watch's daytime sky. The flat map keeps the map's.
     let landDotOpacityScale: Double
@@ -143,6 +149,8 @@ struct DotsGlobeCanvas: View, Animatable {
         orientation: GlobeOrientation,
         mapFrame: CGRect? = nil,
         highlightedTimeZoneIdentifier: String? = nil,
+        localTimeZoneIdentifier: String? = nil,
+        highlightsLocal: Bool = false,
         landDotOpacityScale: Double = 1,
         showsOutline: Bool = false
     ) {
@@ -151,6 +159,8 @@ struct DotsGlobeCanvas: View, Animatable {
         self.morph = morph
         self.mapFrame = mapFrame
         self.highlightedTimeZoneIdentifier = highlightedTimeZoneIdentifier
+        self.localTimeZoneIdentifier = localTimeZoneIdentifier
+        self.highlightsLocal = highlightsLocal
         self.landDotOpacityScale = landDotOpacityScale
         self.showsOutline = showsOutline
         let subsolar = SolarCalculator.subsolarPoint(date: date)
@@ -178,7 +188,7 @@ struct DotsGlobeCanvas: View, Animatable {
             // The same table the map draws its city dots from
             let citiesByCell = DotsWorldMapCanvas.citiesByCell(for: timeZoneIdentifiers, grid: grid)
             let cityDots = lattice.cityDots(for: timeZoneIdentifiers)
-            let highlightedDot = highlightedDot(grid: grid, lattice: lattice)
+            let overlaidDots = overlaidDots(grid: grid, lattice: lattice)
 
             ZStack {
                 Canvas { context, size in
@@ -190,18 +200,20 @@ struct DotsGlobeCanvas: View, Animatable {
                         lattice: lattice,
                         citiesByCell: citiesByCell,
                         cityDots: cityDots,
-                        highlightedDot: highlightedDot
+                        overlaidDots: overlaidDots
                     )
                 }
                 // Composites like the map, additively over what's behind it
                 .blendMode(.plusLighter)
 
-                if let highlightedDot {
-                    // Composites like the watch map's highlight, which sits
-                    // over the map rather than in it
+                if !overlaidDots.isEmpty {
+                    // Composites like the watch map's highlight and Local's
+                    // dot, which sit over the map rather than in it
                     Canvas { context, size in
                         guard let surface = surface(in: size, grid: grid) else { return }
-                        drawHighlightedDot(highlightedDot, in: context, surface: surface, grid: grid)
+                        for overlaidDot in overlaidDots {
+                            drawOverlaidDot(overlaidDot, in: context, surface: surface, grid: grid)
+                        }
                     }
                 }
             }
@@ -231,12 +243,14 @@ struct DotsGlobeCanvas: View, Animatable {
         lattice: DotsGlobeLattice,
         citiesByCell: [Int: [String]],
         cityDots: [DotsGlobeLattice.CityDot],
-        highlightedDot: HighlightedDot?
+        overlaidDots: [OverlaidDot]
     ) {
         let morph = min(max(self.morph, 0), 1)
         let flatMap = surface.flatMap
         let subsolar = SurfacePoint(latitude: subsolarPoint.latitude, longitude: subsolarPoint.longitude)
         let sun = subsolar.vector
+        let overlaidCells = Set(overlaidDots.map(\.cellIndex))
+        let overlaidDotIDs = Set(overlaidDots.map(\.dot.id))
 
         var dots = DotBatch()
         // The map's own dots wrap up with it, handing over to the globe's
@@ -248,9 +262,9 @@ struct DotsGlobeCanvas: View, Animatable {
             for row in 0..<grid.rows {
                 for column in 0..<grid.columns {
                     let cellIndex = row * grid.columns + column
-                    // Under the highlighted dot, which would show through
-                    // it toward the rim
-                    guard cellIndex != highlightedDot?.cellIndex else { continue }
+                    // Under the overlaid dots, which would show through
+                    // them toward the rim
+                    guard !overlaidCells.contains(cellIndex) else { continue }
                     let isCity = citiesByCell[cellIndex] != nil
                     guard isCity || grid.isLand(column: column, row: row) else { continue }
                     let point = lattice.mapCells[cellIndex]
@@ -272,11 +286,8 @@ struct DotsGlobeCanvas: View, Animatable {
         if latticeOpacity > 0 {
             // A city's dot hides the dot under it, which would otherwise
             // brighten its middle wherever the city's dot is dimmed, and so
-            // does the highlighted dot
-            var coveredDotIDs = Set(cityDots.map(\.dot.id))
-            if let highlightedDot {
-                coveredDotIDs.insert(highlightedDot.dot.id)
-            }
+            // do the overlaid dots
+            let coveredDotIDs = Set(cityDots.map(\.dot.id)).union(overlaidDotIDs)
             for dot in lattice.dots where !coveredDotIDs.contains(dot.id) {
                 guard let placement = surface.placement(
                     ofGlobeDot: dot.point,
@@ -289,7 +300,7 @@ struct DotsGlobeCanvas: View, Animatable {
                 let opacity = min((0.1 + 0.15 * daylight) * landDotOpacityScale, 1)
                 dots.add(opacity: opacity * placement.visibility * latticeOpacity, transform: placement.transform)
             }
-            for cityDot in cityDots where cityDot.dot.id != highlightedDot?.dot.id {
+            for cityDot in cityDots where !overlaidDotIDs.contains(cityDot.dot.id) {
                 let dot = cityDot.dot
                 guard let placement = surface.placement(
                     ofGlobeDot: dot.point,
@@ -329,43 +340,72 @@ struct DotsGlobeCanvas: View, Animatable {
         }
     }
 
-    /// The highlighted city's dot on the map and on the globe.
-    private struct HighlightedDot {
+    /// The highlighted city's or Local's dot, on the map and on the globe.
+    private struct OverlaidDot {
         /// Its cell on the map, row-major.
         let cellIndex: Int
         /// Its dot in the globe's lattice, which it travels to as the map
         /// wraps up.
         let dot: DotsGlobeLattice.Dot
+        /// In yellow rather than the tint.
+        let isLocal: Bool
+        /// Three times the plain dots rather than twice, like the map's
+        /// city dots.
+        let isHighlighted: Bool
     }
 
-    private func highlightedDot(grid: DotsWorldMapGrid, lattice: DotsGlobeLattice) -> HighlightedDot? {
-        guard let identifier = highlightedTimeZoneIdentifier,
+    /// Local's dot, then the highlighted city's over it.
+    private func overlaidDots(grid: DotsWorldMapGrid, lattice: DotsGlobeLattice) -> [OverlaidDot] {
+        [
+            overlaidDot(for: localTimeZoneIdentifier, isLocal: true, isHighlighted: highlightsLocal, grid: grid, lattice: lattice),
+            highlightsLocal ? nil : overlaidDot(for: highlightedTimeZoneIdentifier, isLocal: false, isHighlighted: true, grid: grid, lattice: lattice)
+        ].compactMap { $0 }
+    }
+
+    private func overlaidDot(
+        for identifier: String?,
+        isLocal: Bool,
+        isHighlighted: Bool,
+        grid: DotsWorldMapGrid,
+        lattice: DotsGlobeLattice
+    ) -> OverlaidDot? {
+        guard let identifier,
               let coordinate = TimeZoneCoordinates.getCoordinate(for: identifier),
               let cityDot = lattice.cityDots(for: [identifier]).first else { return nil }
         let cell = grid.cell(latitude: coordinate.latitude, longitude: coordinate.longitude)
-        return HighlightedDot(cellIndex: cell.row * grid.columns + cell.column, dot: cityDot.dot)
+        return OverlaidDot(
+            cellIndex: cell.row * grid.columns + cell.column,
+            dot: cityDot.dot,
+            isLocal: isLocal,
+            isHighlighted: isHighlighted
+        )
     }
 
     /// One dot that travels from its cell on the map to its lattice dot on
-    /// the globe, rather than handing over between them like the rest.
-    private func drawHighlightedDot(
-        _ highlightedDot: HighlightedDot,
+    /// the globe, rather than handing over between them like the rest. It
+    /// clears the overlaid dots under it first, which would otherwise show
+    /// through it toward the rim.
+    private func drawOverlaidDot(
+        _ overlaidDot: OverlaidDot,
         in context: GraphicsContext,
         surface: SurfaceMorph,
         grid: DotsWorldMapGrid
     ) {
         let flatMap = surface.flatMap
         guard let placement = surface.placement(
-            of: highlightedDot.dot.point,
-            at: flatMap.cellCenter(column: highlightedDot.cellIndex % grid.columns, row: highlightedDot.cellIndex / grid.columns),
-            mapDiameter: flatMap.layout.dotDiameter * 3,
-            globeDiameter: Self.highlightedDotDiameter
+            of: overlaidDot.dot.point,
+            at: flatMap.cellCenter(column: overlaidDot.cellIndex % grid.columns, row: overlaidDot.cellIndex / grid.columns),
+            mapDiameter: flatMap.layout.dotDiameter * (overlaidDot.isHighlighted ? 3 : 2),
+            globeDiameter: overlaidDot.isHighlighted ? Self.highlightedDotDiameter : Self.cityDotDiameter
         ) else { return }
-        var dotContext = context
-        dotContext.opacity = placement.visibility
         var dot = Path()
         dot.addEllipse(in: CGRect(x: -1, y: -1, width: 2, height: 2), transform: placement.transform)
-        dotContext.fill(dot, with: .style(.tint))
+        var clearContext = context
+        clearContext.blendMode = .destinationOut
+        clearContext.fill(dot, with: .color(.black))
+        var dotContext = context
+        dotContext.opacity = placement.visibility
+        dotContext.fill(dot, with: overlaidDot.isLocal ? .color(.yellow) : .style(.tint))
     }
 
     /// The great circle where the sun is on the horizon, a quarter turn

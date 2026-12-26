@@ -61,10 +61,39 @@ final class QuickActionsAppDelegate: NSObject, UIApplicationDelegate {
         configuration.delegateClass = QuickActionsSceneDelegate.self
         return configuration
     }
+
+    /// Before iOS 27 it's the app delegate that's asked, not the scene's.
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        QuickActionsSceneDelegate.supportedInterfaceOrientations
+    }
 }
 
-/// Receives the quick action when the app is already running in the background.
+/// Receives the quick action when the app is already running in the background,
+/// and says which ways up the window can be.
 final class QuickActionsSceneDelegate: NSObject, UIWindowSceneDelegate {
+    /// Whether the window turns to landscape with the iPhone, or stays in
+    /// portrait. On the iPhone Duo's inner display it turns either way.
+    static var turnsToLandscape = false {
+        didSet {
+            guard turnsToLandscape != oldValue else { return }
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+            }
+        }
+    }
+
+    static var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        turnsToLandscape ? .allButUpsideDown : .portrait
+    }
+
+    @available(iOS 27.0, *)
+    func supportedInterfaceOrientations(for windowScene: UIWindowScene) -> UIInterfaceOrientationMask {
+        Self.supportedInterfaceOrientations
+    }
+
     func windowScene(
         _ windowScene: UIWindowScene,
         performActionFor shortcutItem: UIApplicationShortcutItem,

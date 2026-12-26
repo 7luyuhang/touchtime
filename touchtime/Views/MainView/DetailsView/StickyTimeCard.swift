@@ -19,6 +19,12 @@ struct StickyTimeCard: View {
     let weather: CurrentWeather?
     let skyWeatherCondition: WeatherCondition?
     let dateFormat: DetailsDateFormat
+    /// Off over the camera, where the card is clear glass alone, whether or
+    /// not the sky is on in Settings.
+    var showsSky = true
+    /// The Local card's location icon turns into the camera's a moment after
+    /// the card shows, a hint that a tap on the card opens the camera.
+    var showsCameraHint = false
 
     @AppStorage("showWeather") private var showWeather = false
     @AppStorage("useCelsius") private var useCelsius = true
@@ -32,10 +38,7 @@ struct StickyTimeCard: View {
                     // Top row: Weather and Date
                     HStack {
                         if cityName == String(localized: "Local") {
-                            Image(systemName: "location.fill")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .blendMode(.plusLighter)
+                            LocalIcon(showsCameraHint: showsCameraHint)
                         }
 
                         Spacer()
@@ -85,7 +88,7 @@ struct StickyTimeCard: View {
                 .padding(.bottom, -4)
             }
             .background(
-                showSkyDot ?
+                showSkyDot && showsSky ?
                 StickyTimeSky(
                     date: currentDate.addingTimeInterval(timeOffset),
                     timeZoneIdentifier: cityIdentifier,
@@ -99,6 +102,40 @@ struct StickyTimeCard: View {
                             RoundedRectangle(cornerRadius: 26, style: .continuous)
             )
             .animation(.spring(), value: showSkyDot)
+        }
+    }
+}
+
+/// The Local card's location icon, or, as a hint, the camera's. The location
+/// shows first, for a moment, so the change to the camera is seen.
+private struct LocalIcon: View {
+    let showsCameraHint: Bool
+
+    @State private var isHintDue = false
+
+    private var showsCamera: Bool {
+        showsCameraHint && isHintDue
+    }
+
+    var body: some View {
+        ZStack {
+            if showsCamera {
+                Image(systemName: "camera.fill")
+                    .transition(.blurReplace.combined(with: .scale))
+            } else {
+                Image(systemName: "location.fill")
+                    .transition(.blurReplace.combined(with: .scale))
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .blendMode(.plusLighter)
+        .animation(.spring(), value: showsCamera)
+        .task(id: showsCameraHint) {
+            guard showsCameraHint else { return }
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            isHintDue = true
         }
     }
 }

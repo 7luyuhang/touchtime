@@ -41,6 +41,7 @@ struct ScrollTimeView: View {
     var onTimerTap: (() -> Void)? = nil
     var onCountdownTap: (() -> Void)? = nil
     var onStopwatchTap: (() -> Void)? = nil
+    var onFocusTimeTap: (() -> Void)? = nil
     var onTimerResetTap: (() -> Void)? = nil
     var onTimerPlayPauseTap: (() -> Void)? = nil
     var timerPlayPauseSymbol: String = "play.fill"
@@ -687,6 +688,8 @@ struct ScrollTimeView: View {
             handleStopwatchAction()
         case .countdown:
             handleCountdownAction()
+        case .focusTime:
+            onFocusTimeTap?()
         }
     }
 
@@ -789,9 +792,9 @@ struct ScrollTimeView: View {
     }
 
     // Double-tap Feature: icon-only capsules for the user's quick actions
-    // (1–3 of Alarm, Timer, Stopwatch, Countdown), then the close button.
-    // The visible titles are gone, so each action keeps its name as the
-    // accessibility label.
+    // (1–3 of Alarm, Timer, Stopwatch, Countdown, Focus Time), then the close
+    // button. The visible titles are gone, so each action keeps its name as
+    // the accessibility label.
     @ViewBuilder
     private var quickActionButtons: some View {
         HStack(spacing: 5) {
@@ -1335,6 +1338,23 @@ struct ScrollTimeDotsIndicator: View, Animatable {
         // Same footprint as the previous 24-dot row (24 × 2pt + 23 × 8pt)
         .frame(width: 232, height: Self.majorHeight)
         .allowsHitTesting(false)
+    }
+}
+
+// MARK: - Time Offset Reader
+/// Builds `content` from the time offset, reading it in a body of its own.
+///
+/// A view that reads `timeOffset` in its body is run again on every frame of
+/// a scrub, and rebuilds everything it declares. The List and Clock tabs'
+/// root views are far too large for that, so they never read the offset:
+/// where one only hands it on, to the sky or a sheet, it gives the binding
+/// to this reader instead, and a scrub rebuilds just `content`.
+struct TimeOffsetReader<Content: View>: View {
+    @Binding var timeOffset: TimeInterval
+    @ViewBuilder let content: (TimeInterval) -> Content
+
+    var body: some View {
+        content(timeOffset)
     }
 }
 

@@ -11,7 +11,6 @@ import Combine
 
 struct SearchTabView: View {
     @Binding var worldClocks: [WorldClock]
-    @State private var isShowingPicker = false
     
     var body: some View {
         // Directly embed TimeZonePickerView for the search tab
@@ -55,7 +54,9 @@ struct TimeZonePickerViewWrapper: View {
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("showWhatsNewLongpressCity") private var showWhatsNewLongpressCity = true
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var isLandscape = false
+    // The window's shape, not the tab's: on iPhone Duo the keyboard shortens
+    // the tab itself, past what ignoring the safe area gives back
+    @Environment(\.isWindowLandscape) private var isLandscape
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     
     // Precomputed timezone data
@@ -64,10 +65,10 @@ struct TimeZonePickerViewWrapper: View {
     @State private var sortedKeys: [String] = []
     
     // Check if current language is Chinese
-    private let isChineseLanguage: Bool = {
+    private var isChineseLanguage: Bool {
         let languageCode = Locale.current.language.languageCode?.identifier ?? ""
         return languageCode.hasPrefix("zh")
-    }()
+    }
     
     // Get pinyin first letter for Chinese text
     private func getPinyinFirstLetter(_ text: String) -> String {
@@ -194,10 +195,13 @@ struct TimeZonePickerViewWrapper: View {
     /// The widest iPhone's width, for the list column on wider screens.
     private static let maximumColumnWidth: CGFloat = 440
 
-    /// On iPhone Duo in landscape the dot map and the city list sit side by
-    /// side, instead of the map heading the list.
+    /// On the open iPhone Duo in landscape the dot map and the city list sit
+    /// side by side, instead of the map heading the list. Only at regular
+    /// width: the keyboard can leave the folded iPhone Duo's window wider
+    /// than it is tall, and switching layouts rebuilds the search field,
+    /// which drops the keyboard.
     private var usesSplitLayout: Bool {
-        guard #available(iOS 27.1, *) else { return false }
+        guard #available(iOS 27.1, *), horizontalSizeClass == .regular else { return false }
         return isLandscape
     }
 
@@ -331,7 +335,6 @@ struct TimeZonePickerViewWrapper: View {
                     }
                 }
             }
-//            .listStyle(.plain)
             .listSectionIndexVisibility(searchText.isEmpty ? .visible : .hidden)
             .safeAreaPadding(.bottom, searchText.isEmpty ? 0 : 48)
             // Keeps a margin beside the vertical bar in the split layout
@@ -375,17 +378,6 @@ struct TimeZonePickerViewWrapper: View {
                 }
             }
         }
-        .background {
-            // Measures the whole window, so the keyboard can't make a portrait
-            // screen look wide
-            Color.clear
-                .ignoresSafeArea()
-                .onGeometryChange(for: Bool.self) { proxy in
-                    proxy.size.width > proxy.size.height
-                } action: { isWide in
-                    isLandscape = isWide
-                }
-        }
         .onAppear {
             currentDate = Date()
             if precomputedTimeZones.isEmpty {
@@ -393,9 +385,13 @@ struct TimeZonePickerViewWrapper: View {
             }
             loadCollections()
         }
+        // The names and their groups were worked out in the old language
+        .onChange(of: AppLanguage.current) {
+            precomputeTimeZones()
+        }
         .onReceive(timer) { now in
             let calendar = Calendar.current
-            if calendar.component(.minute, from: now) != calendar.component(.minute, from: currentDate) {
+            if !calendar.isDate(now, equalTo: currentDate, toGranularity: .minute) {
                 currentDate = now
             }
         }
@@ -718,6 +714,7 @@ struct TimeZoneCellView: View {
         return additionalText(for: previewClock)
     }
     
+    // AM/PM adds nothing here: the times come with am or pm already.
     private func additionalText(for clock: WorldClock) -> String {
         switch additionalTimeDisplay {
         case "Time Difference":

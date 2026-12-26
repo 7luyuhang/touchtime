@@ -95,7 +95,7 @@ struct AnalogClockCameraBackgroundLayer: View {
         .overlay {
             if isCameraBackgroundEnabled && isBlurFilterEnabled {
                 Rectangle()
-                    .fill(.ultraThinMaterial)
+                    .fill(CameraPreviewFilter.blurMaterial)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
             }
@@ -105,10 +105,27 @@ struct AnalogClockCameraBackgroundLayer: View {
     }
 }
 
+private extension View {
+    /// Lifts a camera control clear of Slide to Adjust, for the Clock tab,
+    /// which lays the controls over the top of it. Elsewhere `isLifted` is
+    /// off, and the control stays where it's put.
+    func liftedAboveSlideToAdjust(_ isLifted: Bool) -> some View {
+        padding(.bottom, isLifted ? 12 : 0)
+            .offset(y: isLifted ? -73 : 0)
+    }
+
+    /// How the camera's controls come and go.
+    func cameraControlTransition() -> some View {
+        transition(.blurReplace().combined(with: .opacity).combined(with: .scale(0.95)))
+    }
+}
+
 struct AnalogClockCameraCaptureButton: View {
     let isVisible: Bool
     /// The Camera Control or a volume button is held down
     let isHardwareButtonPressed: Bool
+    /// Off where the button isn't laid over Slide to Adjust
+    var isLiftedAboveSlideToAdjust = true
     let action: () -> Void
 
     var body: some View {
@@ -129,9 +146,8 @@ struct AnalogClockCameraCaptureButton: View {
                 .buttonStyle(.plain)
                 .contentShape(Circle())
                 .padding(.trailing, 20)
-                .padding(.bottom, 12)
-                .offset(y: -73) // bottom padding
-                .transition(.blurReplace().combined(with: .opacity).combined(with: .scale(0.95)))
+                .liftedAboveSlideToAdjust(isLiftedAboveSlideToAdjust)
+                .cameraControlTransition()
             }
         }
     }
@@ -139,6 +155,8 @@ struct AnalogClockCameraCaptureButton: View {
 
 struct AnalogClockCameraCloseButton: View {
     let isVisible: Bool
+    /// Off where the button isn't laid over Slide to Adjust
+    var isLiftedAboveSlideToAdjust = true
     let action: () -> Void
 
     var body: some View {
@@ -154,9 +172,8 @@ struct AnalogClockCameraCloseButton: View {
                 .buttonStyle(.plain)
                 .contentShape(Circle())
                 .padding(.leading, 20)
-                .padding(.bottom, 12)
-                .offset(y: -73)
-                .transition(.blurReplace().combined(with: .opacity).combined(with: .scale(0.95)))
+                .liftedAboveSlideToAdjust(isLiftedAboveSlideToAdjust)
+                .cameraControlTransition()
             }
         }
     }
@@ -172,6 +189,8 @@ struct AnalogClockCameraZoomSlider: View {
     /// Lines the bottom of the ruler, under the 1x dot, up with the buttons'
     /// bottoms, rather than its ticks with their middles
     let alignsWithButtonBottoms: Bool
+    /// Off where the slider isn't laid over Slide to Adjust
+    var isLiftedAboveSlideToAdjust = true
     @Binding var zoomFactor: Double
     /// The camera's widest and closest zooms
     let zoomFactorRange: ClosedRange<Double>
@@ -181,6 +200,8 @@ struct AnalogClockCameraZoomSlider: View {
     @State private var lastDragTranslation: CGFloat?
     /// Where the drag has the ruler, in points along it, nil between drags
     @State private var dragPosition: CGFloat?
+    /// Whether the ruler is being dragged, false again however the drag ends
+    @GestureState private var isDragging = false
 
     /// The Camera app's zoom stops
     private static let zoomStops: [Double] = [0.5, 1, 2, 3, 5]
@@ -208,15 +229,28 @@ struct AnalogClockCameraZoomSlider: View {
         Group {
             if isVisible {
                 ruler
+                    .overlay(alignment: .top) {
+                        // Always in the hierarchy, as the reset button over the
+                        // Sun compass's scrubber is, and sliding up through the
+                        // ruler as it appears
+                        zoomPill
+                            .opacity(isDragging ? 1 : 0)
+                            .blur(radius: isDragging ? 0 : 8)
+                            .scaleEffect(isDragging ? 1 : 0.8)
+                            .alignmentGuide(.top) { $0[.bottom] }
+                            .offset(y: isDragging ? -30 : 40)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                            .animation(.spring(), value: isDragging)
+                    }
                     .frame(maxWidth: .infinity)
                     .frame(height: 52, alignment: alignsWithButtonBottoms ? .bottom : .center)
                     .contentShape(Rectangle())
                     .gesture(zoomGesture)
                     // Clear of the 52pt buttons 20pt in from the edges
                     .padding(.horizontal, 20 + 52 + 12)
-                    .padding(.bottom, 12)
-                    .offset(y: -73)
-                    .transition(.blurReplace().combined(with: .opacity).combined(with: .scale(0.95)))
+                    .liftedAboveSlideToAdjust(isLiftedAboveSlideToAdjust)
+                    .cameraControlTransition()
             }
         }
         // Also hidden while the time is adjusted, which changes without animation
@@ -272,6 +306,28 @@ struct AnalogClockCameraZoomSlider: View {
         .frame(height: ScrollTimeDotsIndicator.majorHeight + 2 * (Self.oneXDotGap + Self.oneXDotDiameter))
     }
 
+    /// The zoom as the Camera app writes it: "0.5×", "1×", "2.4×"
+    private var zoomFactorText: String {
+        zoomFactor.formatted(.number.precision(.fractionLength(0...1))) + "×"
+    }
+
+    /// The zoom over the ruler while it's dragged, in a pill like the reset
+    /// button over the Sun compass's scrubber
+    private var zoomPill: some View {
+        // As wide as a zoom with a decimal, so the pill keeps its width as
+        // the zoom passes a whole one
+        Text(verbatim: "0.0×")
+            .hidden()
+            .overlay { Text(zoomFactorText) }
+            .font(.subheadline.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(.black)
+            .frame(height: 20)
+            .padding(.vertical, 5)
+            .padding(.horizontal, 15)
+            .glassEffect(.regular.tint(.white))
+    }
+
     /// Where `factor` is along the ruler, in points from its start
     private func position(of factor: Double) -> CGFloat {
         let stops = self.stops
@@ -296,6 +352,9 @@ struct AnalogClockCameraZoomSlider: View {
 
     private var zoomGesture: some Gesture {
         DragGesture()
+            .updating($isDragging) { _, isDragging, _ in
+                isDragging = true
+            }
             .onChanged { value in
                 // By the drag's change rather than its total, so turning back
                 // from past either end zooms straight away
@@ -322,17 +381,32 @@ struct AnalogClockCameraZoomSlider: View {
     }
 }
 
-/// The camera button: it turns the camera background on, then opens its
-/// filters. Its button style is up to the caller: plain in the navigation bar,
-/// a glass circle outside it.
+/// How the camera's picture is shown, on screen and in a capture.
+enum CameraPreviewFilter {
+    case standard
+    case blur
+    case blackAndWhite
+
+    /// What the blur filter lays over the picture
+    static let blurMaterial: Material = .ultraThinMaterial
+
+    /// Black and white takes the picture's color out, and deepens what's left
+    var saturation: Double {
+        self == .blackAndWhite ? 0 : 1
+    }
+
+    var contrast: Double {
+        self == .blackAndWhite ? 1.25 : 1
+    }
+}
+
+/// The camera button: it turns the camera background on, then opens the
+/// camera's menu. Its button style is up to the caller: plain in the
+/// navigation bar, a glass circle outside it.
 struct AnalogClockCameraToolbarControls: View {
     let isCameraBackgroundEnabled: Bool
-    let isStandardSelected: Bool
-    let isBlurSelected: Bool
-    let isBlackAndWhiteSelected: Bool
-    let onSelectStandard: () -> Void
-    let onSelectBlur: () -> Void
-    let onSelectBlackAndWhite: () -> Void
+    let filter: CameraPreviewFilter
+    let onSelectFilter: (CameraPreviewFilter) -> Void
     let onFlipCamera: () -> Void
     let onEnableCamera: () -> Void
 
@@ -345,44 +419,69 @@ struct AnalogClockCameraToolbarControls: View {
 
     var body: some View {
         if isCameraBackgroundEnabled {
-            Menu {
-                Section("Camera Filter") {
-                    Button(action: onSelectStandard) {
-                        if isStandardSelected {
-                            Label("Standard", systemImage: "checkmark.circle")
-                        } else {
-                            Text("Standard")
-                        }
-                    }
-                    Button(action: onSelectBlur) {
-                        if isBlurSelected {
-                            Label("Blur", systemImage: "checkmark.circle")
-                        } else {
-                            Text("Blur")
-                        }
-                    }
-                    Button(action: onSelectBlackAndWhite) {
-                        if isBlackAndWhiteSelected {
-                            Label("Black and White", systemImage: "checkmark.circle")
-                        } else {
-                            Text("Black and White")
-                        }
-                    }
-                }
-                Section("Camera Tool") {
-                    Button(action: onFlipCamera) {
-                        Label("Flip", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
-                    }
-                }
-            } label: {
-                Image(systemName: "camera.filters")
-                    .foregroundStyle(symbolStyle)
-            }
+            AnalogClockCameraMenu(filter: filter, onSelectFilter: onSelectFilter, onFlipCamera: onFlipCamera)
         } else {
             Button(action: onEnableCamera) {
                 Image(systemName: "camera.aperture")
                     .foregroundStyle(symbolStyle)
             }
+        }
+    }
+}
+
+/// The camera's filters and tools, in a menu behind a button of its own.
+/// Its button style is up to the caller, as the camera button's is.
+struct AnalogClockCameraMenu: View {
+    let filter: CameraPreviewFilter
+    let onSelectFilter: (CameraPreviewFilter) -> Void
+    let onFlipCamera: () -> Void
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// Neither button style dims on its own, so fade the symbol when disabled
+    private var symbolStyle: HierarchicalShapeStyle {
+        isEnabled ? .primary : .tertiary
+    }
+
+    var body: some View {
+        Menu {
+            Section("Camera Filter") {
+                Button {
+                    onSelectFilter(.standard)
+                } label: {
+                    if filter == .standard {
+                        Label("Standard", systemImage: "checkmark.circle")
+                    } else {
+                        Text("Standard")
+                    }
+                }
+                Button {
+                    onSelectFilter(.blur)
+                } label: {
+                    if filter == .blur {
+                        Label("Blur", systemImage: "checkmark.circle")
+                    } else {
+                        Text("Blur")
+                    }
+                }
+                Button {
+                    onSelectFilter(.blackAndWhite)
+                } label: {
+                    if filter == .blackAndWhite {
+                        Label("Black and White", systemImage: "checkmark.circle")
+                    } else {
+                        Text("Black and White")
+                    }
+                }
+            }
+            Section("Camera Tool") {
+                Button(action: onFlipCamera) {
+                    Label("Flip", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+                }
+            }
+        } label: {
+            Image(systemName: "camera.filters")
+                .foregroundStyle(symbolStyle)
         }
     }
 }

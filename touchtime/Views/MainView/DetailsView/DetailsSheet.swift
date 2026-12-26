@@ -39,6 +39,9 @@ struct SunriseSunsetSheet: View {
     /// whenever it moves. The sky HomeView draws behind the detail pane stops
     /// its clouds there.
     let onTimeCardBottomChanged: (CGFloat) -> Void
+    /// Called as the sheet turns into a camera. Only one camera runs at a
+    /// time, so a presenter with one of its own on closes it.
+    let onCameraOpened: () -> Void
     
     @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("showSkyDot") private var showSkyDot = true
@@ -46,23 +49,30 @@ struct SunriseSunsetSheet: View {
     @AppStorage("showWeather") private var showWeather = false
     @AppStorage("show10DaysWeather") private var storedWeatherExpanded = false
     @AppStorage("showUpcomingMoonPhases") private var storedMoonPhasesExpanded = false
+    @AppStorage("showAllSeasons") private var storedSeasonsExpanded = false
     @AppStorage("dateStyle") private var dateStyle = "Relative"
     @AppStorage("showAddWidgetTip") private var showAddWidgetTip = true
+    @AppStorage("hasDiscoveredDetailsCamera") private var hasDiscoveredDetailsCamera = false
     @Environment(\.dismiss) private var dismiss
     @State private var currentDate: Date = Date()
     @EnvironmentObject private var weatherManager: WeatherManager
     @State private var weatherLoadAttempted = false // No Weather Data
     @State private var isWeatherExpanded = false // Track weather section expansion
     @State private var showDaylightSheet = false // Track daylight sheet
+    @State private var showGoldenHourSheet = false // Track golden hour sheet
     @State private var showDSTSheet = false // Track DST sheet
     @Namespace private var dstZoomNamespace // Pairs the DST card with the sheet that zooms out of it
     @State private var showSunCompass = false // Track sun compass presentation
+    @State private var shownWeatherInstrument: WeatherInstrument? // Track wind, UV index and pressure sheets
+    @State private var cityShareData: CityShareData? // Track share as image presentation
     @State private var currentDetent: PresentationDetent // Track current sheet size
     @State private var showsResetButton: Bool // Track scrolled time, for the reset button
     @State private var showMoonPhaseView = false // Track moon phase view navigation
     @State private var showWidgetIntroSheet = false // Track widget intro sheet
     @State private var sunTimes: (sunrise: Date?, sunset: Date?)?
     @State private var eveningGoldenHour: (start: Date?, end: Date?)?
+    @State private var seasonPeriods: [SeasonPeriod] = []
+    @State private var isSeasonsExpanded = false // Track seasons expansion
     @State private var moonInfo: (moonrise: Date?, moonset: Date?, phase: String, phaseIcon: String)?
     @State private var upcomingMoonPhases: [UpcomingMoonPhase] = []
     @State private var isMoonPhasesExpanded = false // Track upcoming phases expansion
@@ -72,6 +82,9 @@ struct SunriseSunsetSheet: View {
     /// put at the medium detent, which drops the card, as the sky is hidden
     /// there.
     @State private var timeCardBottom: CGFloat?
+    /// The camera the sheet turns into at a tap on the sticky time card,
+    /// which then moves to the middle of the sheet.
+    @State private var camera = DetailsCamera()
 
     init(
         cityName: String,
@@ -82,7 +95,8 @@ struct SunriseSunsetSheet: View {
         splitAxis: Axis? = nil,
         columnWidth: CGFloat? = nil,
         largeDetentOnly: Bool = false,
-        onTimeCardBottomChanged: @escaping (CGFloat) -> Void = { _ in }
+        onTimeCardBottomChanged: @escaping (CGFloat) -> Void = { _ in },
+        onCameraOpened: @escaping () -> Void = { }
     ) {
         self.cityName = cityName
         self.timeZoneIdentifier = timeZoneIdentifier
@@ -93,12 +107,19 @@ struct SunriseSunsetSheet: View {
         self.columnWidth = columnWidth
         self.largeDetentOnly = largeDetentOnly
         self.onTimeCardBottomChanged = onTimeCardBottomChanged
+        self.onCameraOpened = onCameraOpened
         _currentDetent = State(initialValue: largeDetentOnly ? .large : .medium)
         _showsResetButton = State(initialValue: timeOffset != 0)
     }
 
     private var isEmbedded: Bool {
         splitAxis != nil
+    }
+
+    /// Only the Local time's sheet turns into a camera: what the camera sees
+    /// is where the phone is. The detail pane on iPhone Duo never does.
+    private var hasCamera: Bool {
+        !isEmbedded && cityName == String(localized: "Local")
     }
 
     private static let dstZoomSourceID = "dst"
@@ -129,10 +150,6 @@ struct SunriseSunsetSheet: View {
         weatherManager.hourlyWeatherData[cityIdentifier] ?? []
     }
 
-    private var recentPressureTrends: [PressureTrend] {
-        weatherManager.recentPressureTrendsData[cityIdentifier] ?? []
-    }
-
     private var weatherConditionForSky: WeatherCondition? {
         guard showWeather else { return nil }
         return currentWeather?.condition
@@ -147,7 +164,7 @@ struct SunriseSunsetSheet: View {
     
     // Check if weather is clear (sunny)
     private var isWeatherClear: Bool {
-        guard let weather = currentWeather else { return false }
+        guard showWeather, let weather = currentWeather else { return false }
         switch weather.condition {
         case .clear, .mostlyClear:
             return true
@@ -174,6 +191,7 @@ struct SunriseSunsetSheet: View {
         guard let coordinates = getCoordinatesForTimeZone(cityIdentifier) else {
             sunTimes = nil
             eveningGoldenHour = nil
+            seasonPeriods = []
             moonInfo = nil
             upcomingMoonPhases = []
             astronomyDayCacheKey = ""
@@ -199,6 +217,7 @@ struct SunriseSunsetSheet: View {
         )
         sunTimes = (events.sunrise, events.sunset)
         eveningGoldenHour = (events.eveningGoldenHourStart, events.eveningGoldenHourEnd)
+        seasonPeriods = SeasonPeriod.cycle(from: adjustedDate, latitude: coordinates.latitude, timeZone: timeZone)
 
         let moonEvents = MoonAstronomy.riseAndSet(
             latitude: coordinates.latitude,
@@ -291,6 +310,8 @@ struct SunriseSunsetSheet: View {
                 cloudsBottom: timeCardBottom,
                 appliesCardChrome: false
             )
+            // Its clouds needn't drift while it's transparent
+            .weatherPaused(currentDetent != .large)
             .animation(skyFadeAnimation) { sky in
                 sky.opacity(currentDetent == .large ? 1 : 0)
             }
@@ -316,6 +337,88 @@ struct SunriseSunsetSheet: View {
             Image(systemName: "safari")
         }
         .accessibilityLabel("Sun Compass")
+    }
+
+    /// Shares the city as the context menu of its row on Home does, at the
+    /// time shown here.
+    private var shareMenu: some View {
+        Menu {
+            Button {
+                UIPasteboard.general.string = CityShare.copyText(
+                    cityName: cityName,
+                    timeZoneIdentifier: timeZoneIdentifier,
+                    date: currentDate.addingTimeInterval(timeOffset),
+                    use24Hour: use24HourFormat
+                )
+                if hapticEnabled {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            } label: {
+                Label(String(localized: "Copy as Text"), systemImage: "quote.opening")
+            }
+            Button {
+                // No haptic here: the share screen plays its own
+                cityShareData = CityShareData(
+                    cityName: cityName,
+                    timeZoneIdentifier: timeZoneIdentifier,
+                    cityIdentifier: cityIdentifier,
+                    baseDate: currentDate,
+                    timeOffset: timeOffset
+                )
+            } label: {
+                Label(String(localized: "Share as Image"), systemImage: "camera.macro")
+            }
+        } label: {
+            Label(String(localized: "Share"), systemImage: "square.and.arrow.up") // Details Share
+        }
+        // In the context menu's order, rather than flipped to put the first
+        // item nearest the bottom bar
+        .menuOrder(.fixed)
+    }
+
+    /// The sticky time card. On the Local time's sheet a tap on it opens the
+    /// camera, where it's clear glass with no sky of its own, for the camera
+    /// to show through. Until its first tap, its icon hints at the camera.
+    @ViewBuilder
+    private var timeCard: some View {
+        let card = StickyTimeCard(
+            cityName: cityName,
+            timeZoneIdentifier: timeZoneIdentifier,
+            cityIdentifier: cityIdentifier,
+            currentDate: currentDate,
+            timeOffset: timeOffset,
+            weather: currentWeather,
+            skyWeatherCondition: weatherConditionForSky,
+            dateFormat: dateFormat,
+            showsSky: !camera.isOn,
+            showsCameraHint: hasCamera && !hasDiscoveredDetailsCamera
+        )
+        if hasCamera {
+            Button {
+                if hapticEnabled {
+                    UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+                }
+                hasDiscoveredDetailsCamera = true
+                camera.open()
+            } label: {
+                card
+            }
+            .buttonStyle(TimeCardButtonStyle())
+            .accessibilityHint(camera.isOn ? Text(verbatim: "") : Text("Open Camera"))
+            .allowsHitTesting(!camera.isOn)
+        } else {
+            card
+        }
+    }
+
+    /// A sheet or the Sun Compass, any of those `body` presents, is up over
+    /// the details, whose rain and clouds hold still meanwhile. Not in the
+    /// detail pane on the open iPhone Duo, where a sheet can take just one
+    /// half of the screen.
+    private var isCoveredByPresentation: Bool {
+        guard !isEmbedded else { return false }
+        return showMoonPhaseView || showWidgetIntroSheet || showDaylightSheet || showGoldenHourSheet
+            || showDSTSheet || showSunCompass || shownWeatherInstrument != nil || cityShareData != nil
     }
 
     var body: some View {
@@ -355,12 +458,13 @@ struct SunriseSunsetSheet: View {
                             dailyWeather: dailyWeather,
                             weeklyWeather: weeklyWeather,
                             hourlyWeather: hourlyWeather,
-                            recentPressureTrends: recentPressureTrends,
                             loadAttempted: weatherLoadAttempted,
                             timeZoneIdentifier: timeZoneIdentifier,
+                            cityIdentifier: cityIdentifier,
                             currentDate: currentDate,
                             dateFormat: dateFormat,
-                            isExpanded: $isWeatherExpanded
+                            isExpanded: $isWeatherExpanded,
+                            shownInstrument: $shownWeatherInstrument
                         )
                     }
 
@@ -370,11 +474,15 @@ struct SunriseSunsetSheet: View {
                             sunset: times.sunset,
                             goldenHourStart: eveningGoldenHour?.start,
                             goldenHourEnd: eveningGoldenHour?.end,
+                            seasonPeriods: seasonPeriods,
+                            isWeatherClear: isWeatherClear,
                             headerTopPadding: (showWeather && (currentWeather != nil || weatherLoadAttempted)) || dstInfo != nil || isExpanded ? 24 : 8,
                             currentDate: currentDate,
                             timeOffset: timeOffset,
                             dateFormat: dateFormat,
-                            showsDaylightSheet: $showDaylightSheet
+                            showsDaylightSheet: $showDaylightSheet,
+                            showsGoldenHourSheet: $showGoldenHourSheet,
+                            isSeasonsExpanded: $isSeasonsExpanded
                         )
 
                         if let moon = moonInfo {
@@ -405,45 +513,51 @@ struct SunriseSunsetSheet: View {
                         .padding(.bottom)
                 }
                 .animation(.bouncy(), value: currentDetent)
+                // The column is laid out inside the scroll view, which spans
+                // the pane so its top edge effect does too, rather than
+                // ending at the column's sides in hard edges over the sky
+                .frame(maxWidth: columnWidth)
+                .frame(maxWidth: .infinity)
+                // The camera has the sheet to itself, but for the time card
+                .opacity(camera.isOn ? 0 : 1)
+                .allowsHitTesting(!camera.isOn)
+                .accessibilityHidden(camera.isOn)
             }
             .scrollIndicators(.hidden)
+            .scrollDisabled(camera.isOn)
             // While the sheet presents, iOS 27 lays the page out short of the
             // bottom safe area, which would cut the cards off above bare glass
             // until it lands. The sheet still clips them at its own edge.
             .scrollClipDisabled(!isEmbedded)
+            // Over the details, under the time card
+            .detailsCameraFeed(camera)
             .safeAreaInset(edge: .top, spacing: 0) {
                 Group {
                     if isExpanded {
-                        StickyTimeCard(
-                            cityName: cityName,
-                            timeZoneIdentifier: timeZoneIdentifier,
-                            cityIdentifier: cityIdentifier,
-                            currentDate: currentDate,
-                            timeOffset: timeOffset,
-                            weather: currentWeather,
-                            skyWeatherCondition: weatherConditionForSky,
-                            dateFormat: dateFormat
-                        )
-                        .padding(.horizontal, 16)
-                        // Beside the list, level with its first card
-                        // (the list starts 24pt down)
-                        .padding(.top, isEmbedded ? 24 : 8)
-                        // Kept while the card is out of sight, behind another
-                        // tab: back on screen in the same place, it isn't
-                        // reported again
-                        .onGeometryChange(for: CGFloat.self) { proxy in
-                            proxy.frame(in: .global).maxY
-                        } action: { bottom in
-                            timeCardBottom = bottom
-                            onTimeCardBottomChanged(bottom)
-                        }
-                        .transition(.blurReplace())
+                        timeCard
+                            // To the middle of the sheet over the camera
+                            .detailsCameraTimeCard(camera)
+                            .padding(.horizontal, 16)
+                            .frame(maxWidth: columnWidth)
+                            // Beside the list, level with its first card
+                            // (the list starts 24pt down)
+                            .padding(.top, isEmbedded ? 24 : 8)
+                            // Kept while the card is out of sight, behind
+                            // another tab: back on screen in the same place,
+                            // it isn't reported again
+                            .onGeometryChange(for: CGFloat.self) { proxy in
+                                proxy.frame(in: .global).maxY
+                            } action: { bottom in
+                                timeCardBottom = bottom
+                                onTimeCardBottomChanged(bottom)
+                            }
+                            .transition(.blurReplace())
                     }
                 }
                 .animation(.bouncy(), value: currentDetent)
             }
-            .frame(maxWidth: columnWidth)
-            .frame(maxWidth: .infinity)
+            // The time card's way to the middle of the sheet is measured here
+            .detailsCameraPage(camera)
             .background {
                 sheetSkyBackground
             }
@@ -456,11 +570,12 @@ struct SunriseSunsetSheet: View {
             // The detail pane sits on HomeView's sky background
             .clearNavigationBackground(isEmbedded)
             .navigationBarTitleDisplayMode(.inline)
-            .scrollEdgeEffectStyle(.soft, for: .top)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
             .onAppear {
                 currentDate = initialDate
                 isWeatherExpanded = storedWeatherExpanded
                 isMoonPhasesExpanded = storedMoonPhasesExpanded
+                isSeasonsExpanded = storedSeasonsExpanded
                 refreshAstronomyData(force: true, referenceDate: initialDate)
             }
             .task(id: cityIdentifier) {
@@ -472,11 +587,10 @@ struct SunriseSunsetSheet: View {
                 guard showWeather else { return }
                 await weatherManager.getWeather(for: cityIdentifier)
                 weatherLoadAttempted = true
-                await weatherManager.getRecentPressureTrends(for: cityIdentifier)
             }
             .onReceive(timer) { now in
                 let calendar = Calendar.current
-                if calendar.component(.minute, from: now) != calendar.component(.minute, from: currentDate) {
+                if !calendar.isDate(now, equalTo: currentDate, toGranularity: .minute) {
                     currentDate = now
                     refreshAstronomyData(referenceDate: now)
                 }
@@ -498,58 +612,80 @@ struct SunriseSunsetSheet: View {
                 if newValue == .large && hapticEnabled {
                     UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
                 }
+                // The camera is the large sheet's alone
+                if newValue != .large {
+                    camera.close()
+                }
             }
             .toolbar {
                 
                 if !isEmbedded {
-                    ToolbarItem(placement: .principal) {
-                        VStack(spacing: 2) {
-                            Text(cityName)
-                                .font(.headline)
-                                .foregroundStyle(.primary)
-                            
-                            let adjustedDate = currentDate.addingTimeInterval(timeOffset)
-                            Text(adjustedDate.formattedDate(
-                                style: dateStyle,
-                                timeZone: TimeZone(identifier: timeZoneIdentifier) ?? TimeZone.current
-                            ))
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(.secondary)
-                        }
-                    }
-                    
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button(action: {
-                            if hapticEnabled {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    // The camera leaves only its own menu up here, under the
+                    // sheet's grabber
+                    if !camera.isOn {
+                        ToolbarItem(placement: .principal) {
+                            VStack(spacing: 2) {
+                                Text(cityName)
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                
+                                let adjustedDate = currentDate.addingTimeInterval(timeOffset)
+                                Text(adjustedDate.formattedDate(
+                                    style: dateStyle,
+                                    timeZone: TimeZone(identifier: timeZoneIdentifier) ?? TimeZone.current
+                                ))
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.secondary)
                             }
-                            dismiss()
-                        }) {
-                            Image(systemName: "xmark")
                         }
-                    }
 
-                    // Reset scroll time. The detail pane leaves this to the
-                    // list's Slide to Adjust bar.
-                    if showsResetButton {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button(action: {
                                 if hapticEnabled {
-                                    UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                 }
-                                NotificationCenter.default.post(name: NSNotification.Name("ResetScrollTime"), object: nil)
-                            } label: {
-                                Image(systemName: "arrow.counterclockwise")
-                                    .fontWeight(.semibold)
-                                    .foregroundStyle(.black)
+                                dismiss()
+                            }) {
+                                Image(systemName: "xmark")
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.white)
+                        }
+
+                        // Reset scroll time. The detail pane leaves this to the
+                        // list's Slide to Adjust bar.
+                        if showsResetButton {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button {
+                                    if hapticEnabled {
+                                        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                                    }
+                                    NotificationCenter.default.post(name: NSNotification.Name("ResetScrollTime"), object: nil)
+                                } label: {
+                                    Image(systemName: "arrow.counterclockwise")
+                                        .fontWeight(.semibold)
+                                        .foregroundStyle(.black)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(.white)
+                            }
                         }
                     }
 
                     ToolbarItem(placement: .topBarTrailing) {
-                        sunCompassButton
+                        if camera.isOn {
+                            // Where the Clock tab's camera has its own
+                            DetailsCameraMenu(camera: camera)
+                        } else {
+                            sunCompassButton
+                        }
+                    }
+
+                    // The detail pane has the list's context menus beside it
+                    if !camera.isOn {
+                        ToolbarItem(placement: .bottomBar) {
+                            shareMenu
+                        }
+
+                        ToolbarSpacer(.flexible, placement: .bottomBar)
                     }
                 } else if splitAxis == .vertical {
                     // Beside the list it opens from the list's vertical bar
@@ -558,8 +694,12 @@ struct SunriseSunsetSheet: View {
                     }
                 }
             }
-            .presentationDetents(largeDetentOnly ? [.large] : [.medium, .large], selection: $currentDetent)
+            // The camera is the large detent's alone, and holds the sheet there
+            .presentationDetents(largeDetentOnly || camera.isOn ? [.large] : [.medium, .large], selection: $currentDetent)
             .presentationDragIndicator(.visible)
+            // Before the sheets and the cover, whose own weather keeps moving.
+            // The camera hides the details' own.
+            .weatherPaused(isCoveredByPresentation || camera.isOn)
             .sheet(isPresented: $showMoonPhaseView) {
                 MoonPhaseView(
                     cityName: cityName,
@@ -573,6 +713,14 @@ struct SunriseSunsetSheet: View {
             }
             .sheet(isPresented: $showDaylightSheet) {
                 DaylightSheet(
+                    timeZoneIdentifier: timeZoneIdentifier,
+                    cityIdentifier: cityIdentifier,
+                    timeOffset: timeOffset,
+                    dateFormat: dateFormat
+                )
+            }
+            .sheet(isPresented: $showGoldenHourSheet) {
+                GoldenHourSheet(
                     timeZoneIdentifier: timeZoneIdentifier,
                     cityIdentifier: cityIdentifier,
                     timeOffset: timeOffset
@@ -589,17 +737,36 @@ struct SunriseSunsetSheet: View {
                     .navigationTransition(.zoom(sourceID: Self.dstZoomSourceID, in: dstZoomNamespace))
                 }
             }
+            .sheet(item: $shownWeatherInstrument) { instrument in
+                WeatherInstrumentSheet(
+                    instrument: instrument,
+                    timeZoneIdentifier: timeZoneIdentifier,
+                    cityIdentifier: cityIdentifier,
+                    canGoLive: cityName == String(localized: "Local")
+                )
+            }
             .fullScreenCover(isPresented: $showSunCompass) {
                 SunCompassView(
                     cityName: cityName,
                     timeZoneIdentifier: timeZoneIdentifier,
                     cityIdentifier: cityIdentifier,
                     timeOffset: timeOffset,
-                    weatherCondition: weatherConditionForSky,
                     canGoLive: cityName == String(localized: "Local")
                 )
             }
+            .fullScreenCover(item: $cityShareData) { share in
+                CityShareAsImageView(share: share)
+            }
         }
+        .detailsCameraSheet(camera, onOpen: onCameraOpened)
+    }
+}
+
+/// The sticky time card as a button. Its glass already answers a press, so
+/// the style adds nothing of its own, where the plain one would dim the card.
+private struct TimeCardButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
     }
 }
 

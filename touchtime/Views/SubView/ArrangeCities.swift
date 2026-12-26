@@ -12,7 +12,6 @@ struct ArrangeListView: View {
     @Binding var showSheet: Bool
     @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("showLocalTime") private var showLocalTimeInHome = true
-    @AppStorage("customLocalName") private var customLocalName = ""
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("showWhatsNewLongpressCollection") private var showWhatsNewLongpressCollection = true
     @AppStorage("hasLifetimeAccess") private var hasLifetimeAccess = false
@@ -28,7 +27,6 @@ struct ArrangeListView: View {
     @State private var collections: [CityCollection] = []
     @State private var showAddCollectionAlert = false
     @State private var newCollectionName = ""
-    @State private var showCopyToCitiesMenu: WorldClock?
     @State private var expandedCollections: Set<UUID> = []
     @State private var showRenameCollectionAlert = false
     @State private var collectionToRename: CityCollection?
@@ -45,20 +43,6 @@ struct ArrangeListView: View {
     
     var hasReachedFreeCollectionLimit: Bool {
         !hasLifetimeAccess && collections.count >= Self.freeCollectionLimit
-    }
-    
-    // Get local city name from timezone
-    var localCityName: String {
-        let identifier = TimeZone.current.identifier
-        let components = identifier.split(separator: "/")
-        let cityName: String
-        if components.count >= 2 {
-            cityName = components.last!.replacingOccurrences(of: "_", with: " ")
-        } else {
-            cityName = identifier
-        }
-        // Return localized city name
-        return String(localized: String.LocalizationValue(cityName))
     }
     
     // Format time for display
@@ -150,17 +134,6 @@ struct ArrangeListView: View {
                 let impactFeedback = UIImpactFeedbackGenerator(style: .light)
                 impactFeedback.impactOccurred()
             }
-        }
-    }
-    
-    // Delete collection
-    func deleteCollection(at offsets: IndexSet) {
-        collections.remove(atOffsets: offsets)
-        saveCollections()
-        
-        if hapticEnabled {
-            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-            impactFeedback.impactOccurred()
         }
     }
     
@@ -491,6 +464,13 @@ struct ArrangeListView: View {
                                     Spacer()
                                     Text("\(itemCount(in: collection))")
                                         .foregroundStyle(.secondary)
+                                    
+                                    // Drag hint, once there's more than one to order
+                                    if collections.count > 1 {
+                                        Image(systemName: "line.3.horizontal")
+                                            .font(.title3)
+                                            .foregroundStyle(.tertiary)
+                                    }
                                 }
                                 .contentShape(Rectangle())
                                 .contextMenu {
@@ -511,6 +491,17 @@ struct ArrangeListView: View {
                                         Label(String(localized: "Delete"), systemImage: "xmark.circle")
                                     }
                                 }
+                            }
+                        }
+                        // Sets the order of the collections in Home's menu and
+                        // on Apple Watch
+                        .onMove { source, destination in
+                            collections.move(fromOffsets: source, toOffset: destination)
+                            saveCollections()
+                            
+                            if hapticEnabled {
+                                let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                                impactFeedback.impactOccurred()
                             }
                         }
                     }
@@ -686,8 +677,15 @@ struct ArrangeListView: View {
                             Button(role: .destructive) {
                                 withAnimation {
                                     worldClocks.removeAll { $0.id == clock.id }
+                                    // From the collections too, in this screen's
+                                    // own copy of them: the next save here would
+                                    // undo a change made through `CollectionsStore`
+                                    for index in collections.indices {
+                                        collections[index].cities.removeAll { $0.id == clock.id }
+                                    }
                                 }
                                 saveWorldClocks()
+                                saveCollections()
                                 if hapticEnabled {
                                     let impactFeedback = UIImpactFeedbackGenerator(style: .light)
                                     impactFeedback.impactOccurred()

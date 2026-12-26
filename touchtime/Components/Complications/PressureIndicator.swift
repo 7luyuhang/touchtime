@@ -15,7 +15,6 @@ import SwiftUI
 import WeatherKit
 
 struct PressureIndicator: View {
-    let timeZone: TimeZone
     /// What the city's place is looked up by: `timeZone`'s identifier,
     /// unless the city is another one in that zone.
     let cityIdentifier: String
@@ -23,6 +22,7 @@ struct PressureIndicator: View {
     let useMaterialBackground: Bool
 
     @EnvironmentObject private var weatherManager: WeatherManager
+    @Environment(\.complicationDrawsGlass) private var drawsGlass
     @State private var displayedAngle: Double = 0
 
     // The scale covers standard pressure ± 40 hPa, deep lows to strong highs;
@@ -35,7 +35,6 @@ struct PressureIndicator: View {
     private static let glowHalfSpread: Double = 55
 
     init(timeZone: TimeZone = .current, size: CGFloat = 100, useMaterialBackground: Bool = false, cityIdentifier: String? = nil) {
-        self.timeZone = timeZone
         self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground
@@ -72,7 +71,7 @@ struct PressureIndicator: View {
                     .background(
                         Circle()
                             .fill(Color.black.opacity(0.10))
-                            .glassEffect(.clear)
+                            .glassEffect(drawsGlass ? .clear : .identity)
                     )
             }
 

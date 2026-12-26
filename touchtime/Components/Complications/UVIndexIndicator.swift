@@ -9,7 +9,6 @@ import SwiftUI
 import WeatherKit
 
 struct UVIndexIndicator: View {
-    let timeZone: TimeZone
     /// What the city's place is looked up by: `timeZone`'s identifier,
     /// unless the city is another one in that zone.
     let cityIdentifier: String
@@ -17,9 +16,9 @@ struct UVIndexIndicator: View {
     let useMaterialBackground: Bool
 
     @EnvironmentObject private var weatherManager: WeatherManager
+    @Environment(\.complicationDrawsGlass) private var drawsGlass
 
     init(timeZone: TimeZone = .current, size: CGFloat = 100, useMaterialBackground: Bool = false, cityIdentifier: String? = nil) {
-        self.timeZone = timeZone
         self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground
@@ -56,7 +55,7 @@ struct UVIndexIndicator: View {
                     .background(
                         Circle()
                             .fill(Color.black.opacity(0.10))
-                            .glassEffect(.clear)
+                            .glassEffect(drawsGlass ? .clear : .identity)
                     )
             }
 

@@ -12,7 +12,7 @@ import UIKit
 struct CountdownCard: View {
     let countdown: WatchCountdown
     let now: Date
-    /// The unit its card on iPhone counts in.
+    /// The unit the list counts in.
     let unit: CountdownUnit
     /// Between the title and the count.
     var spacing: CGFloat = 16
@@ -55,7 +55,7 @@ struct CountdownCard: View {
     }
 }
 
-/// A countdown's count, in the unit its card on iPhone counts in.
+/// A countdown's count, in the unit the list counts in.
 struct CountdownDays: View {
     enum Size {
         /// As big as a city's time in the list.
@@ -69,8 +69,8 @@ struct CountdownDays: View {
     let countdown: WatchCountdown
     let now: Date
     var size: Size = .list
-    /// The unit its card on iPhone counts in, or the one a tap on its
-    /// details switched it to.
+    /// The unit the list counts in, or the one a tap on its details
+    /// switched it to.
     let unit: CountdownUnit
 
     @Environment(\.fontResolutionContext) private var fontResolutionContext

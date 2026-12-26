@@ -10,7 +10,7 @@ import Foundation
 /// A finished stopwatch session: the time on the stopwatch and its laps at
 /// the moment it was reset, here or on the Apple Watch. Listed in the
 /// Stopwatch sheet.
-struct StopwatchRecord: Identifiable, Codable, Equatable {
+struct StopwatchRecord: Identifiable, Codable, Hashable {
     let id: UUID
     /// When the stopwatch was reset, ending the session.
     let recordedAt: Date

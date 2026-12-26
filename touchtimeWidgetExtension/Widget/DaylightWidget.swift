@@ -36,12 +36,11 @@ struct DaylightWidgetProvider: AppIntentTimelineProvider {
     // Only honour the configured city if it still exists in the app's saved
     // list; otherwise (deleted in the app) fall back to the first saved city.
     private func resolveCity(for configuration: DaylightWidgetIntent) -> CityEntity? {
-        let savedCities = SharedWidgetStore.loadWorldClocks().map { CityEntity(clock: $0) }
-        if let selected = configuration.city,
-           savedCities.contains(where: { $0.id == selected.id }) {
-            return selected
-        }
-        return savedCities.first
+        let clocks = SharedWidgetStore.loadWorldClocks()
+        let clock = configuration.city.flatMap {
+            SharedWidgetStore.worldClock(forWidgetCityId: $0.id, in: clocks)
+        } ?? clocks.first
+        return clock.map { CityEntity(clock: $0) }
     }
 
     private func makeEntry(city: CityEntity?, date: Date) -> DaylightWidgetEntry {

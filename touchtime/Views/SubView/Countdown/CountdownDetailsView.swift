@@ -15,6 +15,7 @@ import PhotosUI
 struct CountdownDetailsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.locale) private var locale
     @Environment(CountdownStore.self) private var countdownStore
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("use24HourFormat") private var use24HourFormat = false
@@ -142,8 +143,8 @@ struct CountdownDetailsView: View {
         _isPinned = State(initialValue: initial?.isPinned ?? false)
         _repeatFrequency = State(initialValue: initial?.repeatFrequency ?? .never)
 
-        // Reminders default to 9:00 AM on the day of the event.
-        let defaultReminderTime = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: .now) ?? .now
+        // Reminders default to 9:00 AM local time on the day of the event.
+        let defaultReminderTime = CountdownItem.storedReminderTime(hour: 9, minute: 0, in: nil) ?? .now
         _reminderEnabled = State(initialValue: initial?.reminderTime != nil)
         _reminderTime = State(initialValue: initial?.reminderTime ?? defaultReminderTime)
         _reminderCity = State(initialValue: initial?.reminderCity)
@@ -196,7 +197,7 @@ struct CountdownDetailsView: View {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// Alert Type picker binding. Picking a type asks for that type's
+    /// Alert Type menu binding. Picking a type asks for that type's
     /// permission and goes back to the previous type when it is denied.
     /// The revert writes the state directly (not through this setter), so
     /// it never asks again: with both permissions denied, an onChange-based
@@ -219,6 +220,22 @@ struct CountdownDetailsView: View {
         )
     }
 
+    /// Checkmark of an Alert Type menu option. Checking it picks that type
+    /// through `reminderKindBinding`; unchecking the current type does
+    /// nothing, as in a picker.
+    private func reminderKindOptionBinding(_ kind: CountdownItem.ReminderKind) -> Binding<Bool> {
+        Binding(
+            get: {
+                reminderKind == kind
+            },
+            set: { isOn in
+                if isOn {
+                    reminderKindBinding.wrappedValue = kind
+                }
+            }
+        )
+    }
+
     /// The selectable "remind me X days before" choices.
     private static let reminderLeadDayOptions = [1, 2, 3, 7]
 
@@ -227,6 +244,15 @@ struct CountdownDetailsView: View {
         days == 1
             ? String(localized: "1 Day")
             : String(format: String(localized: "%d Days"), days)
+    }
+
+    /// Subtitle under an Alert Type option. Only Alarm has one: people
+    /// know what a notification does, not how an alarm differs from it.
+    private func reminderKindSubtitle(_ kind: CountdownItem.ReminderKind) -> String? {
+        switch kind {
+        case .notification: nil
+        case .alarm: String(localized: "Rings even in Silent mode or Focus")
+        }
     }
 
     /// A reminder time as the section writes it, honouring the 24-hour
@@ -247,14 +273,14 @@ struct CountdownDetailsView: View {
 
     /// Reminder time for the footer, on the reminder city's clock.
     private var reminderTimeString: String {
-        formattedReminderTime(reminderTime, in: CountdownItem.reminderTimeZone(for: reminderCity))
+        formattedReminderTime(reminderTime, in: CountdownItem.reminderStorageTimeZone(for: reminderCity))
     }
 
     /// When the reminder goes off: its time on the reminder city's clock,
     /// on the reminder day.
     private var reminderDate: Date {
         var calendar = Calendar.current
-        calendar.timeZone = CountdownItem.reminderTimeZone(for: reminderCity)
+        calendar.timeZone = CountdownItem.reminderStorageTimeZone(for: reminderCity)
         let time = calendar.dateComponents([.hour, .minute], from: reminderTime)
         return CountdownItem.reminderDate(on: reminderDay, hour: time.hour ?? 9, minute: time.minute ?? 0, in: reminderCity) ?? reminderTime
     }
@@ -549,16 +575,38 @@ struct CountdownDetailsView: View {
 
                         // How the reminder arrives: a notification, or an
                         // alarm scheduled through the app's Alarms (AlarmKit).
-                        Picker(selection: reminderKindBinding) {
-                            ForEach(CountdownItem.ReminderKind.allCases, id: \.self) { kind in
-                                Text(kind.displayName)
-                                    .tag(kind)
-                            }
-                        } label: {
+                        // A Menu rather than a menu-style Picker, whose
+                        // options show no subtitle; like Repeat, the label
+                        // copies the picker's value-plus-chevron look.
+                        HStack {
                             Text(String(localized: "Alert Type"))
+
+                            Spacer()
+
+                            Menu {
+                                ForEach(CountdownItem.ReminderKind.allCases, id: \.self) { kind in
+                                    // Toggles keep the picker's checkmark. Name and
+                                    // subtitle as separate views: the menu shows
+                                    // the second as the subtitle.
+                                    Toggle(isOn: reminderKindOptionBinding(kind)) {
+                                        Text(kind.displayName)
+                                        if let subtitle = reminderKindSubtitle(kind) {
+                                            Text(subtitle)
+                                        }
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(reminderKind.displayName)
+                                        .contentTransition(.numericText())
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.footnote.weight(.semibold))
+                                }
+                                .animation(.spring(), value: reminderKind)
+                            }
+                            // The label takes the tint, as the menu picker did.
+                            .tint(.secondary)
                         }
-                        .pickerStyle(.menu)
-                        .tint(.secondary)
                     }
                 } footer: {
                     if reminderEnabled {
@@ -1097,7 +1145,7 @@ struct CountdownDetailsView: View {
                             if let original {
                                 // "Created on ..." as the section header so it
                                 // renders in the small secondary menu style.
-                                Section(String(format: String(localized: "Created on %@"), original.createdAt.formatted(.dateTime.year().month().day()))) {
+                                Section(String(format: String(localized: "Created on %@"), original.createdAt.formatted(.dateTime.year().month().day().locale(locale)))) {
                                     Menu {
                                         Button(role: .destructive) {
                                             onDelete?()
@@ -1311,7 +1359,7 @@ struct CountdownDetailsView: View {
             Menu {
                 // "Paused on ..." as the section header so it renders in
                 // the small secondary menu style, like "Created on ...".
-                Section(String(format: String(localized: "Paused on %@"), draftPausedAt.formatted(.dateTime.year().month().day()))) {
+                Section(String(format: String(localized: "Paused on %@"), draftPausedAt.formatted(.dateTime.year().month().day().locale(locale)))) {
                     Toggle(isOn: pauseBinding) {
                         Label(String(localized: "Paused"), systemImage: "pause.circle")
                     }

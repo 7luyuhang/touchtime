@@ -16,6 +16,10 @@ struct CompassDialLayout {
     static let lineWidth: CGFloat = 1
 
     let diameter: CGFloat
+    /// How far the sun compass's moon track has opened inside its sun track:
+    /// from 0, not at all, as on the other dials, to 1, the two as wide as
+    /// each other.
+    var moonTrackProgress: CGFloat = 0
 
     var center: CGPoint { CGPoint(x: diameter / 2, y: diameter / 2) }
     /// The dial's edge, inset to keep its line inside.
@@ -35,6 +39,24 @@ struct CompassDialLayout {
     /// Through the middle of the track, where the moon's or the sun's center runs.
     var trackRadius: CGFloat { trackOuterRadius - trackWidth / 2 }
 
+    /// The sun compass's sun, with room between it and the track's rings.
+    var sunDiameter: CGFloat { trackWidth * 0.6 }
+    /// The sun compass's sun track: the track, narrowing as the moon track
+    /// opens inside it.
+    var sunTrack: CompassTrack {
+        CompassTrack(
+            outerRadius: trackOuterRadius,
+            width: trackWidth + (splitTrackWidth - trackWidth) * moonTrackProgress
+        )
+    }
+    /// The sun compass's moon track, opening inside the sun track.
+    var moonTrack: CompassTrack {
+        CompassTrack(outerRadius: sunTrack.innerRadius, width: splitTrackWidth * moonTrackProgress)
+    }
+    /// Each of the sun compass's tracks with the moon's open: the sun just
+    /// inside its lines.
+    private var splitTrackWidth: CGFloat { sunDiameter + Self.lineWidth }
+
     /// `radius` from the center, `degrees` clockwise from the top.
     func point(atDegrees degrees: Double, radius: CGFloat) -> CGPoint {
         let angle = degrees * .pi / 180
@@ -42,11 +64,21 @@ struct CompassDialLayout {
     }
 }
 
+/// A track round the dial, which the sun or the moon travels in.
+struct CompassTrack {
+    let outerRadius: CGFloat
+    let width: CGFloat
+
+    var innerRadius: CGFloat { outerRadius - width }
+    /// Through its middle, where the sun's or the moon's center runs.
+    var radius: CGFloat { outerRadius - width / 2 }
+}
+
 // MARK: - Dial
 
 /// The dial's rings: N, E, S and W and the degrees between them around the
 /// outside, the N cut out of a disc, two small ticks between each two, and
-/// inside them the track.
+/// inside them the track, or the sun compass's sun and moon tracks.
 struct CompassDial: View, Animatable {
     private static let labelDegrees = Array(stride(from: 0, to: 360, by: 30))
     /// Every 10° between the labels.
@@ -96,7 +128,11 @@ struct CompassDial: View, Animatable {
     var body: some View {
         ZStack {
             Path { path in
-                for radius in [layout.edgeRadius, layout.trackOuterRadius, layout.trackInnerRadius] {
+                var radii = [layout.edgeRadius, layout.trackOuterRadius, layout.sunTrack.innerRadius]
+                if layout.moonTrack.width > 0 {
+                    radii.append(layout.moonTrack.innerRadius)
+                }
+                for radius in radii {
                     path.addEllipse(in: CGRect(
                         x: layout.center.x - radius,
                         y: layout.center.y - radius,

@@ -66,6 +66,9 @@ nonisolated enum WatchSyncKeys {
     static let startedTimer = "startedTimer"
     /// Or one removed from Recents there, for the iPhone's too.
     static let removedTimer = "removedTimer"
+    /// Or a JSON-encoded `[WatchRecentTimer]`: all of Recents there, removed
+    /// at once with Remove All, for the iPhone's too.
+    static let removedAllTimers = "removedAllTimers"
     /// Or a JSON-encoded `WatchStopwatchRecord`: the time on the stopwatch
     /// and its laps when it was reset there, for the iPhone's Stopwatch
     /// records.

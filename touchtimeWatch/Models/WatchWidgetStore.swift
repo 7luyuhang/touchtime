@@ -56,7 +56,7 @@ enum WatchWidgetStore {
     }
 
     /// The unit the countdowns count in: days, as in the app, until it has
-    /// copied the iPhone's.
+    /// copied its own.
     static var countdownUnit: CountdownUnit {
         defaults.string(forKey: countdownUnitKey).flatMap(CountdownUnit.init(rawValue:)) ?? .days
     }
@@ -95,8 +95,14 @@ enum WatchWidgetStore {
     }
 
     /// Copies the countdowns the iPhone sent and the unit they count in, and
-    /// has the widget show them.
+    /// has the widget show them. Not their covers, which are most of it, and
+    /// which only the app's details show.
     static func save(countdowns: [WatchCountdown], unit: CountdownUnit) {
+        let countdowns = countdowns.map { countdown in
+            var countdown = countdown
+            countdown.coverPhoto = nil
+            return countdown
+        }
         guard countdowns != savedCountdowns || unit.rawValue != defaults.string(forKey: countdownUnitKey) else { return }
         defaults.set(try? JSONEncoder().encode(countdowns), forKey: countdownsKey)
         defaults.set(unit.rawValue, forKey: countdownUnitKey)

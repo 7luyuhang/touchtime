@@ -6,15 +6,19 @@
 import CoreLocation
 import Observation
 
-/// Which way the iPhone faces, for the sun compass. It only updates between
-/// `start()` and `stop()`, and asks for location access the first time it
-/// starts, which true north needs.
+/// Which way the iPhone faces, for the sun and wind compasses, and where it
+/// is, for the wind there. It only updates between `start()` and `stop()`,
+/// and asks for location access the first time it starts, which true north
+/// needs.
 @Observable
 final class LiveHeading: NSObject, CLLocationManagerDelegate {
     /// Degrees clockwise from north that the top of the iPhone faces: from
     /// true north once it knows where it is, magnetic north until then or
     /// without location access. Nil before the first reading.
     private(set) var heading: Double?
+    /// Where the iPhone is, near enough for the wind. Nil before the first
+    /// fix, and without location access.
+    private(set) var location: CLLocation?
 
     @ObservationIgnored private let manager = CLLocationManager()
     @ObservationIgnored private var isRunning = false
@@ -22,7 +26,8 @@ final class LiveHeading: NSObject, CLLocationManagerDelegate {
     override init() {
         super.init()
         manager.delegate = self
-        // True north only needs to know roughly where the iPhone is
+        // True north only needs to know roughly where the iPhone is, and the
+        // forecast's wind doesn't change much over a few kilometers
         manager.desiredAccuracy = kCLLocationAccuracyKilometer
         manager.distanceFilter = 1000
         manager.headingFilter = 1
@@ -50,6 +55,12 @@ final class LiveHeading: NSObject, CLLocationManagerDelegate {
         // Granted after starting, as on the first run.
         if isRunning, manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways {
             manager.startUpdatingLocation()
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        if let latest = locations.last {
+            location = latest
         }
     }
 

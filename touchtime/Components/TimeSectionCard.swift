@@ -149,7 +149,7 @@ struct TimePreviewCard<OverlayContent: View>: View {
                     .fontDesign(.rounded)
                     .foregroundStyle(Color.white)
                     .frame(width: 20, height: 16)
-                    .background(.black.opacity(0.20), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .currentWeekdayBackground(in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                     .contentTransition(.numericText())
 
                 Text(weekdayDisplay.next)
@@ -164,6 +164,11 @@ struct TimePreviewCard<OverlayContent: View>: View {
                     .blendMode(.plusLighter)
                     .contentTransition(.numericText())
             }
+        } else if additionalTimeDisplay == "AM/PM" {
+            DayPeriodLabel(date: date, timeZone: resolvedTimeZone)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .blendMode(.plusLighter)
         } else {
             Text(additionalTimeText)
                 .font(.subheadline)
@@ -190,6 +195,18 @@ struct TimePreviewCard<OverlayContent: View>: View {
             return String(localized: "Sat")
         default:
             return ""
+        }
+    }
+}
+
+private extension View {
+    /// Glass from iOS 27, the same cutoff as the preview's complications.
+    @ViewBuilder
+    func currentWeekdayBackground(in shape: some Shape) -> some View {
+        if #available(iOS 27.0, *) {
+            glassEffect(.clear, in: shape)
+        } else {
+            background(.black.opacity(0.20), in: shape)
         }
     }
 }

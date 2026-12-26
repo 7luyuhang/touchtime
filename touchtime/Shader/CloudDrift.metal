@@ -181,6 +181,7 @@ static Layer layer(float2 p, float t, float threshold, float thinning, float2 to
 //            they're gone. On the way they break up into fewer and smaller
 //            clouds, and fade, rather than fading evenly across the view.
 //            Equal values leave them as they are.
+// `sideFade` the same along x, for clouds that thin out toward the right.
 [[ stitchable ]]
 half4 cloudDrift(float2 position,
                  half4 color,
@@ -192,11 +193,15 @@ half4 cloudDrift(float2 position,
                  half4 lit,
                  half4 shade,
                  float2 toLight,
-                 float2 fade)
+                 float2 fade,
+                 float2 sideFade)
 {
     float amount = clamp(cover, 0.0, 1.0);
     // 0 above where the clouds thin out, 1 where they're gone
     float thinning = fade.y > fade.x ? smoothstep(fade.x, fade.y, position.y) : 0.0;
+    if (sideFade.y > sideFade.x) {
+        thinning = max(thinning, smoothstep(sideFade.x, sideFade.y, position.x));
+    }
     // What's left of them fades as they go
     float presence = smoothstep(0.0, 0.2, amount) * float(color.a) * (1.0 - smoothstep(0.4, 1.0, thinning));
     if (presence <= 0.0) {

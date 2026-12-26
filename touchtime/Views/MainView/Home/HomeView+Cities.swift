@@ -6,30 +6,6 @@
 import SwiftUI
 
 extension HomeView {
-    // Get local city name from timezone
-    var localCityName: String {
-        let identifier = TimeZone.current.identifier
-        let components = identifier.split(separator: "/")
-        let cityName: String
-        if components.count >= 2 {
-            cityName = components.last!.replacingOccurrences(of: "_", with: " ")
-        } else {
-            cityName = identifier
-        }
-        // Return localized city name
-        return String(localized: String.LocalizationValue(cityName))
-    }
-    
-    // Get original city name from timezone identifier
-    func getOriginalCityName(from identifier: String) -> String {
-        let components = identifier.split(separator: "/")
-        if components.count >= 2 {
-            return components.last!.replacingOccurrences(of: "_", with: " ")
-        } else {
-            return String(components[0])
-        }
-    }
-    
     // Get localized city name for display (using WorldClock's localizedCityName property)
     func getLocalizedCityName(for clock: WorldClock) -> String {
         return clock.localizedCityName
@@ -87,12 +63,15 @@ extension HomeView {
         }
         
         // Load saved selection
-        if !savedSelectedCollectionId.isEmpty,
-           let uuid = UUID(uuidString: savedSelectedCollectionId) {
+        if let uuid = UUID(uuidString: savedSelectedCollectionId),
+           collections.contains(where: { $0.id == uuid }) {
             selectedCollectionId = uuid
         } else {
-            // Clear selection if no saved ID
+            // Nothing saved, or the saved collection has since been deleted (e.g. in Arrange)
             selectedCollectionId = nil
+            if !savedSelectedCollectionId.isEmpty {
+                savedSelectedCollectionId = ""
+            }
         }
     }
     
@@ -185,5 +164,20 @@ extension HomeView {
 
         saveWorldClocks()
         saveCollections()
+    }
+
+    // Remove city from one collection only; it stays in All Cities and other collections
+    func removeCity(withId cityId: UUID, fromCollection collectionId: UUID) {
+        guard let collectionIndex = collections.firstIndex(where: { $0.id == collectionId }) else {
+            return
+        }
+
+        collections[collectionIndex].cities.removeAll { $0.id == cityId }
+        saveCollections()
+
+        if hapticEnabled {
+            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+            impactFeedback.impactOccurred()
+        }
     }
 }

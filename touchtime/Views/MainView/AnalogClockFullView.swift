@@ -16,17 +16,6 @@ import TipKit
 import Photos
 
 struct AnalogClockFullView: View {
-    private enum CameraPreviewFilter {
-        case standard
-        case blur
-        case blackAndWhite
-    }
-
-    private enum CameraFilterParameters {
-        static let blackAndWhiteSaturation = 0.0
-        static let blackAndWhiteContrast = 1.25
-    }
-
     // Regular width (the unfolded iPhone Duo, either way up): the clock, and
     // Slide to Adjust under it, stop at about a phone's width, leaving the
     // rest of the space to the digital time above and the controls below
@@ -37,6 +26,15 @@ struct AnalogClockFullView: View {
     // The folded iPhone Duo's screen is short for its width: the clock shrinks
     // so the digits above it and the controls below each keep at least this
     private static let foldedMinimumSectionHeight: CGFloat = 110
+    // Slide to Adjust is 52pt tall and 8pt off the bottom
+    private static let slideToAdjustHeight: CGFloat = 60
+    // On the open iPhone Duo in portrait, between the face circle and Slide
+    // to Adjust under it
+    private static let gapAboveSlideToAdjust: CGFloat = 16
+    // Open flat in portrait, the iPhone Duo's clock grows up past the fold,
+    // and the digits above it keep at least this, from the top of the screen:
+    // the navigation bar, the digits and what's under them, and the page dots
+    private static let flatMinimumDigitsPaneHeight: CGFloat = 300
 
     @Binding var worldClocks: [WorldClock]
     @Binding var timeOffset: TimeInterval
@@ -59,6 +57,7 @@ struct AnalogClockFullView: View {
     @State private var showSetTimerSheet = false
     @State private var showStopwatchRecordsSheet = false
     @State private var showCountdownSheet = false
+    @State private var showFocusTime = false
     @State private var showWidgetIntroSheet = false
     @State private var showAppleWatchIntroSheet = false
     @State private var showSettingsSheet = false
@@ -89,8 +88,12 @@ struct AnalogClockFullView: View {
     @StateObject private var cameraSessionController = CameraSessionController()
     /// The window is wider than tall: the open iPhone Duo in landscape
     @Environment(\.isWindowLandscape) private var isLandscape
+    /// The iPhone Duo is open flat, rather than partially open: in portrait
+    /// the clock then grows up past the fold
+    @Environment(\.isHingeFullyOpen) private var isHingeFullyOpen
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     
     @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("showLocalTime") private var showLocalTime = true
@@ -695,8 +698,9 @@ struct AnalogClockFullView: View {
     }
 
     /// Once the time is adjusted, Slide to Adjust floats the offset and its
-    /// reset button above itself, in the middle
-    private var showsTimeOffsetControls: Bool {
+    /// reset button above itself, in the middle. Asked with the offset from
+    /// a `TimeOffsetReader`, as this view's body stays clear of reading it.
+    private func showsTimeOffsetControls(timeOffset: TimeInterval) -> Bool {
         continuousScrollMode && timeOffset != 0 && !showScrollTimeButtons
     }
 
@@ -778,7 +782,11 @@ struct AnalogClockFullView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .contentTransition(.numericText())
+                // Hugs the name, up to 200pt. With the max width alone, the
+                // title without its menu (no timer set) stretches to fill
+                // any extra width the navigation bar gives it.
                 .frame(maxWidth: 200)
+                .fixedSize(horizontal: true, vertical: false)
 
             if hasConfiguredHomeTimer {
                 Image(systemName: "chevron.compact.right")
@@ -842,19 +850,34 @@ struct AnalogClockFullView: View {
     }
 
     /// On the open iPhone Duo the digital time takes a pane of its own:
-    /// beside the clock in landscape, and above the fold in portrait, flat or
+    /// beside the clock in landscape, and above it in portrait, flat or
     /// partially open. Only at regular width: the keyboard can leave the
-    /// folded iPhone Duo's window wider than it is tall.
+    /// folded iPhone Duo's window wider than it is tall. And only at regular
+    /// height: the largest iPhones are as wide in landscape, which they turn
+    /// to under Focus Time.
     private var splitAxis: Axis? {
-        guard #available(iOS 27.1, *), horizontalSizeClass == .regular else { return nil }
+        guard #available(iOS 27.1, *), horizontalSizeClass == .regular, verticalSizeClass == .regular else { return nil }
         return isLandscape ? .horizontal : .vertical
     }
 
     /// The open iPhone Duo in portrait, flat or partially open, where the
-    /// ellipsis and camera buttons leave the navigation bar for the top of
-    /// the clock's half below the fold, as on the List tab
+    /// ellipsis and camera buttons leave the navigation bar for just below
+    /// the fold, as on the List tab
     private var usesPortraitSplit: Bool {
         splitAxis == .vertical && !(displayedClocks.isEmpty && !showLocalTime)
+    }
+
+    /// Open flat in portrait, the iPhone Duo's clock grows up past the fold
+    /// until its face is as wide as Slide to Adjust under it, and the digits
+    /// keep what's left above: this much of the screen, from its top. Nil
+    /// while the split stays even about the fold: partially open, in
+    /// landscape, or when that already gives the clock as much room.
+    private func flatDigitsPaneHeight(screenHeight: CGFloat, bottomInset: CGFloat) -> CGFloat? {
+        guard splitAxis == .vertical, isHingeFullyOpen else { return nil }
+        let clockPaneHeight = Self.maximumClockWidth + Self.gapAboveSlideToAdjust
+            + Self.slideToAdjustHeight + bottomInset
+        let digitsPaneHeight = max(screenHeight - clockPaneHeight, Self.flatMinimumDigitsPaneHeight)
+        return digitsPaneHeight < screenHeight / 2 ? digitsPaneHeight : nil
     }
 
     /// Where the clouds over the top of the sky give out, in global
@@ -893,12 +916,8 @@ struct AnalogClockFullView: View {
     private var cameraControls: some View {
         AnalogClockCameraToolbarControls(
             isCameraBackgroundEnabled: isCameraBackgroundEnabled,
-            isStandardSelected: cameraPreviewFilter == .standard,
-            isBlurSelected: cameraPreviewFilter == .blur,
-            isBlackAndWhiteSelected: cameraPreviewFilter == .blackAndWhite,
-            onSelectStandard: { setCameraFilter(.standard) },
-            onSelectBlur: { setCameraFilter(.blur) },
-            onSelectBlackAndWhite: { setCameraFilter(.blackAndWhite) },
+            filter: cameraPreviewFilter,
+            onSelectFilter: setCameraFilter,
             onFlipCamera: handleCameraFlip,
             onEnableCamera: handleCameraToggle
         )
@@ -1006,6 +1025,13 @@ struct AnalogClockFullView: View {
             }) {
                 Label(String(localized: "Countdowns"), systemImage: "hourglass")
             }
+
+            Button(action: {
+                triggerMenuHaptic()
+                showFocusTime = true
+            }) {
+                Label(String(localized: "Focus Time"), systemImage: "camera.macro")
+            }
         }
 
         Divider()
@@ -1058,6 +1084,19 @@ struct AnalogClockFullView: View {
         }
         cameraSessionController.stopRunning()
         cameraSessionController.zoomFactor = 1
+    }
+
+    /// Stops the camera while nothing shows it, but leaves the background
+    /// enabled for when the clock is back. Also drops a toggle still under
+    /// way, so it can't start the camera meanwhile.
+    private func suspendCameraBackground() {
+        cameraWarmupTask?.cancel()
+        cameraWarmupTask = nil
+        cameraToggleTask?.cancel()
+        cameraToggleTask = nil
+        activeCameraRequestId = UUID()
+        isCameraPreparing = false
+        cameraSessionController.stopRunning()
     }
 
     private func handleCameraToggle() {
@@ -1171,6 +1210,14 @@ struct AnalogClockFullView: View {
         disableCameraBackground()
     }
 
+    /// Closes the camera behind the clock as the details sheet over it turns
+    /// into one itself, including a toggle that is still preparing: only one
+    /// camera runs at a time.
+    private func handleDetailsCameraOpened() {
+        guard isCameraBackgroundEnabled || isCameraPreparing else { return }
+        disableCameraBackground()
+    }
+
     private func handleCameraFlip() {
         triggerLightHaptic()
         cameraSessionController.flipCamera()
@@ -1193,38 +1240,12 @@ struct AnalogClockFullView: View {
         }
     }
 
-    private func hasPhotoLibraryAddAccess(_ status: PHAuthorizationStatus) -> Bool {
-        switch status {
-        case .authorized, .limited:
-            return true
-        case .notDetermined, .denied, .restricted:
-            return false
-        @unknown default:
-            return false
-        }
-    }
-
-    private func requestPhotoLibraryAddAccess() async -> Bool {
-        let currentStatus = PHPhotoLibrary.authorizationStatus(for: .addOnly)
-        if currentStatus != .notDetermined {
-            return hasPhotoLibraryAddAccess(currentStatus)
-        }
-
-        let updatedStatus = await withCheckedContinuation { continuation in
-            PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-                continuation.resume(returning: status)
-            }
-        }
-
-        return hasPhotoLibraryAddAccess(updatedStatus)
-    }
-
     private func handleCapturePhoto() {
         guard cameraSessionController.hasVideoFrame else { return }
         triggerLightHaptic()
 
         Task { @MainActor in
-            let hasPhotoAccess = await requestPhotoLibraryAddAccess()
+            let hasPhotoAccess = await PHPhotoLibrary.requestAddAccess()
             guard hasPhotoAccess else {
                 showCameraAlert(
                     title: String(localized: "Photo Access Needed"),
@@ -1284,7 +1305,7 @@ struct AnalogClockFullView: View {
                 )
             } else {
                 AnalogClockFaceView(
-                    date: context.date.addingTimeInterval(timeOffset),
+                    now: context.date,
                     timeOffset: $timeOffset,
                     showScrollTimeButtons: $showScrollTimeButtons,
                     selectedTimeZone: selectedTimeZone,
@@ -1311,7 +1332,7 @@ struct AnalogClockFullView: View {
     private func digitalTimeDisplay(isInOwnPane: Bool, centeringHeight: CGFloat? = nil) -> some View {
         DigitalTimeDisplayView(
             currentDate: currentDate,
-            timeOffset: timeOffset,
+            timeOffset: $timeOffset,
             selectedTimeZone: selectedTimeZone,
             use24HourFormat: use24HourFormat,
             weather: weatherManager.weatherData[selectedCityIdentifier],
@@ -1323,7 +1344,6 @@ struct AnalogClockFullView: View {
             timerIsPaused: homeTimerPaused,
             timerPausedRemainingSeconds: homeTimerPausedRemainingSeconds,
             timerIsAdjusting: isTimerCircleAdjusting,
-            onTimerTap: handleHomeTimerTap,
             onTimerConfigureTap: {
                 triggerMenuHaptic()
                 showSetTimerSheet = true
@@ -1371,48 +1391,57 @@ struct AnalogClockFullView: View {
             // Slide to Adjust)
             if selectedDisplayPage == .time,
                !isCameraBackgroundEnabled,
-               !(isAboveSlideToAdjust && showsTimeOffsetControls),
                selectedCityId != nil {
-                HStack(spacing: 4) {
-                    Image(systemName: "location.fill")
-                        .font(.footnote.weight(.medium))
-                    Text({
-                        if showTimeInsteadOfCityName {
-                            // Show "Local" when hands show time
-                            return String(localized: "Local")
-                        } else {
-                            // Show local time when hands show city names
-                            let formatter = DateFormatter()
-                            formatter.locale = Locale(identifier: "en_US_POSIX")
-                            formatter.timeZone = TimeZone.current
-                            if use24HourFormat {
-                                formatter.dateFormat = "HH:mm"
-                            } else {
-                                formatter.dateFormat = "h:mm"
-                            }
-                            return formatter.string(from: currentDate.addingTimeInterval(timeOffset))
-                        }
-                    }())
-                    .font(.subheadline.weight(.medium))
+                TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                    if !(isAboveSlideToAdjust && showsTimeOffsetControls(timeOffset: timeOffset)) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "location.fill")
+                                .font(.footnote.weight(.medium))
+                            Text({
+                                if showTimeInsteadOfCityName {
+                                    // Show "Local" when hands show time
+                                    return String(localized: "Local")
+                                } else {
+                                    // Show local time when hands show city names
+                                    let formatter = DateFormatter()
+                                    formatter.locale = Locale(identifier: "en_US_POSIX")
+                                    formatter.timeZone = TimeZone.current
+                                    if use24HourFormat {
+                                        formatter.dateFormat = "HH:mm"
+                                    } else {
+                                        formatter.dateFormat = "h:mm"
+                                    }
+                                    return formatter.string(from: currentDate.addingTimeInterval(timeOffset))
+                                }
+                            }())
+                            .font(.subheadline.weight(.medium))
 
-                    let additionalText = selectedAdditionalTimeText
-                    let shouldShowAdditionalText = showTimeInsteadOfCityName
-                        ? (additionalTimeDisplay == "Time Difference" && !additionalText.isEmpty)
-                        : (!additionalText.isEmpty || additionalTimeDisplay == "UTC")
-                    if shouldShowAdditionalText {
-                        Text("·")
-                            .font(.subheadline.weight(.medium))
-                        Text(additionalText)
-                            .font(.subheadline.weight(.medium))
-                            .contentTransition(.numericText())
-                            .animation(.smooth(duration: 0.25), value: additionalText)
+                            // For the local time beside it, not the city's
+                            if additionalTimeDisplay == "AM/PM", !showTimeInsteadOfCityName {
+                                DayPeriodLabel(date: currentDate.addingTimeInterval(timeOffset), timeZone: .current)
+                                    .font(.subheadline.weight(.medium))
+                            }
+
+                            let additionalText = selectedAdditionalTimeText
+                            let shouldShowAdditionalText = showTimeInsteadOfCityName
+                                ? (additionalTimeDisplay == "Time Difference" && !additionalText.isEmpty)
+                                : (!additionalText.isEmpty || additionalTimeDisplay == "UTC")
+                            if shouldShowAdditionalText {
+                                Text("·")
+                                    .font(.subheadline.weight(.medium))
+                                Text(additionalText)
+                                    .font(.subheadline.weight(.medium))
+                                    .contentTransition(.numericText())
+                                    .animation(.smooth(duration: 0.25), value: additionalText)
+                            }
+                        }
+                        .foregroundStyle(.secondary)
+                        .blendMode(.plusLighter)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .padding(.bottom, 16)
                     }
                 }
-                .foregroundStyle(.secondary)
-                .blendMode(.plusLighter)
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .padding(.bottom, 16)
             }
             Spacer()
         }
@@ -1438,6 +1467,9 @@ struct AnalogClockFullView: View {
             },
             onStopwatchTap: {
                 showStopwatchRecordsSheet = true
+            },
+            onFocusTimeTap: {
+                showFocusTime = true
             },
             onTimerResetTap: {
                 resetHomeTimer()
@@ -1469,19 +1501,22 @@ struct AnalogClockFullView: View {
             )
         }
         .overlay(alignment: .top) { // Zoom Slider
-            AnalogClockCameraZoomSlider(
-                // Gives way to the time offset controls, as the local time does
-                isVisible: isCameraBackgroundEnabled && !isCaptureButtonHidden && !showsTimeOffsetControls,
-                // The iPhone Duo, folded or open either way up
-                alignsWithButtonBottoms: isFolded || horizontalSizeClass == .regular,
-                zoomFactor: $cameraSessionController.zoomFactor,
-                zoomFactorRange: cameraSessionController.zoomFactorRange
-            )
+            TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                AnalogClockCameraZoomSlider(
+                    // Gives way to the time offset controls, as the local time does
+                    isVisible: isCameraBackgroundEnabled && !isCaptureButtonHidden
+                        && !showsTimeOffsetControls(timeOffset: timeOffset),
+                    // The iPhone Duo, folded or open either way up
+                    alignsWithButtonBottoms: isFolded || horizontalSizeClass == .regular,
+                    zoomFactor: $cameraSessionController.zoomFactor,
+                    zoomFactorRange: cameraSessionController.zoomFactorRange
+                )
+            }
         }
     }
 
     /// The digital time in a pane of its own on the open iPhone Duo, the left
-    /// column in landscape or the half above the fold in portrait. Under it is
+    /// column in landscape or the pane above the clock in portrait. Under it is
     /// what otherwise sits under the clock (lap history or the local time),
     /// centered between the subtitle and the page dots. The digits center in
     /// `centeringHeight` from the pane's top, by default the pane's height.
@@ -1515,46 +1550,51 @@ struct AnalogClockFullView: View {
 
     /// The open iPhone Duo's clock pane. Beside the digits in landscape: the
     /// face centered, level with the digits, and Slide to Adjust under it.
-    /// Below the fold in portrait: the face as large as fits above Slide to
-    /// Adjust. That's about the size of the folded screen's, so it takes the
-    /// folded screen's numbers and labels. There's no room left for the reset
-    /// button that floats above Slide to Adjust once the time is adjusted, so
-    /// it covers the bottom of the face. The ellipsis and camera buttons sit
-    /// in its top corners.
+    /// Below the digits in portrait: the face as large as fits above Slide to
+    /// Adjust. Partially open the pane starts at the fold, and that's about
+    /// the size of the folded screen's face, so it takes the folded screen's
+    /// numbers and labels. Open flat the pane runs `heightAboveFold` up past
+    /// the fold, for a face as wide as Slide to Adjust. Either way there's no
+    /// room left for the reset button that floats above Slide to Adjust once
+    /// the time is adjusted, so it covers the bottom of the face. The
+    /// ellipsis and camera buttons sit just below the fold, either side of
+    /// the face.
     ///
     /// The same views both ways up, so turning the iPhone moves the face and
     /// Slide to Adjust instead of building them anew mid-rotation.
-    private func clockPane(isBelowFold: Bool) -> some View {
+    private func clockPane(isBelowDigits: Bool, heightAboveFold: CGFloat = 0) -> some View {
         GeometryReader { pane in
-            // Slide to Adjust is 52pt tall and 8pt off the bottom
-            let controlsHeight: CGFloat = 60
             // Between the face circle and Slide to Adjust
-            let gapAboveControls: CGFloat = isBelowFold ? 16 : 0
+            let gapAboveControls: CGFloat = isBelowDigits ? Self.gapAboveSlideToAdjust : 0
             // The face circle is drawn 12pt inside the face's frame. Below the
-            // fold that empty band can run up past the top of the pane, toward
-            // the fold, and down into the gap above Slide to Adjust.
-            let clockFaceInset: CGFloat = isBelowFold ? 12 : 0
+            // digits that empty band can run up past the top of the pane and
+            // down into the gap above Slide to Adjust.
+            let clockFaceInset: CGFloat = isBelowDigits ? 12 : 0
             let size = min(
                 pane.size.width,
-                isBelowFold
-                    ? max(pane.size.height - controlsHeight - gapAboveControls + 2 * clockFaceInset, 0)
+                isBelowDigits
+                    ? max(pane.size.height - Self.slideToAdjustHeight - gapAboveControls + 2 * clockFaceInset, 0)
                     : pane.size.height,
-                Self.maximumClockWidth
+                // Below the digits it's the circle that stops at this width,
+                // as wide as Slide to Adjust
+                Self.maximumClockWidth + 2 * clockFaceInset
             )
 
             VStack(spacing: gapAboveControls) {
-                clockFace(size: size, isFolded: isBelowFold)
-                    .mask { clockPaneMask(isBelowFold: isBelowFold, clockFaceInset: clockFaceInset) }
+                // Smaller than beside the digits, the face takes the folded
+                // screen's numbers and labels
+                clockFace(size: size, isFolded: isBelowDigits && size < Self.maximumClockWidth)
+                    .mask { clockPaneMask(isBelowDigits: isBelowDigits, clockFaceInset: clockFaceInset) }
                     .padding(.vertical, -clockFaceInset)
                     // Beside the digits Slide to Adjust takes as much room
                     // below the face as is left above it, so it's centered
-                    .frame(maxHeight: .infinity, alignment: isBelowFold ? .center : .bottom)
+                    .frame(maxHeight: .infinity, alignment: isBelowDigits ? .center : .bottom)
                 scrollTimeControls()
-                    .frame(height: isBelowFold ? nil : (pane.size.height - size) / 2, alignment: .bottom)
+                    .frame(height: isBelowDigits ? nil : (pane.size.height - size) / 2, alignment: .bottom)
             }
             .frame(width: pane.size.width, height: pane.size.height)
             .overlay(alignment: .top) {
-                if isBelowFold {
+                if isBelowDigits {
                     // Where the List tab's navigation bar below the fold puts
                     // its buttons
                     HStack {
@@ -1566,20 +1606,20 @@ struct AnalogClockFullView: View {
                     }
                     .buttonStyle(BarGlassCircleButtonStyle())
                     .padding(.horizontal, 20)
-                    .padding(.top, 10)
+                    .padding(.top, heightAboveFold + 10)
                 }
             }
         }
     }
 
-    /// Below the fold the zoom slider runs over the bottom of the face, so in
-    /// camera mode the face fades out under it, gone from just above its
+    /// Below the digits the zoom slider runs over the bottom of the face, so
+    /// in camera mode the face fades out under it, gone from just above its
     /// ticks. `clockFaceInset` is the empty band around the face circle.
     /// Beside the digits the face shows in full.
-    private func clockPaneMask(isBelowFold: Bool, clockFaceInset: CGFloat) -> some View {
+    private func clockPaneMask(isBelowDigits: Bool, clockFaceInset: CGFloat) -> some View {
         ZStack {
             Color.black
-                .opacity(isBelowFold && isCameraBackgroundEnabled ? 0 : 1)
+                .opacity(isBelowDigits && isCameraBackgroundEnabled ? 0 : 1)
             VStack(spacing: 0) {
                 Color.black
                 LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
@@ -1589,6 +1629,22 @@ struct AnalogClockFullView: View {
                     .frame(height: clockFaceInset + 32)
             }
         }
+    }
+
+    /// A sheet or a full-screen cover, any of those `body` presents, is up
+    /// over the clock, whose rain and clouds hold still meanwhile. Not on the
+    /// open iPhone Duo, where a sheet can take just one half of the screen,
+    /// other than for Focus Time, which takes both.
+    private var isCoveredByPresentation: Bool {
+        if showFocusTime { return true }
+        guard splitAxis == nil else { return false }
+        let cityPresentations = showDetailsSheet || showMoonPhaseView || showShareSheet
+            || showArrangeListSheet || showTimeAdjustmentSheet
+        let toolPresentations = showSetAlarmSheet || showSetTimerSheet
+            || showStopwatchRecordsSheet || showCountdownSheet
+        let appPresentations = showSettingsSheet || showLifetimeStore
+            || showWidgetIntroSheet || showAppleWatchIntroSheet
+        return cityPresentations || toolPresentations || appPresentations
     }
 
     var body: some View {
@@ -1607,39 +1663,41 @@ struct AnalogClockFullView: View {
                 // around it is empty and reads as part of the gap above the clock.
                 let clockFaceInset: CGFloat = 12
                 let sectionHeight = (geometry.size.height - size) / 2
-                let displayDate = currentDate.addingTimeInterval(timeOffset)
                 // Where the clouds drawn over the sky give out, if any are
                 let drawnCloudsBottom = skyCloudsBottom(
                     faceTop: splitAxis == .horizontal
                         ? sideBySideFaceTop(in: geometry) + clockFaceInset
                         : geometry.frame(in: .global).minY + sectionHeight + clockFaceInset
                 )
-                let skyGradient = SkyColorGradient(
-                    date: displayDate,
-                    timeZoneIdentifier: selectedCityIdentifier,
-                    weatherCondition: weatherConditionForSky(at: selectedCityIdentifier)
-                )
+                // Whose sky it is, looked up here rather than on every frame
+                // of a scrub
+                let skyCityIdentifier = selectedCityIdentifier
+                let skyCityName = selectedCityName
+                let skyWeatherCondition = weatherConditionForSky(at: skyCityIdentifier)
                 
                 ZStack {
-                    // Background
-                    AnalogClockCameraBackgroundLayer(
-                        isCameraBackgroundEnabled: isCameraBackgroundEnabled,
-                        staticCameraFrame: staticCameraFrame,
-                        cameraSessionController: cameraSessionController,
-                        cameraSaturation: cameraPreviewFilter == .blackAndWhite
-                            ? CameraFilterParameters.blackAndWhiteSaturation
-                            : 1,
-                        cameraContrast: cameraPreviewFilter == .blackAndWhite
-                            ? CameraFilterParameters.blackAndWhiteContrast
-                            : 1,
-                        isBlurFilterEnabled: cameraPreviewFilter == .blur,
-                        showSkyDot: showSkyDot,
-                        skyGradient: skyGradient,
-                        cloudsBottom: drawnCloudsBottom,
-                        cloudVariation: selectedCityName,
-                        selectedTimeZoneIdentifier: selectedCityIdentifier,
-                        timeOffset: timeOffset
-                    )
+                    // Background: the sky at the adjusted time, the only part
+                    // of this screen's backdrop a scrub redraws
+                    TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                        AnalogClockCameraBackgroundLayer(
+                            isCameraBackgroundEnabled: isCameraBackgroundEnabled,
+                            staticCameraFrame: staticCameraFrame,
+                            cameraSessionController: cameraSessionController,
+                            cameraSaturation: cameraPreviewFilter.saturation,
+                            cameraContrast: cameraPreviewFilter.contrast,
+                            isBlurFilterEnabled: cameraPreviewFilter == .blur,
+                            showSkyDot: showSkyDot,
+                            skyGradient: SkyColorGradient(
+                                date: currentDate.addingTimeInterval(timeOffset),
+                                timeZoneIdentifier: skyCityIdentifier,
+                                weatherCondition: skyWeatherCondition
+                            ),
+                            cloudsBottom: drawnCloudsBottom,
+                            cloudVariation: skyCityName,
+                            selectedTimeZoneIdentifier: skyCityIdentifier,
+                            timeOffset: timeOffset
+                        )
+                    }
                     .overlay(alignment: .top) {
                         // Square darkening gradient at the top of the sky
                         if !isCameraBackgroundEnabled && showSkyDot {
@@ -1674,12 +1732,15 @@ struct AnalogClockFullView: View {
                         // full height so the digits and the face center on the
                         // screen, and the bottom inset given back at both ends
                         // keeps the dots and controls off the home indicator.
-                        // In portrait, flat or partially open, the digital
-                        // time above the fold, and the clock and Slide to
-                        // Adjust below it: the split spans the full height so
-                        // it stays even about the fold, the digits center on
-                        // the whole screen above it, under the navigation bar,
-                        // and the bottom inset is given back below the fold.
+                        // In portrait, partially open, the digital time above
+                        // the fold, and the clock and Slide to Adjust below
+                        // it: the split spans the full height so it stays
+                        // even about the fold, the digits center on the whole
+                        // screen above it, under the navigation bar, and the
+                        // bottom inset is given back below the fold. Open
+                        // flat, the clock takes more than its half for a
+                        // larger face, and the digits center on what's left
+                        // above it.
                         // One arrangement both ways up, so turning the iPhone
                         // moves the panes instead of building them anew
                         // mid-rotation.
@@ -1687,13 +1748,21 @@ struct AnalogClockFullView: View {
                         let bottomInset = geometry.safeAreaInsets.bottom
                         let screenHeight = geometry.size.height
                             + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom
+                        let flatDigitsHeight = flatDigitsPaneHeight(
+                            screenHeight: screenHeight,
+                            bottomInset: bottomInset
+                        )
                         ArrangementView {
-                            digitsPane(centeringHeight: isSideBySide ? nil : screenHeight / 2)
+                            digitsPane(centeringHeight: isSideBySide ? nil : flatDigitsHeight ?? screenHeight / 2)
                                 .padding(.vertical, isSideBySide ? bottomInset : 0)
+                                .splitArrangementLayoutRatio(flatDigitsHeight.map { $0 / screenHeight })
                         } secondary: {
-                            clockPane(isBelowFold: !isSideBySide)
-                                .padding(.top, isSideBySide ? bottomInset : 0)
-                                .padding(.bottom, bottomInset)
+                            clockPane(
+                                isBelowDigits: !isSideBySide,
+                                heightAboveFold: flatDigitsHeight.map { screenHeight / 2 - $0 } ?? 0
+                            )
+                            .padding(.top, isSideBySide ? bottomInset : 0)
+                            .padding(.bottom, bottomInset)
                         }
                         .arrangementViewStyle(.split.axes(isSideBySide ? .horizontal : .vertical))
                         .ignoresSafeArea(.container, edges: .vertical)
@@ -1751,7 +1820,7 @@ struct AnalogClockFullView: View {
                 finalizeHomeStopwatchIfLimitReached(at: now)
 
                 let calendar = Calendar.current
-                if calendar.component(.minute, from: now) != calendar.component(.minute, from: currentDate) {
+                if !calendar.isDate(now, equalTo: currentDate, toGranularity: .minute) {
                     currentDate = now
                 }
             }
@@ -1773,56 +1842,73 @@ struct AnalogClockFullView: View {
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ShowStopwatchSheet"))) { _ in
                 showStopwatchRecordsSheet = true
             }
+            // Before the sheets and the cover, whose own weather keeps moving
+            .weatherPaused(isCoveredByPresentation)
+            // The sheets that show the adjusted time read the offset through a
+            // TimeOffsetReader as well: read here once, it would have this
+            // view follow every scrub from then on
             .sheet(isPresented: $showDetailsSheet) {
                 if let cityId = selectedCityId,
                    let city = displayedClocks.first(where: { $0.id == cityId }) {
-                    SunriseSunsetSheet(
-                        cityName: city.localizedCityName,
-                        timeZoneIdentifier: city.timeZoneIdentifier,
-                        cityIdentifier: city.cityIdentifier,
-                        initialDate: currentDate,
-                        timeOffset: timeOffset
-                    )
+                    TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                        SunriseSunsetSheet(
+                            cityName: city.localizedCityName,
+                            timeZoneIdentifier: city.timeZoneIdentifier,
+                            cityIdentifier: city.cityIdentifier,
+                            initialDate: currentDate,
+                            timeOffset: timeOffset,
+                            onCameraOpened: handleDetailsCameraOpened
+                        )
+                    }
                     .environmentObject(weatherManager)
                 } else {
-                    SunriseSunsetSheet(
-                        cityName: String(localized: "Local"),
-                        timeZoneIdentifier: TimeZone.current.identifier,
-                        initialDate: currentDate,
-                        timeOffset: timeOffset
-                    )
+                    TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                        SunriseSunsetSheet(
+                            cityName: String(localized: "Local"),
+                            timeZoneIdentifier: TimeZone.current.identifier,
+                            initialDate: currentDate,
+                            timeOffset: timeOffset,
+                            onCameraOpened: handleDetailsCameraOpened
+                        )
+                    }
                     .environmentObject(weatherManager)
                 }
             }
             .sheet(isPresented: $showMoonPhaseView) {
-                MoonPhaseView(
-                    cityName: selectedCityName,
-                    timeZoneIdentifier: selectedTimeZone.identifier,
-                    cityIdentifier: selectedCityIdentifier,
-                    timeOffset: timeOffset
-                )
+                TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                    MoonPhaseView(
+                        cityName: selectedCityName,
+                        timeZoneIdentifier: selectedTimeZone.identifier,
+                        cityIdentifier: selectedCityIdentifier,
+                        timeOffset: timeOffset
+                    )
+                }
             }
             .sheet(isPresented: $showShareSheet) {
                 // Empty when there is no local time and no cities to share
                 if worldClocks.isEmpty && !showLocalTime {
                     ShareCitiesEmptyView()
                 } else {
-                    ShareCitiesSheet(
-                        worldClocks: $worldClocks,
-                        showSheet: $showShareSheet,
-                        currentDate: currentDate,
-                        timeOffset: timeOffset
-                    )
+                    TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                        ShareCitiesSheet(
+                            worldClocks: $worldClocks,
+                            showSheet: $showShareSheet,
+                            currentDate: currentDate,
+                            timeOffset: timeOffset
+                        )
+                    }
                     .environmentObject(weatherManager)
                 }
             }
             .sheet(isPresented: $showArrangeListSheet) {
-                ArrangeListView(
-                    worldClocks: $worldClocks,
-                    showSheet: $showArrangeListSheet,
-                    currentDate: currentDate,
-                    timeOffset: timeOffset
-                )
+                TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                    ArrangeListView(
+                        worldClocks: $worldClocks,
+                        showSheet: $showArrangeListSheet,
+                        currentDate: currentDate,
+                        timeOffset: timeOffset
+                    )
+                }
             }
             .onChange(of: showArrangeListSheet) { oldValue, newValue in
                 if oldValue && !newValue {
@@ -1848,6 +1934,24 @@ struct AnalogClockFullView: View {
             }
             .sheet(isPresented: $showCountdownSheet) {
                 CountdownSheet()
+            }
+            .fullScreenCover(isPresented: $showFocusTime) {
+                FocusTimeView(
+                    city: FocusTimeCity(displayedClocks.first { $0.id == selectedCityId }),
+                    worldClocks: worldClocks
+                )
+                .environmentObject(weatherManager)
+            }
+            .onChange(of: showFocusTime) { _, isShown in
+                // Not a disappearance to the clock, whose camera would go on
+                // behind it for as long as it's up
+                if isShown {
+                    suspendCameraBackground()
+                } else if isCameraBackgroundEnabled && scenePhase == .active {
+                    Task {
+                        _ = await cameraSessionController.startRunning()
+                    }
+                }
             }
             .sheet(isPresented: $showWidgetIntroSheet) {
                 WidgetIntroSheet()
@@ -1937,25 +2041,17 @@ struct AnalogClockFullView: View {
                 openCameraIfRequested()
             }
             .onDisappear {
-                cameraWarmupTask?.cancel()
-                cameraWarmupTask = nil
                 // Stop the capture session when leaving the Clock tab. Otherwise
                 // the camera (high preset + per-frame video output) keeps running
                 // on other tabs, draining battery and heating the device.
-                // Invalidate any in-flight toggle so it can't start the session on
-                // a hidden tab, while preserving `isCameraBackgroundEnabled` so the
-                // background resumes automatically in `onAppear`.
-                cameraToggleTask?.cancel()
-                cameraToggleTask = nil
-                activeCameraRequestId = UUID()
-                isCameraPreparing = false
-                cameraSessionController.stopRunning()
+                // The background resumes automatically in `onAppear`.
+                suspendCameraBackground()
             }
             .onChange(of: scenePhase) { oldValue, newValue in
                 if newValue == .active {
                     loadCollections()
                     ensureValidSelectedCity(in: displayedClocks)
-                    if isCameraBackgroundEnabled {
+                    if isCameraBackgroundEnabled && !showFocusTime {
                         Task {
                             _ = await cameraSessionController.startRunning()
                         }
@@ -2050,7 +2146,8 @@ struct DoubleTapClockFaceTip: Tip {
 
 // MARK: - Analog Clock Face View
 struct AnalogClockFaceView: View {
-    let date: Date
+    /// The time right now, which the face shows `timeOffset` away from.
+    let now: Date
     @Binding var timeOffset: TimeInterval
     @Binding var showScrollTimeButtons: Bool
     let selectedTimeZone: TimeZone
@@ -2095,6 +2192,13 @@ struct AnalogClockFaceView: View {
     
     private let doubleTapTip = DoubleTapClockFaceTip()
 
+    /// The adjusted time the face shows. Worked out here, from the offset
+    /// the face reads anyway, rather than handed in by the Clock tab's root
+    /// view, which stays clear of reading it (see `TimeOffsetReader`).
+    private var date: Date {
+        now.addingTimeInterval(timeOffset)
+    }
+
     private func angleDegrees(at location: CGPoint, in size: CGFloat) -> Double {
         let center = CGPoint(x: size / 2, y: size / 2)
         let dx = Double(location.x - center.x)
@@ -2117,8 +2221,8 @@ struct AnalogClockFaceView: View {
         guard let oldTimeZone = TimeZone(identifier: oldTimeZoneId),
               let newTimeZone = TimeZone(identifier: newTimeZoneId) else { return }
 
-        let oldOffset = Double(oldTimeZone.secondsFromGMT(for: originalDate))
-        let newOffset = Double(newTimeZone.secondsFromGMT(for: originalDate))
+        let oldOffset = Double(oldTimeZone.secondsFromGMT(for: now))
+        let newOffset = Double(newTimeZone.secondsFromGMT(for: now))
         let deltaDegrees = normalizedAngleDelta((newOffset - oldOffset) / 240.0)
         guard deltaDegrees != 0 else { return }
 
@@ -2395,20 +2499,10 @@ struct AnalogClockFaceView: View {
     }
 
     private func clockHandAngle(in timeZone: TimeZone) -> Double {
-        let baseTime = getTime(in: timeZone, at: originalDate)
+        let baseTime = getTime(in: timeZone, at: now)
         let hourAngle = Double(baseTime.hour) * 15.0
         let minuteAngle = Double(baseTime.minute) * 0.25
         return hourAngle + minuteAngle + clockHandTimeOffsetDegrees
-    }
-    
-    // Calculate angle for a given hour and minute
-    private func angleForTime(hour: Int, minute: Int) -> Double {
-        // 24-hour clock: full rotation = 24 hours
-        // 12 o'clock = 0 degrees (top)
-        // Each hour = 15 degrees (360/24)
-        let hourAngle = Double(hour) * 15.0
-        let minuteAngle = Double(minute) * 0.25 // 15 degrees per hour / 60 minutes
-        return hourAngle + minuteAngle - 90 // Adjust so 0 hours is at top
     }
     
     // Group non-selected world clocks by time - show only one city per unique time
@@ -2451,11 +2545,6 @@ struct AnalogClockFaceView: View {
         return result
     }
     
-    // 计算原始日期（不带偏移）
-    private var originalDate: Date {
-        date.addingTimeInterval(-timeOffset)
-    }
-    
     // Moon phase for the displayed day in the selected city, the same
     // day-level rule as the moon calendar (MoonDay). The moon's age is the
     // same everywhere on Earth and MoonAstronomy.snapshot costs
@@ -2493,10 +2582,7 @@ struct AnalogClockFaceView: View {
     var body: some View {
         ZStack {
             // Clock face background
-            Circle()
-                .fill(Color.black.opacity(0.25))
-                .glassEffect(.clear.interactive())
-                .frame(width: max(size - 24, 0), height: max(size - 24, 0))
+            ClockFaceGlass(diameter: max(size - 24, 0))
                 .contentShape(Circle())
                 .onTapGesture(count: 2) {
                     if hapticEnabled {
@@ -2556,7 +2642,7 @@ struct AnalogClockFaceView: View {
             if showArcIndicator && timeOffset != 0 {
                 TimeOffsetArcView(
                     timeOffset: timeOffset,
-                    currentDate: originalDate,
+                    currentDate: now,
                     timeZone: selectedTimeZone,
                     size: size
                 )
@@ -2572,24 +2658,26 @@ struct AnalogClockFaceView: View {
             if hasLifetimeAccess, showGoldenHour, let times = sunTimes,
                let goldenHourStartAngle = angleForDate(times.goldenHourStart),
                let goldenHourEndAngle = angleForDate(times.goldenHourEnd) {
-                // Golden hour arc fill
-                GoldenHourArcView(
-                    startAngle: goldenHourStartAngle,
-                    endAngle: goldenHourEndAngle,
-                    size: size
-                )
-                
-                // Golden hour start line
-                GoldenHourLineView(
-                    angle: goldenHourStartAngle,
-                    size: size
-                )
-                
-                // Golden hour end line
-                GoldenHourLineView(
-                    angle: goldenHourEndAngle,
-                    size: size
-                )
+                ResizedByScaling(size: size) { drawnSize in
+                    // Golden hour arc fill
+                    GoldenHourArcView(
+                        startAngle: goldenHourStartAngle,
+                        endAngle: goldenHourEndAngle,
+                        size: drawnSize
+                    )
+                    
+                    // Golden hour start line
+                    GoldenHourLineView(
+                        angle: goldenHourStartAngle,
+                        size: drawnSize
+                    )
+                    
+                    // Golden hour end line
+                    GoldenHourLineView(
+                        angle: goldenHourEndAngle,
+                        size: drawnSize
+                    )
+                }
             }
             
             // Sunrise and Sunset indicator lines with daylight arc
@@ -2597,25 +2685,27 @@ struct AnalogClockFaceView: View {
                 // Daylight arc fill between sunrise and sunset
                 if let sunriseAngle = angleForDate(times.sunrise),
                    let sunsetAngle = angleForDate(times.sunset) {
-                    DaylightArcView(
-                        sunriseAngle: sunriseAngle,
-                        sunsetAngle: sunsetAngle,
-                        size: size
-                    )
-                    
-                    // Sunrise line
-                    SunriseSunsetLineView(
-                        angle: sunriseAngle,
-                        size: size,
-                        isSunrise: true
-                    )
-                    
-                    // Sunset line
-                    SunriseSunsetLineView(
-                        angle: sunsetAngle,
-                        size: size,
-                        isSunrise: false
-                    )
+                    ResizedByScaling(size: size) { drawnSize in
+                        DaylightArcView(
+                            sunriseAngle: sunriseAngle,
+                            sunsetAngle: sunsetAngle,
+                            size: drawnSize
+                        )
+                        
+                        // Sunrise line
+                        SunriseSunsetLineView(
+                            angle: sunriseAngle,
+                            size: drawnSize,
+                            isSunrise: true
+                        )
+                        
+                        // Sunset line
+                        SunriseSunsetLineView(
+                            angle: sunsetAngle,
+                            size: drawnSize,
+                            isSunrise: false
+                        )
+                    }
                 }
             }
             
@@ -2821,7 +2911,6 @@ struct AnalogClockFaceView: View {
             Circle()
                 .fill(.white)
                 .frame(width: 8, height: 8)
-//                .glassEffect(.clear.tint(.white.opacity(0.25)))
         }
         .frame(width: size, height: size)
         .onChange(of: continuousScrollMode) { _, newValue in
@@ -2910,9 +2999,9 @@ struct ClockHandWithLabel: View {
         return color
     }
 
-    // Shorter on the folded iPhone Duo, and below the fold when it's open in
-    // portrait, where the smaller clock would otherwise leave the labels
-    // crowding the center
+    // Shorter on the folded iPhone Duo, and below the fold when it's partially
+    // open in portrait, where the smaller clock would otherwise leave the
+    // labels crowding the center
     private var labelLength: CGFloat {
         isFolded ? 80 : 95
     }
@@ -3370,10 +3459,10 @@ struct DigitalTimeDisplayView: View {
         case timer
     }
 
-    nonisolated private static let tabCoordinateSpaceName = "digital-time-display-tabs"
-
     let currentDate: Date
-    let timeOffset: TimeInterval
+    /// Only read by the Time page's digits and date, through a
+    /// `TimeOffsetReader`: a scrub redraws those two texts, not the pager.
+    @Binding var timeOffset: TimeInterval
     let selectedTimeZone: TimeZone
     let use24HourFormat: Bool
     let weather: CurrentWeather?
@@ -3385,7 +3474,6 @@ struct DigitalTimeDisplayView: View {
     let timerIsPaused: Bool
     let timerPausedRemainingSeconds: Int
     let timerIsAdjusting: Bool
-    let onTimerTap: () -> Void
     let onTimerConfigureTap: () -> Void
     let stopwatch: StopwatchSnapshot
     let onStopwatchTap: () -> Void
@@ -3405,7 +3493,7 @@ struct DigitalTimeDisplayView: View {
 
     init(
         currentDate: Date,
-        timeOffset: TimeInterval,
+        timeOffset: Binding<TimeInterval>,
         selectedTimeZone: TimeZone,
         use24HourFormat: Bool,
         weather: CurrentWeather?,
@@ -3417,7 +3505,6 @@ struct DigitalTimeDisplayView: View {
         timerIsPaused: Bool,
         timerPausedRemainingSeconds: Int,
         timerIsAdjusting: Bool,
-        onTimerTap: @escaping () -> Void,
         onTimerConfigureTap: @escaping () -> Void,
         stopwatch: StopwatchSnapshot,
         onStopwatchTap: @escaping () -> Void,
@@ -3428,7 +3515,7 @@ struct DigitalTimeDisplayView: View {
         onTimeTap: @escaping () -> Void
     ) {
         self.currentDate = currentDate
-        self.timeOffset = timeOffset
+        _timeOffset = timeOffset
         self.selectedTimeZone = selectedTimeZone
         self.use24HourFormat = use24HourFormat
         self.weather = weather
@@ -3440,7 +3527,6 @@ struct DigitalTimeDisplayView: View {
         self.timerIsPaused = timerIsPaused
         self.timerPausedRemainingSeconds = timerPausedRemainingSeconds
         self.timerIsAdjusting = timerIsAdjusting
-        self.onTimerTap = onTimerTap
         self.onTimerConfigureTap = onTimerConfigureTap
         self.stopwatch = stopwatch
         self.onStopwatchTap = onStopwatchTap
@@ -3449,10 +3535,6 @@ struct DigitalTimeDisplayView: View {
         self.isInOwnPane = isInOwnPane
         self.centeringHeight = centeringHeight
         self.onTimeTap = onTimeTap
-    }
-
-    private var adjustedDate: Date {
-        currentDate.addingTimeInterval(timeOffset)
     }
 
     private var hasConfiguredTimer: Bool {
@@ -3494,7 +3576,12 @@ struct DigitalTimeDisplayView: View {
         digitsBlockHeight(digitFontSize: digitFontSize(forAvailableHeight: height))
     }
 
-    private func formattedCurrentTime() -> String {
+    /// The time the Time page shows: the current one, `timeOffset` away.
+    private func adjustedDate(timeOffset: TimeInterval) -> Date {
+        currentDate.addingTimeInterval(timeOffset)
+    }
+
+    private func formattedTime(at date: Date) -> String {
         let formatter = DateFormatter()
         formatter.timeZone = selectedTimeZone
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -3503,11 +3590,11 @@ struct DigitalTimeDisplayView: View {
         } else {
             formatter.dateFormat = "h:mm"
         }
-        return formatter.string(from: adjustedDate)
+        return formatter.string(from: date)
     }
 
-    private func formattedDateText() -> String {
-        adjustedDate.formattedDate(style: dateStyle, timeZone: selectedTimeZone)
+    private func formattedDateText(at date: Date) -> String {
+        date.formattedDate(style: dateStyle, timeZone: selectedTimeZone)
     }
 
     private func timerRemainingSeconds(at date: Date) -> Int {
@@ -3556,13 +3643,15 @@ struct DigitalTimeDisplayView: View {
     private func timePage(digitFontSize: CGFloat) -> some View {
         VStack(spacing: 0) {
             Button(action: onTimeTap) {
-                Text(formattedCurrentTime())
-                    .font(.system(size: digitFontSize))
-                    .fontWeight(.light)
-                    .fontDesign(.rounded)
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                    .contentTransition(.numericText())
+                TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                    Text(formattedTime(at: adjustedDate(timeOffset: timeOffset)))
+                        .font(.system(size: digitFontSize))
+                        .fontWeight(.light)
+                        .fontDesign(.rounded)
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .contentTransition(.numericText())
+                }
             }
             .buttonStyle(.plain)
             .contentShape(Rectangle())
@@ -3574,11 +3663,13 @@ struct DigitalTimeDisplayView: View {
                         useCelsius: useCelsius
                     )
                 }
-                Text(formattedDateText())
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .blendMode(.plusLighter)
-                    .contentTransition(.numericText())
+                TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                    Text(formattedDateText(at: adjustedDate(timeOffset: timeOffset)))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .blendMode(.plusLighter)
+                        .contentTransition(.numericText())
+                }
             }
         }
     }
@@ -3647,8 +3738,9 @@ struct DigitalTimeDisplayView: View {
 
     @ViewBuilder
     private func stopwatchPage(digitFontSize: CGFloat) -> some View {
-        // Digits only redraw every frame while the stopwatch is running
-        TimelineView(.animation(paused: !stopwatch.isRunning)) { context in
+        // Digits only redraw while the stopwatch is running, as often as the
+        // hands on its face
+        TimelineView(.animation(minimumInterval: StopwatchClockFaceView.redrawInterval, paused: !stopwatch.isRunning)) { context in
             VStack(spacing: 0) {
                 Button(action: onStopwatchTap) {
                     Text(StopwatchTimeFormatter.string(from: stopwatch.elapsed(at: context.date)))
@@ -3662,7 +3754,7 @@ struct DigitalTimeDisplayView: View {
                         .blendMode(stopwatch.hasStarted ? .normal : .plusLighter)
                         // Roll the digits back to zero on Reset only. `hasStarted`
                         // also flips on Start, so the animation is nil for that
-                        // direction; per-frame TimelineView updates never animate.
+                        // direction; the TimelineView's own updates never animate.
                         .contentTransition(.numericText(countsDown: true))
                         .animation(
                             stopwatch.hasStarted ? nil : .spring(duration: 0.25),
@@ -3712,7 +3804,10 @@ struct DigitalTimeDisplayView: View {
         // between the subtitle and the clock face, and the digits halfway
         // between the navigation bar and the dots.
         GeometryReader { geometry in
-            let viewportMidX = geometry.size.width / 2
+            // Globally, as the pages measure themselves: next to a vertical
+            // bar on the leading edge (the iPhone Duo's left pane) the pager
+            // doesn't start at the window's edge
+            let viewportMidX = geometry.frame(in: .global).midX
             let digitFontSize = Self.digitFontSize(forAvailableHeight: geometry.size.height)
 
             VStack(spacing: 0) {
@@ -3720,24 +3815,15 @@ struct DigitalTimeDisplayView: View {
 
                 TabView(selection: $selectedPage) {
                     stopwatchPage(digitFontSize: digitFontSize)
-                        .edgeChromaticSwipeEffect(
-                            viewportMidX: viewportMidX,
-                            coordinateSpaceName: Self.tabCoordinateSpaceName
-                        )
+                        .edgeChromaticSwipeEffect(viewportMidX: viewportMidX)
                         .tag(DisplayPage.stopwatch)
 
                     timePage(digitFontSize: digitFontSize)
-                        .edgeChromaticSwipeEffect(
-                            viewportMidX: viewportMidX,
-                            coordinateSpaceName: Self.tabCoordinateSpaceName
-                        )
+                        .edgeChromaticSwipeEffect(viewportMidX: viewportMidX)
                         .tag(DisplayPage.time)
 
                     timerPage(digitFontSize: digitFontSize)
-                        .edgeChromaticSwipeEffect(
-                            viewportMidX: viewportMidX,
-                            coordinateSpaceName: Self.tabCoordinateSpaceName
-                        )
+                        .edgeChromaticSwipeEffect(viewportMidX: viewportMidX)
                         .tag(DisplayPage.timer)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
@@ -3767,7 +3853,6 @@ struct DigitalTimeDisplayView: View {
                         .padding(.bottom, 8)
                 }
             }
-            .coordinateSpace(name: Self.tabCoordinateSpaceName)
         }
         .onChange(of: hasConfiguredTimer) { oldValue, newValue in
             if !oldValue && newValue {

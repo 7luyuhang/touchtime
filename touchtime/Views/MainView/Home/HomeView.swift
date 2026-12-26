@@ -31,25 +31,6 @@ struct HomeView: View {
         let collectionPositions: [CollectionPosition]
     }
 
-    /// City whose card is being shared as an image. The time is fixed
-    /// when the menu item is tapped, so the share preview shows that
-    /// moment instead of ticking (and reseeding its stars) every second.
-    struct CityShareData: Identifiable {
-        let id = UUID()
-        let cityName: String
-        let timeZoneIdentifier: String
-        /// What the city's weather and sky are looked up by.
-        let cityIdentifier: String
-        /// Wall-clock time and Slide to Adjust offset at the tap.
-        let baseDate: Date
-        let timeOffset: TimeInterval
-
-        /// The time the card shows.
-        var date: Date {
-            baseDate.addingTimeInterval(timeOffset)
-        }
-    }
-
     /// Pinned countdown whose card is being shared as an image, with the
     /// scrubbed time at the tap so the share screen shows that moment.
     struct CountdownShareData: Identifiable {
@@ -66,7 +47,6 @@ struct HomeView: View {
     @State var currentDate = Date()
     @State var showingRenameAlert = false
     @State var renamingClockId: UUID? = nil
-    @State private var renamingLocalTime = false
     @State var newClockName = ""
     @State var originalClockName = ""
     @State var showingTimerRenameAlert = false
@@ -92,6 +72,10 @@ struct HomeView: View {
     // global coordinates. The clouds of the sky behind the panes stop there,
     // and the Clock tab's.
     @Binding var detailPaneTimeCardBottom: CGFloat?
+    // The same beside the list, where the clouds also stop at the detail
+    // pane's trailing edge, the fold, both in global coordinates
+    @State private var sideBySideTimeCardBottom: CGFloat?
+    @State private var detailPaneTrailing: CGFloat?
     // Bottom of the detail pane when stacked above the list, in global
     // coordinates: the fold, over which the sky fades back in
     @State private var detailPaneBottom: CGFloat?
@@ -100,19 +84,26 @@ struct HomeView: View {
     @State var showSetTimerSheet = false
     @State var showStopwatchRecordsSheet = false
     @State var showCountdownSheet = false
+    @State var focusTimeCity: FocusTimeCity?
+    @State var showFocusTimeOnboarding = false
+    // Whether the app was opened with Home there, rather than on its own
+    // onboarding, with Home only coming after that
+    @State var hasBeenOpened = false
     // Pinned countdowns show their preview below the home timer; the shared
     // store is observed, so pins toggled inside the countdown sheet update
     // the cards immediately.
     @Environment(CountdownStore.self) var countdownStore
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.scenePhase) var scenePhase
     // Countdown being edited after tapping its pinned card on Home.
     @State var editingHomeCountdown: CountdownItem? = nil
     // Pinned countdown being shared as an image from its card's context menu.
     @State var countdownShareData: CountdownShareData? = nil
     // Pinned countdowns folded into a stack from a card's context menu;
-    // tapping the stack unfolds them.
-    @State var isCountdownStackCollapsed = false
+    // tapping the stack unfolds them. Saved, so they stay folded after
+    // the app is quit.
+    @AppStorage("homeCountdownStackCollapsed") var isCountdownStackCollapsed = false
     @State var showComplicationsSheet = false
     @State var showWidgetIntroSheet = false
     @State var showAppleWatchIntroSheet = false
@@ -129,38 +120,16 @@ struct HomeView: View {
     @State var recentlyDeletedCity: DeletedCitySnapshot? = nil
     @AppStorage("selectedCollectionId") var savedSelectedCollectionId: String = ""
     
-    // Computed binding for picker
-    private var pickerSelection: Binding<UUID?> {
-        Binding(
-            get: { selectedCollectionId },
-            set: { newValue in
-                selectedCollectionId = newValue
-                saveSelectedCollection()
-                if hapticEnabled {
-                    let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-                    impactFeedback.impactOccurred()
-                }
-            }
-        )
-    }
-    
     @AppStorage("use24HourFormat") var use24HourFormat = false
-    @AppStorage("additionalTimeDisplay") var additionalTimeDisplay = "None"
     @AppStorage("showLocalTime") var showLocalTime = true
-    @AppStorage("customLocalName") private var customLocalName = ""
     @AppStorage("showSkyDot") var showSkyDot = true
     @AppStorage("hapticEnabled") var hapticEnabled = true
     @AppStorage("defaultEventDuration") var defaultEventDuration: Double = 3600 // Default 1 hour in seconds
     @AppStorage("selectedCalendarIdentifier") var selectedCalendarIdentifier: String = ""
     @AppStorage("addMeetLinkToEvents") var addMeetLinkToEvents = false
     @AppStorage("availableTimeEnabled") private var availableTimeEnabled = false
-    @AppStorage("availableStartTime") private var availableStartTime = "09:00"
-    @AppStorage("availableEndTime") private var availableEndTime = "17:00"
-    @AppStorage("availableWeekdays") private var availableWeekdays = "2,3,4,5,6" // Default Mon-Fri
     @AppStorage("hasLifetimeAccess") var hasLifetimeAccess = false
-    @AppStorage("dateStyle") var dateStyle = "Relative"
     @AppStorage("showWeather") var showWeather = false
-    @AppStorage("useCelsius") var useCelsius = true
     @AppStorage("showAnalogClock") var showAnalogClock = false
     @AppStorage("analogClockShowScale") private var analogClockShowScale = false
     @AppStorage("showSunPosition") var showSunPosition = false
@@ -180,6 +149,7 @@ struct HomeView: View {
     @AppStorage("showSolarCurve") var showSolarCurve = false
     @AppStorage("solarCurveShowSun") private var solarCurveShowSun = false
     @AppStorage("showWhatsNewSwipeAdjust") var showWhatsNewSwipeAdjust = true
+    @AppStorage("showWhatsNewFocusTime") var showWhatsNewFocusTime = true
     @AppStorage("showShakeToResetTip") var showShakeToResetTip = false
     @AppStorage("hasTriggeredShakeToResetTip") var hasTriggeredShakeToResetTip = false
     @AppStorage("showTimeZoneUpdatedTip") var showTimeZoneUpdatedTip = false
@@ -271,10 +241,6 @@ struct HomeView: View {
             solarCurveShowSun: solarCurveShowSun
         )
     }
-
-    private var hasVisibleComplication: Bool {
-        complicationOptions.hasVisibleComplication
-    }
     
     /// On the unfolded iPhone Duo a city's details share the screen with the
     /// list instead of opening as a sheet: side by side in landscape, and
@@ -282,8 +248,10 @@ struct HomeView: View {
     /// fold and the list below it. Only at regular width: the keyboard can
     /// leave the folded iPhone Duo's window wider than it is tall, and
     /// switching layouts rebuilds the list along with every sheet it presents.
+    /// And only at regular height: the largest iPhones are as wide in
+    /// landscape, which they turn to under Focus Time.
     var splitAxis: Axis? {
-        guard #available(iOS 27.1, *), horizontalSizeClass == .regular else { return nil }
+        guard #available(iOS 27.1, *), horizontalSizeClass == .regular, verticalSizeClass == .regular else { return nil }
         return isLandscape ? .horizontal : .vertical
     }
 
@@ -307,6 +275,28 @@ struct HomeView: View {
         return nil
     }
 
+    /// The city Focus Time opens with: the one in the detail pane, or without
+    /// the pane, where no city stands out, the first row's.
+    private var cityForFocusTime: FocusTimeCity {
+        let paneClock = usesSplitLayout ? displayedClocks.first { $0.id == detailPaneCityId } : nil
+        return FocusTimeCity(paneClock ?? (showLocalTime ? nil : displayedClocks.first))
+    }
+
+    /// Opens Focus Time. It doesn't follow the detail pane from then on, nor
+    /// close as folding the iPhone Duo takes that away.
+    func showFocusTime() {
+        focusTimeCity = cityForFocusTime
+    }
+
+    /// Says what Focus Time is for, once, as the app is opened. Not right after
+    /// the app's own onboarding, nor over what a quick action brought up: it's
+    /// left for the next time then.
+    func showFocusTimeOnboardingIfPossible() {
+        guard hasBeenOpened, !isPresentingAnything else { return }
+        showWhatsNewFocusTime = false
+        showFocusTimeOnboarding = true
+    }
+
     var body: some View {
         Group {
             if #available(iOS 27.1, *), let splitAxis {
@@ -316,8 +306,14 @@ struct HomeView: View {
                     homeContent
                 }
                 .arrangementViewStyle(.split.axes(splitAxis == .horizontal ? .horizontal : .vertical))
+                // Not shortened by the keyboard: stacked above it the panes
+                // don't fit, and the split drops the list, along with the
+                // alert whose text field brought the keyboard up
+                .ignoresSafeArea(.keyboard, edges: .bottom)
                 .background { splitSkyBackground(showsClouds: true) }
                 .overlay { skyOverFold }
+                // The clouds behind both panes, too
+                .weatherPaused(focusTimeCity != nil || showFocusTimeOnboarding)
             } else {
                 homeContent
             }
@@ -327,6 +323,17 @@ struct HomeView: View {
             if usesSplitLayout {
                 showSunriseSunsetSheet = false
             }
+        }
+        // Not with the list's sheets: switching layouts would close it and
+        // open it again, and it's to stay up as the iPhone Duo folds
+        .fullScreenCover(item: $focusTimeCity) { city in
+            FocusTimeView(city: city, worldClocks: worldClocks)
+                .environmentObject(weatherManager)
+        }
+        // Here as well, since Focus Time opens over it
+        .sheet(isPresented: $showFocusTimeOnboarding) {
+            FocusTimeOnboardingSheet(city: cityForFocusTime, worldClocks: worldClocks)
+                .environmentObject(weatherManager)
         }
     }
 
@@ -348,6 +355,17 @@ struct HomeView: View {
         return .init(color: .black.opacity(progress * progress * (3 - 2 * progress)), location: 0.2 + progress * 0.6)
     }
 
+    /// Where the clouds over the top of the details give out, in global
+    /// coordinates: the bottom of their time card, and beside the list the
+    /// fold as well. Nil until the pane is laid out.
+    private var detailPaneCloudsEdges: (bottom: CGFloat, trailing: CGFloat?)? {
+        if splitAxis == .horizontal {
+            guard let sideBySideTimeCardBottom, let detailPaneTrailing else { return nil }
+            return (sideBySideTimeCardBottom, detailPaneTrailing)
+        }
+        return detailPaneTimeCardBottom.map { ($0, nil) }
+    }
+
     /// Behind both panes: the detail pane city's sky, fading in from under
     /// the list to full strength on the left, or at the top when stacked.
     private func splitSkyBackground(showsClouds: Bool) -> some View {
@@ -355,21 +373,26 @@ struct HomeView: View {
             Color(UIColor.systemGroupedBackground)
 
             if showSkyDot, let city = detailPaneCity {
-                SkyBackgroundView(
-                    date: currentDate.addingTimeInterval(timeOffset),
-                    timeZoneIdentifier: city.cityIdentifier,
-                    weatherCondition: showWeather ? weatherManager.weatherData[city.cityIdentifier]?.condition : nil,
-                    // Stacked above the list, the details get the details
-                    // sheet's clouds: over their top, down to the time card
-                    showClouds: showsClouds && splitAxis == .vertical && detailPaneTimeCardBottom != nil,
-                    cloudVariation: city.name,
-                    cloudScale: SunriseSunsetSheet.cloudScale,
-                    cloudsBottom: detailPaneTimeCardBottom,
-                    appliesCardChrome: false,
-                    // Full screen, like the Clock tab's sky
-                    starCount: 150,
-                    starsMotion: StarsView.Motion(timeOffset: timeOffset, timeZoneIdentifier: city.cityIdentifier)
-                )
+                let cloudsEdges = detailPaneCloudsEdges
+                TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                    SkyBackgroundView(
+                        date: currentDate.addingTimeInterval(timeOffset),
+                        timeZoneIdentifier: city.cityIdentifier,
+                        weatherCondition: showWeather ? weatherManager.weatherData[city.cityIdentifier]?.condition : nil,
+                        // The details get the details sheet's clouds: over their
+                        // top, down to the time card, and beside the list no
+                        // further across than the details
+                        showClouds: showsClouds && cloudsEdges != nil,
+                        cloudVariation: city.name,
+                        cloudScale: SunriseSunsetSheet.cloudScale,
+                        cloudsBottom: cloudsEdges?.bottom,
+                        cloudsTrailing: cloudsEdges?.trailing,
+                        appliesCardChrome: false,
+                        // Full screen, like the Clock tab's sky
+                        starCount: 150,
+                        starsMotion: StarsView.Motion(timeOffset: timeOffset, timeZoneIdentifier: city.cityIdentifier)
+                    )
+                }
                 .mask {
                     LinearGradient(
                         stops: Self.splitSkyFadeStops,
@@ -402,28 +425,39 @@ struct HomeView: View {
     @ViewBuilder
     private var cityDetailPane: some View {
         if let city = detailPaneCity {
-            SunriseSunsetSheet(
-                cityName: city.name,
-                timeZoneIdentifier: city.timeZoneIdentifier,
-                cityIdentifier: city.cityIdentifier,
-                initialDate: currentDate,
-                timeOffset: timeOffset,
-                splitAxis: splitAxis,
-                // Above the list its cards line up with the list's: they sit
-                // 16pt inside this column, the list's 20pt inside its own
-                columnWidth: usesPhoneColumn ? Self.maximumColumnWidth - 8 : nil,
-                onTimeCardBottomChanged: { bottom in
-                    if splitAxis == .vertical {
-                        detailPaneTimeCardBottom = bottom
+            TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                SunriseSunsetSheet(
+                    cityName: city.name,
+                    timeZoneIdentifier: city.timeZoneIdentifier,
+                    cityIdentifier: city.cityIdentifier,
+                    initialDate: currentDate,
+                    timeOffset: timeOffset,
+                    splitAxis: splitAxis,
+                    // Above the list its cards line up with the list's: they sit
+                    // 16pt inside this column, the list's 20pt inside its own
+                    columnWidth: usesPhoneColumn ? Self.maximumColumnWidth - 8 : nil,
+                    onTimeCardBottomChanged: { bottom in
+                        if splitAxis == .vertical {
+                            detailPaneTimeCardBottom = bottom
+                        } else {
+                            sideBySideTimeCardBottom = bottom
+                        }
                     }
-                }
-            )
+                )
+            }
             .environmentObject(weatherManager)
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.frame(in: .global).maxY + proxy.safeAreaInsets.bottom
             } action: { bottom in
                 if splitAxis == .vertical {
                     detailPaneBottom = bottom
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.frame(in: .global).maxX + proxy.safeAreaInsets.trailing
+            } action: { trailing in
+                if splitAxis == .horizontal {
+                    detailPaneTrailing = trailing
                 }
             }
         } else {
@@ -443,6 +477,8 @@ struct HomeView: View {
                 // its own glass
                 .scrollEdgeEffectHidden(usesSplitLayout, for: .top)
                 .toolbar { homeToolbar }
+                // Before the sheets and covers, whose own weather keeps moving
+                .weatherPaused(isCoveredByPresentation)
                 // Kept as separate steps: as a single expression the compiler
                 // needs many seconds to type-check this chain
                 .apply(handlingEvents)
@@ -482,7 +518,6 @@ struct HomeView: View {
         
         // Animations
         .animation(.spring(), value: showingRenameAlert)
-        .animation(.spring(), value: customLocalName)
         .animation(.spring(), value: worldClocks)
         .animation(.spring(), value: showSkyDot)
         .animation(.spring(), value: showLocalTime)
@@ -540,6 +575,9 @@ struct HomeView: View {
             },
             onStopwatchTap: {
                 showStopwatchRecordsSheet = true
+            },
+            onFocusTimeTap: {
+                showFocusTime()
             }
         )
             .padding(.horizontal)

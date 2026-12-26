@@ -7,13 +7,18 @@
 
 import SwiftUI
 
-/// Wind and gust speeds (left) + wind direction complication (right)
+/// Wind and gust speeds (left) + wind direction complication (right).
+/// Tap the complication for the wind compass.
 struct WindCard: View {
     let speed: Measurement<UnitSpeed>
     let gust: Measurement<UnitSpeed>?
     let timeZoneIdentifier: String
+    /// What the city's weather is looked up by.
+    let cityIdentifier: String
+    @Binding var shownInstrument: WeatherInstrument?
 
     @AppStorage(WindSpeedUnit.storageKey) private var windSpeedUnit = WindSpeedUnit.kilometersPerHour
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let complicationSize: CGFloat = 64
@@ -36,15 +41,13 @@ struct WindCard: View {
         // Over the card rather than in it: the card's plusLighter blend would
         // add the glass's copy of the sky back onto the sky and wash it out
         .overlay(alignment: .trailing) {
-            WindDirectionIndicator(
-                timeZone: TimeZone(identifier: timeZoneIdentifier) ?? .current,
-                size: complicationSize
-            )
-            .overlay(
-                Circle()
-                    .stroke(.white.opacity(0.1), lineWidth: 1)
-                    .blendMode(.plusLighter)
-            )
+            WeatherInstrumentButton(instrument: .wind, shownInstrument: $shownInstrument) {
+                WindDirectionIndicator(
+                    timeZone: TimeZone(identifier: timeZoneIdentifier) ?? .current,
+                    size: complicationSize,
+                    cityIdentifier: cityIdentifier
+                )
+            }
             .padding(.trailing, 16)
         }
     }
@@ -58,6 +61,7 @@ struct WindCard: View {
                 usage: .asProvided,
                 numberFormatStyle: .number.precision(.fractionLength(0))
             )
+            .locale(locale)
         )
     }
 

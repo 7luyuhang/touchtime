@@ -183,13 +183,6 @@ struct SunAzimuthIndicator: View {
             .stroke(Color.white.opacity(0.25), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
             .blendMode(.plusLighter)
             
-//            // North Indicator
-//            Circle()
-//                .fill(.white.opacity(0.25))
-//                .frame(width: 3, height: 3)
-//                .offset(y: -size * 0.35)
-//                .blendMode(.plusLighter)
-            
             // Sun Indicator
             ZStack {
                 // Sun circle

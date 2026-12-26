@@ -25,6 +25,12 @@ final class ShakeDetectorViewController: UIViewController {
 
     override var canBecomeFirstResponder: Bool { true }
 
+    /// Nothing, in place of the keyboard: only shakes are listened for. A menu
+    /// that opens takes typing, to find its items by name, and with a first
+    /// responder around the keyboard would come up for that.
+    private let noKeyboard = UIView()
+    override var inputView: UIView? { noKeyboard }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         becomeFirstResponder()

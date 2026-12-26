@@ -7,7 +7,7 @@ struct AppleWatchIntroSheet: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @State private var showAppleWatchSupport = false
-    // The view the watch is showing; taps on its screen move through them
+    // The view the watch is showing; taps on its screen and swipes across it move through them
     @State private var screen = AppleWatchPreviewScreen.allCases[0]
     // The page dots and the name pill come in after the watch, like the widget sheet's
     @State private var animateIndicators = false
@@ -17,16 +17,16 @@ struct AppleWatchIntroSheet: View {
     // Apple's guide to downloading watch apps, localized to the language the app is running in
     private var appleWatchSupportURL: URL {
         let region: String
-        switch Bundle.main.preferredLocalizations.first {
-        case "zh-Hans":
+        switch AppLanguage.current {
+        case .simplifiedChinese:
             region = "zh-cn"
-        case "zh-Hant":
+        case .traditionalChinese:
             region = "zh-tw"
-        case "ja":
+        case .japanese:
             region = "ja-jp"
-        case "ko":
+        case .korean:
             region = "ko-kr"
-        default:
+        case .english:
             region = "en-gb"
         }
         return URL(string: "https://support.apple.com/\(region)/109023")!
@@ -74,7 +74,7 @@ struct AppleWatchIntroSheet: View {
                         .animation(.smooth(duration: 0.3), value: screen)
 
                         // Current view's name in a glass capsule, swapping with a
-                        // blur as taps on the watch move through the views.
+                        // blur as taps and swipes on the watch move through the views.
                         Text(screen.title)
                             .font(.subheadline.weight(.semibold))
                             .transition(.blurReplace)
@@ -160,13 +160,6 @@ struct AppleWatchIntroSheet: View {
         .preferredColorScheme(.dark)
         .presentationDetents(fullHeight ? [.large] : [.medium])
         .presentationDragIndicator(.hidden)
-//        .presentationBackground {
-//            LinearGradient(
-//                colors: [.black, .black.opacity(0)],
-//                startPoint: .top,
-//                endPoint: .bottom
-//            )
-//        }
     }
 
     private var openWatchButton: some View {

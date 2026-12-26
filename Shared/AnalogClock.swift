@@ -31,8 +31,6 @@ struct AnalogClockView: View {
         self.showUTCHandOverride = showUTCHand
     }
     
-    @Environment(\.colorScheme) private var colorScheme
-    
     private var displayTime: (hour: Int, minute: Int) {
         time(in: timeZone)
     }

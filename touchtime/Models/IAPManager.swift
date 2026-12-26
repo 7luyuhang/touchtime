@@ -13,7 +13,9 @@ import StoreKit
 @MainActor
 class IAPManager: ObservableObject {
     @Published var products: [Product] = []
-    @Published var purchaseState: PurchaseState = .idle
+    // Loading from the start: `init` fetches the products right away, and
+    // the tip jar takes an idle state with no products for a failed load
+    @Published var purchaseState: PurchaseState = .loading
     @Published var hasCompletedPurchase = false
     
     private let productIDs = [

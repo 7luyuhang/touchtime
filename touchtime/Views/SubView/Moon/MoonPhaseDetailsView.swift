@@ -20,15 +20,13 @@ struct MoonPhaseDetailsView: View {
     /// Scrubbing can't leave this window: the previous, current and next
     /// month, matching the pages of the moon phase calendar.
     let dateRange: ClosedRange<Date>
-    /// What the moon calendar counts as now: the current time, moved by any
-    /// time scrolled in the main view. Its day is the one the compass opens on.
-    let calendarNow: Date
     /// Where the city is, for the moon compass. Without it the compass
     /// button is left out.
     var coordinate: (latitude: Double, longitude: Double)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("use24HourFormat") private var use24HourFormat = false
 
@@ -49,7 +47,7 @@ struct MoonPhaseDetailsView: View {
     @State private var prefetchAnchor: Date? = nil
 
     // Moon compass: where the moon is at the time the sheet shows, on a
-    // dial. It opens only on today, and the scrubber rests while it's open.
+    // dial. The scrubber rests while it's open.
     @State private var isCompassMode = false
     /// The big moon's glow, off from the moment the compass opens until the
     /// moon is back in the middle.
@@ -114,11 +112,6 @@ struct MoonPhaseDetailsView: View {
         (moonPosition?.altitude ?? 90) > MoonAstronomy.riseSetAltitude
     }
 
-    /// The compass is for today's moon: the calendar's today.
-    private var isShowingToday: Bool {
-        calendar.isDate(displayedDate, inSameDayAs: calendarNow)
-    }
-
     // Phase for the displayed day: prefer the shared cache so the title
     // always matches the calendar grid, fall back to the same day-level
     // computation while the cache warms up.
@@ -165,16 +158,25 @@ struct MoonPhaseDetailsView: View {
 
     private var distanceText: String {
         Measurement(value: snapshot.distanceKilometers, unit: UnitLength.kilometers)
-            .formatted(Self.distanceStyle)
+            .formatted(Self.distanceStyle.locale(locale))
     }
 
-    // Month and day without the year, following the current locale
-    // (e.g. "Aug 10" or "8月10日").
-    private static let dateFormatter: DateFormatter = {
+    // Month and day without the year, following the locale
+    // (e.g. "Aug 10" or "8月10日"). One per language the app has shown,
+    // in a cache as the warm-up fills it from another thread.
+    private static let dateFormatters = NSCache<NSString, DateFormatter>()
+
+    private static func dateFormatter(for locale: Locale) -> DateFormatter {
+        let key = locale.identifier as NSString
+        if let cached = dateFormatters.object(forKey: key) {
+            return cached
+        }
         let formatter = DateFormatter()
+        formatter.locale = locale
         formatter.setLocalizedDateFormatFromTemplate("MMMd")
+        dateFormatters.setObject(formatter, forKey: key)
         return formatter
-    }()
+    }
 
     // Same 12/24-hour treatment as DetailsSheet's time labels
     private static let timeFormatter24: DateFormatter = {
@@ -195,7 +197,7 @@ struct MoonPhaseDetailsView: View {
 
     /// "Aug 10 · 10:24": scrubbed date (no year) and time of day.
     private var dateText: String {
-        let dateFormatter = Self.dateFormatter
+        let dateFormatter = Self.dateFormatter(for: locale)
         dateFormatter.timeZone = timeZone
 
         let timeFormatter = use24HourFormat ? Self.timeFormatter24 : Self.timeFormatter12
@@ -208,15 +210,15 @@ struct MoonPhaseDetailsView: View {
     /// Prime locale-heavy formatters while the calendar is on screen, so the
     /// details sheet's first frame doesn't hitch on ICU setup.
     static func warmupFormatters() {
-        _ = dateFormatter
+        _ = dateFormatter(for: Locale.current)
         _ = timeFormatter24
         _ = timeFormatter12
         // Formatting once primes the format style's ICU data
-        _ = Measurement(value: 384400, unit: UnitLength.kilometers).formatted(distanceStyle)
+        _ = Measurement(value: 384400, unit: UnitLength.kilometers).formatted(distanceStyle.locale(Locale.current))
     }
 
     // True once the user scrubbed away from the initially opened moment,
-    // and the compass isn't showing the moon now instead
+    // unless the scrubber rests under the compass
     private var isScrubbed: Bool {
         !isCompassMode && (accumulatedOffset != 0 || dragOffset != 0)
     }
@@ -322,24 +324,12 @@ struct MoonPhaseDetailsView: View {
         // glass through a larger, empty circle when tapped quickly
         Button(action: toggleCompass) {
             Image(systemName: "safari")
-                .foregroundStyle(compassGlyphColor)
+                .foregroundStyle(isCompassMode ? Color.black : Color.white)
         }
         .buttonStyle(.borderedProminent)
         .tint(isCompassMode ? Color.white : Color.clear)
-        // Today's moon only
-        .disabled(!isShowingToday)
         .accessibilityLabel("Moon Compass")
         .accessibilityAddTraits(isCompassMode ? .isSelected : [])
-    }
-
-    /// Set by hand, which keeps the system from dimming the icon when the
-    /// button is disabled: dimmed like the toolbar's disabled icons on
-    /// other days, black on the white button while the compass is open.
-    private var compassGlyphColor: Color {
-        if isCompassMode {
-            return .black
-        }
-        return isShowingToday ? .white : .white.opacity(0.3)
     }
 
     private func infoRow(_ title: LocalizedStringKey, value: String) -> some View {

@@ -1,0 +1,5 @@
+/* Camera - the same as the app's, which is where access is asked for */
+"NSCameraUsageDescription" = "실시간 카메라 배경을 표시하려면 카메라 접근을 허용하세요.";
+
+/* Photo Library Additions - the same as the app's */
+"NSPhotoLibraryAddUsageDescription" = "카드 이미지를 사진 보관함에 저장합니다.";

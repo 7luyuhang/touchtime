@@ -120,8 +120,14 @@ struct MoonPhaseView: View {
     @State private var currentDate: Date = Date()
     @State private var selectedMonthIndex: Int = 1
     
-    // Day whose phase name is shown in the subtitle; nil means today
+    // Day whose phase name is shown in the title; nil means today
     @State private var selectedDate: Date? = nil
+    
+    // Whether the reset button shows, which follows `isNonTodaySelected`
+    // without animation, though the reset changes the day in one: removed
+    // animated from the iPhone Duo's vertical bar, the button leaves its
+    // glass behind, empty, at the bottom of the sheet
+    @State private var showsResetButton = false
     
     // Set when the user taps a day; presents the moon details sheet
     @State private var detailsSelection: MoonDetailsSelection? = nil
@@ -134,6 +140,9 @@ struct MoonPhaseView: View {
     // none of their other inputs changed (e.g. a refill after an NSCache purge)
     @State private var phaseCacheVersion: Int = 0
     
+    // The month pages' left and right edges on screen, which their days fade toward
+    @State private var pagerEdges: ClosedRange<CGFloat>? = nil
+    
     private var calendar: Calendar {
         var cal = Calendar.current
         cal.timeZone = TimeZone(identifier: timeZoneIdentifier) ?? TimeZone.current
@@ -143,6 +152,7 @@ struct MoonPhaseView: View {
     
     private let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.locale = Locale.current
         switch Locale.current.language.languageCode?.identifier {
         case "ja", "ko":
             // Japanese and Korean put the year first, e.g. "2026年11月" and "2026년 11월"
@@ -170,7 +180,7 @@ struct MoonPhaseView: View {
         return calendar.isDate(date, inSameDayAs: adjustedToday)
     }
     
-    // Show the Today button when the user picked a day other than today
+    // Show the reset button when the user picked a day other than today
     private var isNonTodaySelected: Bool {
         guard let selectedDate else { return false }
         return !isToday(selectedDate)
@@ -222,10 +232,14 @@ struct MoonPhaseView: View {
         return isToday(date)
     }
     
-    // Phase name of the selected day (today by default), nil until prefetched
-    private var selectedDayPhaseName: String? {
+    // Phase name of the selected day (today by default): prefer the shared
+    // cache so the title always matches the grid, fall back to the same
+    // day-level computation while the cache warms up.
+    private var selectedDayPhaseName: String {
         let date = selectedDate ?? currentDate.addingTimeInterval(timeOffset)
-        return MoonPhaseCache.shared.dayInfo(for: date, calendar: calendar)?.phase.localizedName
+        let phase = MoonPhaseCache.shared.dayInfo(for: date, calendar: calendar)?.phase
+            ?? MoonDay(containing: date, calendar: calendar).phase
+        return phase.localizedName
     }
     
     // Synchronously prepare month and day data (fast, no moon calculation)
@@ -333,34 +347,20 @@ struct MoonPhaseView: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .always))
                 .indexViewStyle(.page(backgroundDisplayMode: .always))
-            }
-            .overlay(alignment: .bottomTrailing) {
-                ZStack {
-                    if isNonTodaySelected {
-                        Button {
-                            if hapticEnabled {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            }
-                            withAnimation(.spring()) {
-                                selectedDate = nil
-                                selectedMonthIndex = 1
-                            }
-                        } label: {
-                            Text("Today")
-                                .font(.headline)
-                                .foregroundStyle(.black)
-                                .padding(.vertical, 12)
-                                .padding(.horizontal, 16)
-                                .contentShape(Capsule(style: .continuous))
-                                .glassEffect(.regular.tint(.white).interactive())
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 4)
-                        .transition(.blurReplace.combined(with: .opacity))
-                    }
+                .onGeometryChange(for: ClosedRange<CGFloat>.self) { proxy in
+                    let frame = proxy.frame(in: .global)
+                    return frame.minX...frame.maxX
+                } action: { edges in
+                    pagerEdges = edges
                 }
-                .animation(.spring(), value: isNonTodaySelected)
+                .environment(\.monthPagerEdges, pagerEdges)
+            }
+            .onChange(of: isNonTodaySelected) { _, isNonTodaySelected in
+                var update = Transaction()
+                update.disablesAnimations = true
+                withTransaction(update) {
+                    showsResetButton = isNonTodaySelected
+                }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -376,19 +376,40 @@ struct MoonPhaseView: View {
                 }
                 
                 ToolbarItem(placement: .title) {
-                    Text(monthYearString(for: currentDisplayedMonth))
+                    let phaseName = selectedDayPhaseName
+                    Text(phaseName)
                         .font(.headline)
+                        .contentTransition(.numericText())
+                        .animation(.spring(), value: phaseName)
+                }
+                
+                ToolbarItem(placement: .subtitle) {
+                    Text(monthYearString(for: currentDisplayedMonth))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
                         .contentTransition(.numericText())
                         .animation(.spring(), value: selectedMonthIndex)
                 }
                 
-                ToolbarItem(placement: .subtitle) {
-                    if let phaseName = selectedDayPhaseName {
-                        Text(phaseName)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .contentTransition(.numericText())
-                            .animation(.spring(), value: phaseName)
+                // Back to today
+                if showsResetButton {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            if hapticEnabled {
+                                UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                            }
+                            withAnimation(.spring()) {
+                                selectedDate = nil
+                                selectedMonthIndex = 1
+                            }
+                        } label: {
+                            Image(systemName: "arrow.counterclockwise")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(.black)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.white)
+                        .accessibilityLabel("Reset")
                     }
                 }
             }
@@ -398,7 +419,6 @@ struct MoonPhaseView: View {
                     timeZoneIdentifier: timeZoneIdentifier,
                     initialDate: selection.date,
                     dateRange: detailsDateRange,
-                    calendarNow: currentDate.addingTimeInterval(timeOffset),
                     coordinate: TimeZoneCoordinates.getCoordinate(for: cityIdentifier ?? timeZoneIdentifier)
                 )
             }
@@ -490,6 +510,7 @@ private struct MonthGridView: View {
             
             Spacer()
         }
+        .coordinateSpace(.named(MonthPageEdgeFade.pageSpace))
     }
 }
 
@@ -520,6 +541,7 @@ private struct DayCellView: View {
                 Text("\(dayNumber)")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(isToday || isSelected ? .primary : .secondary)
+                    .monthPageEdgeFade(.opacity)
 
                 // Filled dot marks a full moon day, outlined dot a new moon day,
                 // half-filled dot a first/last quarter day
@@ -551,12 +573,13 @@ private struct DayCellView: View {
                             }
                         }
                     }
+                    .monthPageEdgeFade(.opacity)
                 }
             }
             
             Group {
-                if let moonPhaseIcon {
-                    Image(moonPhaseIcon)
+                if let moonPhaseIcon, let moonImage = CalendarMoonImage.named(moonPhaseIcon) {
+                    Image(uiImage: moonImage)
                         .resizable()
                         .scaledToFill()
                         .scaleEffect(Self.discCropScale)
@@ -570,6 +593,8 @@ private struct DayCellView: View {
             .frame(width: 32, height: 32)
             .clipShape(Circle())
             .grayscale(1)
+            // Before the blend, so it's the faded moon that lightens the sheet
+            .monthPageEdgeFade()
             .blendMode(.plusLighter)
         }
         .frame(maxWidth: .infinity)
@@ -577,13 +602,119 @@ private struct DayCellView: View {
         .background {
             // Selected day (today by default) is filled; today keeps an
             // outline when another day is selected.
-            if isSelected {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.white.opacity(0.15))
-            } else if isToday {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.15), lineWidth: 1.5)
+            Group {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.white.opacity(0.15))
+                } else if isToday {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.15), lineWidth: 1.5)
+                }
+            }
+            .monthPageEdgeFade()
+        }
+    }
+}
+
+// MARK: - Calendar Moon Image
+
+/// The calendar's moon images, decoded once at about the size they're
+/// drawn. The edge fade redraws the moons near the edges on every frame of
+/// a swipe, and redrawing a full-size asset decodes its JPEG again each time.
+private enum CalendarMoonImage {
+    private static let cache = NSCache<NSString, UIImage>()
+    // 32pt scaled up by the disc crop, at 3x
+    private static let pixelSize = CGSize(width: 120, height: 120)
+
+    static func named(_ name: String) -> UIImage? {
+        if let image = cache.object(forKey: name as NSString) { return image }
+        guard let image = UIImage(named: name)?.preparingThumbnail(of: pixelSize) else { return nil }
+        cache.setObject(image, forKey: name as NSString)
+        return image
+    }
+}
+
+// MARK: - Month Page Edge Fade
+
+private extension EnvironmentValues {
+    /// The month pages' left and right edges, in global coordinates.
+    @Entry var monthPagerEdges: ClosedRange<CGFloat>? = nil
+}
+
+/// A month swiped off the calendar's left or right edge fades out on its
+/// way instead of being cut off there. The fade widens over the first
+/// `maxWidth` points of the swipe, so a resting month is never dimmed.
+///
+/// Each of a day's views fades itself, rather than a mask over the pages
+/// fading them all: a mask would draw the moons on their own, away from
+/// the sheet they lighten.
+private struct MonthPageEdgeFade: ViewModifier {
+    enum Style {
+        /// A gradient across the view.
+        case gradient
+        /// The whole view at once, by where its middle is: for views too
+        /// small to show a gradient, and for vibrant text, which a
+        /// gradient's color effect would draw away from the sheet its
+        /// vibrancy comes from, where it disappears.
+        case opacity
+    }
+
+    /// One month's page.
+    nonisolated static let pageSpace = "MonthPage"
+    private nonisolated static let maxWidth: CGFloat = 32
+
+    let style: Style
+    @Environment(\.monthPagerEdges) private var pager
+
+    func body(content: Content) -> some View {
+        switch style {
+        case .gradient:
+            content.visualEffect { [pager] content, proxy in
+                let edges = Self.edges(of: pager, in: proxy)
+                return content.colorEffect(
+                    ShaderLibrary.horizontalEdgeFade(
+                        .float(edges.leading),
+                        .float(edges.trailing),
+                        .float(edges.width)
+                    ),
+                    // Only where the fade reaches into the view
+                    isEnabled: edges.width > 0
+                        && (edges.leading + edges.width > 0 || edges.trailing - edges.width < proxy.size.width)
+                )
+            }
+        case .opacity:
+            content.visualEffect { [pager] content, proxy in
+                let edges = Self.edges(of: pager, in: proxy)
+                let middle = proxy.size.width / 2
+                let distance = min(middle - edges.leading, edges.trailing - middle)
+                let progress = edges.width > 0 ? min(max(distance / edges.width, 0), 1) : 1
+                return content.opacity(progress * progress * (3 - 2 * progress))
             }
         }
+    }
+
+    /// The pages' edges in the view's own space, and how far in from them
+    /// the fade reaches. Worked out globally: the pages are hosted apart
+    /// from the pager, out of reach of any coordinate space it names.
+    private nonisolated static func edges(
+        of pager: ClosedRange<CGFloat>?,
+        in proxy: GeometryProxy
+    ) -> (leading: CGFloat, trailing: CGFloat, width: CGFloat) {
+        guard let pager, let page = proxy.bounds(of: .named(pageSpace)) else { return (0, 0, 0) }
+        let frame = proxy.frame(in: .global)
+        // How far the view's page is from resting in the pager, either way
+        let offset = abs(frame.minX + page.minX - pager.lowerBound)
+        let pagerWidth = pager.upperBound - pager.lowerBound
+        return (
+            pager.lowerBound - frame.minX,
+            pager.upperBound - frame.minX,
+            min(offset, pagerWidth - offset, maxWidth)
+        )
+    }
+}
+
+private extension View {
+    func monthPageEdgeFade(_ style: MonthPageEdgeFade.Style = .gradient) -> some View {
+        modifier(MonthPageEdgeFade(style: style))
     }
 }

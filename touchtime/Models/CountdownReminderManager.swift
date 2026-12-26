@@ -142,6 +142,8 @@ final class CountdownReminderManager {
     /// Alarm reminders are one-shot AlarmKit alarms, one per countdown and
     /// keyed by the countdown's id. Like the notifications they are all
     /// cancelled and set again so title, time and date edits carry over.
+    /// Each rings at a fixed moment, so one on local time keeps the old
+    /// clock after the phone changes time zone until this runs again.
     private func rescheduleAlarms(for countdowns: [CountdownItem]) async {
         let alarmManager = AlarmManager.shared
         let defaults = UserDefaults.standard

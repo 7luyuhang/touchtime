@@ -19,7 +19,7 @@ extension HomeView {
                 // This reduces full-body re-renders from 60×/min to 1×/min,
                 // eliminating frame drops during scrolling with many cities.
                 let cal = Calendar.current
-                if cal.component(.minute, from: now) != cal.component(.minute, from: currentDate) {
+                if !cal.isDate(now, equalTo: currentDate, toGranularity: .minute) {
                     currentDate = now
                 }
             }
@@ -34,11 +34,20 @@ extension HomeView {
             // Time zone changes, for the Time Zone Updated tip
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
+                    hasBeenOpened = true
                     checkForTimeZoneChange()
                 }
             }
+            // One sheet at the most each time the app is opened
             .task(id: scenePhase) {
                 guard scenePhase == .active else { return }
+                if showWhatsNewFocusTime {
+                    // By then a quick action has brought up its own
+                    try? await Task.sleep(for: .seconds(0.5))
+                    guard !Task.isCancelled else { return }
+                    showFocusTimeOnboardingIfPossible()
+                    return
+                }
                 // Lets Home settle first, rather than the sheet greeting the user
                 try? await Task.sleep(for: .seconds(3))
                 guard !Task.isCancelled else { return }
@@ -49,9 +58,10 @@ extension HomeView {
             }
 
             // With fewer than two pinned countdowns there's nothing to fold, so
-            // the next ones pinned show unfolded
-            .onChange(of: displayedCountdowns.count) { _, count in
-                if count < 2 {
+            // the next ones pinned show unfolded. Checked on appear too, since
+            // the fold is saved from an earlier launch
+            .onChange(of: displayedCountdownCount, initial: true) { _, count in
+                if count < 2 && isCountdownStackCollapsed {
                     isCountdownStackCollapsed = false
                 }
             }

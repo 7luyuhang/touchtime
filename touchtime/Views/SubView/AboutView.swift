@@ -14,35 +14,24 @@ struct AboutView: View {
     @ObservedObject var weatherManager: WeatherManager
     @State private var showOnboarding = false
     @State private var showLifetimeStore = false
-    @State private var showResetConfirmation = false
-    @State private var didResetSuccessfully = false
+    @State private var hasCollections = false
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("hasLifetimeAccess") private var hasLifetimeAccess = false
+    @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("showLocalTime") private var showLocalTime = true
     @State private var rippleCounter: Int = 0
     @State private var rippleOrigin: CGPoint = .init(x: 50, y: 50)
     @State private var safariURL: URL?
     
-    // UserDefaults keys
+    // UserDefaults key for storing world clocks
     private let worldClocksKey = "savedWorldClocks"
-    private let collectionsKey = "savedCityCollections"
     
-    // Get current language display name
-    var currentLanguageName: String {
-        let preferredLanguage = Bundle.main.preferredLocalizations.first ?? "en"
-        switch preferredLanguage {
-        case "zh-Hans":
-            return "简体中文"
-        case "zh-Hant":
-            return "繁體中文"
-        case "ja":
-            return "日本語"
-        case "ko":
-            return "한국어"
-        case "en":
-            return "English"
-        default:
-            return "English"
+    // The language the app is showing; picking another switches the whole app over
+    private var language: Binding<AppLanguage> {
+        Binding {
+            AppLanguage.current
+        } set: { newLanguage in
+            AppLanguage.current = newLanguage
         }
     }
     
@@ -115,6 +104,14 @@ struct AboutView: View {
 
             // Local Time
             Section(footer: Text("System time shows at the top of the list with ambient background.")) {
+                // 24 Hours Format
+                TouchTimeToggle(isOn: $use24HourFormat) {
+                    HStack(spacing: 12) {
+                        SystemIconImage(systemName: "24.circle.fill", topColor: .gray, bottomColor: .gray, style: .plain)
+                        Text("24-Hour Format")
+                    }
+                }
+
                 TouchTimeToggle(isOn: $showLocalTime) {
                     HStack(spacing: 12) {
                         SystemIconImage(systemName: "location.circle.fill", topColor: .gray, bottomColor: .gray, style: .plain)
@@ -125,30 +122,19 @@ struct AboutView: View {
 
             Section {
                 // Language
-                Button(action: {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
+                Picker(selection: language) {
+                    ForEach(AppLanguage.allCases) { language in
+                        Text(verbatim: language.name)
+                            .tag(language)
                     }
-                }) {
-                    HStack {
-                        HStack(spacing: 12) {
-                            SystemIconImage(systemName: "character", topColor: .gray, bottomColor: .gray, style: .plain)
-                            Text("Language")
-                        }
-                        .layoutPriority(1)
-                        
-                        Spacer(minLength: 8)
-                        
-                        HStack(spacing: 6) {
-                            Text(currentLanguageName)
-                                .foregroundStyle(.secondary)
-                            Image(systemName: "arrow.up.forward.app.fill")
-                                .font(.headline)
-                                .foregroundStyle(.tertiary)
-                        }
+                } label: {
+                    HStack(spacing: 12) {
+                        SystemIconImage(systemName: "character", topColor: .gray, bottomColor: .gray, style: .plain)
+                        Text("Language")
                     }
                 }
-                .foregroundStyle(.primary)
+                .pickerStyle(.menu)
+                .tint(.secondary)
 
                 TouchTimeToggle(isOn: $hapticEnabled) {
                     HStack(spacing: 12) {
@@ -169,44 +155,22 @@ struct AboutView: View {
                 .foregroundStyle(.primary)
             }
 
-            Section {
-                // Reset Cities
-                Button(action: {
-                    if hapticEnabled {
-                        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-                    }
-                    showResetConfirmation = true
-                }) {
-                    HStack(spacing: 12) {
-                        // Same metrics as SystemIconImage's plain style, but
-                        // red.gradient instead of its two-color LinearGradient
-                        Image(systemName: "arrowshape.backward.fill")
-                            .symbolRenderingMode(.monochrome)
-                            .font(.system(size: 22))
-                            .fontWeight(.semibold)
-                            .foregroundStyle(
-                                Color.red.gradient
-                                    .shadow(.inner(color: .white.opacity(0.50), radius: 0, x: 0, y: 0.50))
-                            )
-                            .frame(width: 28, height: 28)
-                        Text(didResetSuccessfully ? "Reset Successfully" : "Reset Cities")
-                            .contentTransition(.numericText())
-                    }
-                }
-                .foregroundStyle(.primary)
-                .disabled(didResetSuccessfully)
-                .alert("Reset Cities", isPresented: $showResetConfirmation) {
-                    Button("Cancel", role: .cancel) {}
-                    Button("Reset", role: .destructive) {
-                        resetToDefault()
-                    }
-                } message: {
-                    Text("This will reset all cities to the default list, clear any custom city names, and reset your collections.")
-                }
-            } footer: {
-                Text("This will reset all cities to the default list, clear any custom city names, and reset your collections.")
+            ResetSection(
+                title: "Reset Cities",
+                message: hasCollections
+                    ? "This will reset all cities to the default list, clear any custom city names, and remove other cities from your collections."
+                    : "This will reset all cities to the default list and clear any custom city names.",
+                onReset: resetCities
+            )
+
+            if hasCollections {
+                ResetSection(
+                    title: "Reset Collections",
+                    message: "This will delete all your collections. Your cities and countdowns won't be affected.",
+                    onReset: resetCollections,
+                    onFinish: { hasCollections = false }
+                )
             }
-            
 
             if !hasLifetimeAccess {
                 // Redeem Code
@@ -291,20 +255,15 @@ struct AboutView: View {
                     .fontWeight(.medium)
                     .foregroundStyle(.secondary)
             }
-            
-//            Section {
-//                // Version
-//                HStack {
-//                    Text("Version")
-//                    Spacer()
-//                    Text(getVersionString())
-//                        .foregroundColor(.secondary)
-//                }
-//            }
         }
         .scrollIndicators(.hidden)
-        .navigationTitle("About")
+        // A string, not a key: the bar only retitles for a new one when
+        // the language changes here
+        .navigationTitle(String(localized: "About"))
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            hasCollections = !CollectionsStore.load().isEmpty
+        }
         
         // Onboarding
         .sheet(item: $safariURL) { url in
@@ -345,8 +304,8 @@ struct AboutView: View {
         return scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
     }
     
-    // Reset to default clocks
-    func resetToDefault() {
+    // Reset to default clocks, under their own names
+    func resetCities() {
         // Set to default clocks
         worldClocks = WorldClockData.defaultClocks
         
@@ -355,11 +314,8 @@ struct AboutView: View {
             UserDefaults.standard.set(encoded, forKey: worldClocksKey)
         }
         
-        // Clear all collections
-        UserDefaults.standard.removeObject(forKey: collectionsKey)
-        
-        // Clear selected collection
-        UserDefaults.standard.removeObject(forKey: "selectedCollectionId")
+        // Collections keep their own copies of the cities
+        CollectionsStore.matchCities(to: worldClocks)
         
         // Clear hourly notification city selection (old ids no longer exist)
         UserDefaults.standard.removeObject(forKey: HourlyNotificationManager.selectedCityIdsKey)
@@ -367,6 +323,75 @@ struct AboutView: View {
         
         // Post notification to reset scroll time
         NotificationCenter.default.post(name: NSNotification.Name("ResetScrollTime"), object: nil)
+    }
+    
+    // Delete all collections, leaving their cities and countdowns
+    func resetCollections() {
+        // Clear all collections
+        UserDefaults.standard.removeObject(forKey: CollectionsStore.collectionsKey)
+        
+        // Clear selected collection
+        UserDefaults.standard.removeObject(forKey: "selectedCollectionId")
+    }
+}
+
+// MARK: - Reset Section
+
+/// A section with a single reset. Its footer says what the reset does, and so
+/// does the alert that comes before it; the row then says it's done for a
+/// moment.
+private struct ResetSection: View {
+    let title: LocalizedStringKey
+    let message: LocalizedStringKey
+    let onReset: () -> Void
+    /// Takes the section away once the row has said it's done, for when
+    /// nothing's left to reset; without it, the row goes back to its title.
+    var onFinish: (() -> Void)?
+    @AppStorage("hapticEnabled") private var hapticEnabled = true
+    @State private var showConfirmation = false
+    @State private var didReset = false
+    
+    var body: some View {
+        Section {
+            Button(action: {
+                if hapticEnabled {
+                    UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                }
+                showConfirmation = true
+            }) {
+                HStack(spacing: 12) {
+                    // Same metrics as SystemIconImage's plain style, but
+                    // red.gradient instead of its two-color LinearGradient
+                    Image(systemName: "arrowshape.backward.fill")
+                        .symbolRenderingMode(.monochrome)
+                        .font(.system(size: 22))
+                        .fontWeight(.semibold)
+                        .foregroundStyle(
+                            Color.red.gradient
+                                .shadow(.inner(color: .white.opacity(0.50), radius: 0, x: 0, y: 0.50))
+                        )
+                        .frame(width: 28, height: 28)
+                    Text(didReset ? "Reset Successfully" : title)
+                        .contentTransition(.numericText())
+                }
+            }
+            .foregroundStyle(.primary)
+            .disabled(didReset)
+            .alert(title, isPresented: $showConfirmation) {
+                Button("Cancel", role: .cancel) {}
+                Button("Reset", role: .destructive) {
+                    reset()
+                }
+            } message: {
+                Text(message)
+            }
+        } footer: {
+            Text(message)
+        }
+    }
+    
+    private func reset() {
+        onReset()
         
         // Provide haptic feedback if enabled
         if hapticEnabled {
@@ -377,12 +402,16 @@ struct AboutView: View {
         
         // Show success feedback, then revert after a short delay
         withAnimation {
-            didResetSuccessfully = true
+            didReset = true
         }
         Task {
             try? await Task.sleep(for: .seconds(1.5))
             withAnimation {
-                didResetSuccessfully = false
+                if let onFinish {
+                    onFinish()
+                } else {
+                    didReset = false
+                }
             }
         }
     }

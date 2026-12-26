@@ -7,7 +7,6 @@
 
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 import WeatherKit
 
 private struct SnapshotStar: Identifiable {
@@ -84,20 +83,6 @@ private struct SnapshotStarsView: View {
     }
 }
 
-// Transferable image for sharing via ShareLink
-struct CardImage: Transferable {
-    let uiImage: UIImage
-    
-    static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .png) { cardImage in
-            guard let data = cardImage.uiImage.pngData() else {
-                throw CocoaError(.fileWriteUnknown)
-            }
-            return data
-        }
-    }
-}
-
 // MARK: - City Card Snapshot View for Sharing
 struct CityCardSnapshotView: View {
     private struct WeekdayDisplay {
@@ -130,6 +115,10 @@ struct CityCardSnapshotView: View {
     /// share preview rounds it here so the crop is its only clip, rather
     /// than a rounded clip wrapped around a square one.
     var frameCornerRadius: CGFloat = 0
+    /// A photo added on the share screen, which the card sits on in place
+    /// of its sky: the photo fills the frame, and the card is Liquid Glass
+    /// over it instead of a sky of its own.
+    var photo: SharePhoto? = nil
     
     /// Everything is laid out at the tallest frame and the shorter ratios
     /// take a centred crop of it, as the countdown share card does: the
@@ -138,6 +127,9 @@ struct CityCardSnapshotView: View {
     /// while the sky keeps its 9:16 framing instead of being re-cropped
     /// per ratio.
     private static let layoutSize = ShareAspectRatio.nineBySixteen.size
+    
+    /// How far the footer's glass reaches past its words over a photo.
+    private static let footerGlassReach = CGSize(width: 10, height: 6)
     
     private var hasComplication: Bool {
         complications.hasVisibleComplication
@@ -225,6 +217,11 @@ struct CityCardSnapshotView: View {
                     .blendMode(.plusLighter)
                     .contentTransition(.numericText())
             }
+        } else if additionalTimeDisplay == "AM/PM" {
+            DayPeriodLabel(date: date, timeZone: timeZone)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .blendMode(.plusLighter)
         } else if !additionalTimeText.isEmpty || additionalTimeDisplay == "UTC" {
             Text(additionalTimeText)
                 .font(.subheadline)
@@ -233,11 +230,22 @@ struct CityCardSnapshotView: View {
         }
     }
     
+    /// Liquid Glass for what sits on a photo: clear, so the photo shows
+    /// through, over a dark layer, so the white words on it still read
+    /// where the photo is bright. The layer is as dark as Apple's
+    /// guidelines put under clear glass on bright content.
+    private func photoGlass(in shape: some Shape) -> some View {
+        shape
+            .fill(Color.black.opacity(0.35))
+            .glassEffect(.clear, in: shape)
+    }
+    
     var body: some View {
         ZStack {
-            // Sky Background - only show when Sky Colour is enabled
-            Color.black
-            if showSkyDot {
+            if let photo {
+                SharePhotoBackdrop(photo: photo, frame: aspectRatio.size)
+            } else if showSkyDot {
+                // Sky Background - only show when Sky Colour is enabled
                 Rectangle()
                     .fill(skyColorGradient.linearGradient(opacity: 0.65))
                 if skyColorGradient.starOpacity > 0 {
@@ -296,7 +304,7 @@ struct CityCardSnapshotView: View {
                         }
                         .padding(.bottom, -4)
                         .background {
-                            if showSkyDot {
+                            if showSkyDot && photo == nil {
                                 if skyColorGradient.starOpacity > 0 {
                                     SnapshotStarsView(starCount: 30, seed: snapshotStarSeed ^ 0xA5A5A5A5)
                                         .opacity(min(1.0, skyColorGradient.starOpacity * 1.15))
@@ -320,7 +328,14 @@ struct CityCardSnapshotView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .background {
-                    if showSkyDot {
+                    if photo != nil {
+                        // Glass behind the card's content rather than a
+                        // glass effect around it. Inside a glass effect,
+                        // the glass of the complications and of the weekday
+                        // turns to dark discs before iOS 27, and
+                        // ImageRenderer leaves the content out of the image.
+                        photoGlass(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    } else if showSkyDot {
                         // Over black, as the row sits on Home's black screen
                         // background. The sky is 65% translucent, so left
                         // directly on the backdrop (the same sky again) it
@@ -355,7 +370,24 @@ struct CityCardSnapshotView: View {
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(.secondary)
                 .blendMode(.plusLighter)
+                .background {
+                    if photo != nil {
+                        // On glass of its own over a photo: straight on
+                        // one, words this small are lost wherever it is
+                        // bright or busy. The glass reaches out past the
+                        // words rather than padding them, so they hold
+                        // still while it forms around them.
+                        photoGlass(in: Capsule(style: .continuous))
+                            .padding(.horizontal, -Self.footerGlassReach.width)
+                            .padding(.vertical, -Self.footerGlassReach.height)
+                            .transition(.scale(0.9).combined(with: .opacity))
+                    }
+                }
                 .padding(.horizontal, 24)
+                // Room for the glass to reach up into, photo or not, so the
+                // words sit in the same place either way and the glass
+                // keeps the stack's spacing from the card.
+                .padding(.top, Self.footerGlassReach.height)
             }
         }
         // Pinned to 9:16 so nothing inside re-lays out when the ratio
@@ -363,6 +395,11 @@ struct CityCardSnapshotView: View {
         // is seen through, keeping the stars and the sky shader off the
         // ratio animation's hot path.
         .frame(width: Self.layoutSize.width, height: Self.layoutSize.height)
+        // Under a photo as well: one with see-through parts would leave
+        // holes in the image. Behind the stack rather than in it: a photo
+        // being taken away fades out from the bottom of the stack, where
+        // the black would hide it at once.
+        .background(Color.black)
         .frame(width: aspectRatio.size.width, height: aspectRatio.size.height) // 9:16 unless another frame is picked
         .clipShape(RoundedRectangle(cornerRadius: frameCornerRadius, style: .continuous))
     }

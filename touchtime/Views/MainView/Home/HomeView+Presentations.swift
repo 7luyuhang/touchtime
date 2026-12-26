@@ -7,6 +7,24 @@ import SwiftUI
 import WeatherKit
 
 extension HomeView {
+    /// A sheet or a full-screen cover, any of those presented below or Focus
+    /// Time, is up over the list, whose rain holds still meanwhile. Not on
+    /// the open iPhone Duo, where a sheet can take just one half of the
+    /// screen, other than for Focus Time, which takes both, and for its
+    /// onboarding, which it opens over.
+    var isCoveredByPresentation: Bool {
+        if focusTimeCity != nil || showFocusTimeOnboarding { return true }
+        guard !usesSplitLayout else { return false }
+        let cityPresentations = showShareSheet || cityShareData != nil || showEventEditor
+            || showSunriseSunsetSheet || showArrangeListSheet || showEarthView
+            || showSunCompass || cityTimeAdjustmentData != nil
+        let toolPresentations = showSetAlarmSheet || showSetTimerSheet || showStopwatchRecordsSheet
+            || showCountdownSheet || editingHomeCountdown != nil || countdownShareData != nil
+        let appPresentations = showSettingsSheet || showLifetimeStore || showLifetimePromo
+            || showComplicationsSheet || showWidgetIntroSheet || showAppleWatchIntroSheet
+        return cityPresentations || toolPresentations || appPresentations
+    }
+
     func presentingAlerts(_ content: some View) -> some View {
         content
             // Rename
@@ -74,24 +92,24 @@ extension HomeView {
                 if worldClocks.isEmpty && !showLocalTime && !countdownStore.countdowns.contains(where: \.isPinned) {
                     ShareCitiesEmptyView()
                 } else {
-                    ShareCitiesSheet(
-                        worldClocks: $worldClocks,
-                        showSheet: $showShareSheet,
-                        currentDate: currentDate,
-                        timeOffset: timeOffset
-                    )
+                    TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                        ShareCitiesSheet(
+                            worldClocks: $worldClocks,
+                            showSheet: $showShareSheet,
+                            currentDate: currentDate,
+                            timeOffset: timeOffset
+                        )
+                    }
                     .environmentObject(weatherManager)
                 }
             }
             
             // Share as Image: full-screen preview of one city card with
-            // frame, share and save actions, from the row's context menu
+            // frame, share and save actions, from the row's context menu.
+            // The card can sit on a photo added there.
             .fullScreenCover(item: $cityShareData) { share in
-                ShareAsImageView(title: share.cityName) { aspectRatio, frameCornerRadius in
-                    cityShareCard(for: share, aspectRatio: aspectRatio, frameCornerRadius: frameCornerRadius)
-                } render: { aspectRatio in
-                    renderCityShareImage(for: share, aspectRatio: aspectRatio)
-                }
+                CityShareAsImageView(share: share)
+                    .environmentObject(weatherManager)
             }
 
             // Event Editor Sheet
@@ -111,24 +129,28 @@ extension HomeView {
                 get: { showSunriseSunsetSheet && !usesSplitLayout },
                 set: { showSunriseSunsetSheet = $0 }
             )) {
-                SunriseSunsetSheet(
-                    cityName: selectedCityName,
-                    timeZoneIdentifier: selectedTimeZone,
-                    cityIdentifier: selectedCityIdentifier,
-                    initialDate: currentDate,
-                    timeOffset: timeOffset
-                )
+                TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                    SunriseSunsetSheet(
+                        cityName: selectedCityName,
+                        timeZoneIdentifier: selectedTimeZone,
+                        cityIdentifier: selectedCityIdentifier,
+                        initialDate: currentDate,
+                        timeOffset: timeOffset
+                    )
+                }
                 .environmentObject(weatherManager)
             }
             
             // Arrange List Sheet
             .sheet(isPresented: $showArrangeListSheet) {
-                ArrangeListView(
-                    worldClocks: $worldClocks,
-                    showSheet: $showArrangeListSheet,
-                    currentDate: currentDate,
-                    timeOffset: timeOffset
-                )
+                TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                    ArrangeListView(
+                        worldClocks: $worldClocks,
+                        showSheet: $showArrangeListSheet,
+                        currentDate: currentDate,
+                        timeOffset: timeOffset
+                    )
+                }
             }
             .onChange(of: showArrangeListSheet) { oldValue, newValue in
                 if !newValue && oldValue { // Sheet was dismissed
@@ -149,14 +171,16 @@ extension HomeView {
             // Sun Compass for the detail pane's city
             .fullScreenCover(isPresented: $showSunCompass) {
                 if let city = detailPaneCity {
-                    SunCompassView(
-                        cityName: city.name,
-                        timeZoneIdentifier: city.timeZoneIdentifier,
-                        cityIdentifier: city.cityIdentifier,
-                        timeOffset: timeOffset,
-                        weatherCondition: showWeather ? weatherManager.weatherData[city.cityIdentifier]?.condition : nil,
-                        canGoLive: city.name == String(localized: "Local")
-                    )
+                    TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+                        SunCompassView(
+                            cityName: city.name,
+                            timeZoneIdentifier: city.timeZoneIdentifier,
+                            cityIdentifier: city.cityIdentifier,
+                            timeOffset: timeOffset,
+                            canGoLive: city.name == String(localized: "Local")
+                        )
+                    }
+                    .environmentObject(weatherManager)
                 }
             }
             
@@ -244,15 +268,6 @@ extension HomeView {
             .onChange(of: showSettingsSheet) { oldValue, newValue in
                 if !newValue && oldValue { // Sheet was dismissed
                     loadCollections() // Reload collections in case they were reset
-                    // If collections are empty or selected collection no longer exists, reset to default view
-                    if collections.isEmpty && selectedCollectionId != nil {
-                        selectedCollectionId = nil
-                        saveSelectedCollection()
-                    } else if let selectedId = selectedCollectionId,
-                              !collections.contains(where: { $0.id == selectedId }) {
-                        selectedCollectionId = nil
-                        saveSelectedCollection()
-                    }
                 }
             }
             .fullScreenCover(isPresented: $showLifetimeStore) {

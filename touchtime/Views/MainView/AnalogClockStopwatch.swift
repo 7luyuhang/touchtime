@@ -152,6 +152,12 @@ struct StopwatchClockFaceView: View {
     /// The lap hand and the sweep that follows it.
     let lapHandColor: Color
 
+    /// How often the hands redraw while the stopwatch runs, and the digits
+    /// above the face with them: 30 times a second rather than on every
+    /// frame. The tip of the seconds hand moves about half a point between
+    /// two redraws.
+    static let redrawInterval: TimeInterval = 1.0 / 30
+
     private var numberRingRadius: CGFloat {
         size / 2 - 36
     }
@@ -162,10 +168,7 @@ struct StopwatchClockFaceView: View {
 
     var body: some View {
         ZStack {
-            Circle()
-                .fill(Color.black.opacity(0.25))
-                .glassEffect(.clear.interactive())
-                .frame(width: max(size - 24, 0), height: max(size - 24, 0))
+            ClockFaceGlass(diameter: max(size - 24, 0))
                 .contentShape(Circle())
 
             // Seconds dial: 5 … 55 with 60 at the top
@@ -188,8 +191,8 @@ struct StopwatchClockFaceView: View {
             )
             .allowsHitTesting(false)
 
-            // Hands redraw every frame only while the stopwatch is running
-            TimelineView(.animation(paused: !stopwatch.isRunning)) { context in
+            // Hands only redraw while the stopwatch is running
+            TimelineView(.animation(minimumInterval: Self.redrawInterval, paused: !stopwatch.isRunning)) { context in
                 let elapsed = stopwatch.elapsed(at: context.date)
                 let totalAngle = Self.secondsAngle(for: elapsed)
 
@@ -448,9 +451,9 @@ struct StopwatchLapHistoryView: View {
 }
 
 // MARK: - Stopwatch Lap List
-/// Plain list of every recorded lap, newest first. Shown in place of the
-/// records in the Stopwatch sheet, or on its own by `StopwatchLapListSheet`;
-/// the container supplies the navigation title.
+/// Plain list of every recorded lap, newest first. Pushed from a record in
+/// the Stopwatch sheet, or shown on its own by `StopwatchLapListSheet`; the
+/// container supplies the navigation title.
 struct StopwatchLapListView: View {
     let laps: [TimeInterval]
 

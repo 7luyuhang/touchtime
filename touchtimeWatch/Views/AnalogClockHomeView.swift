@@ -27,7 +27,7 @@ struct AnalogClockSheet: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         if adjustedDate != nil {
-                            Button("Current Time", systemImage: "xmark") {
+                            Button("Current Time", systemImage: "arrow.uturn.backward") {
                                 currentTimeTaps += 1
                                 withAnimation(.smooth) {
                                     adjustedDate = nil

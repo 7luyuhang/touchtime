@@ -75,7 +75,19 @@ final class CountdownStore {
               let items = try? JSONDecoder().decode([CountdownItem].self, from: data) else {
             return []
         }
-        return withDefaultCovers(items)
+        return withDefaultCovers(withLocalReminderTimesOfDay(items))
+    }
+
+    /// Local reminder times saved before they followed the phone between
+    /// time zones become the time of day they read now (see
+    /// `CountdownItem.withLocalReminderTimeOfDay()`). Written straight
+    /// back, so a flight before the next edit can't move them.
+    private static func withLocalReminderTimesOfDay(_ items: [CountdownItem]) -> [CountdownItem] {
+        let converted = items.map { $0.withLocalReminderTimeOfDay() }
+        if converted != items {
+            persist(converted)
+        }
+        return converted
     }
 
     /// Countdowns saved before covers became mandatory get a random emoji,

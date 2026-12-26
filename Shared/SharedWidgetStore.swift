@@ -16,6 +16,9 @@ enum SharedWidgetStore {
     static let showWeatherKey = "showWeather"
     static let weatherConditionsKey = "widgetWeatherConditions"
     static let worldCitiesSelectedCityKey = "worldCitiesSelectedCityId"
+    // What widgets remembered their city by before they went by the city's
+    // identifier, each with the identifier of the city it stood for.
+    static let legacyWidgetCityIdsKey = "legacyWidgetCityIds"
     static let analogClockShowScaleKey = "analogClockShowScale"
     static let analogClockShowUTCHandKey = "analogClockShowUTCHand"
     static let solarCurveShowSunKey = "solarCurveShowSun"
@@ -58,6 +61,27 @@ enum SharedWidgetStore {
             return clocks
         }
         return [WorldClock(cityName: "London", timeZoneIdentifier: "Europe/London")]
+    }
+
+    // Widget side: the saved city a widget remembers as `id`, or nil when the
+    // city is no longer in the list. That id is the city's identifier: a
+    // rename leaves it alone, and a city that was removed and added back has
+    // the same one again.
+    static func worldClock(forWidgetCityId id: String, in clocks: [WorldClock]) -> WorldClock? {
+        if let clock = clocks.first(where: { $0.cityIdentifier == id }) {
+            return clock
+        }
+        // A widget set up before that remembers "<cityName>|<timeZoneIdentifier>"
+        // instead, with the name the city had then. `syncFromApp` kept which
+        // city each of those stood for; one it has no record of is the city
+        // that goes by that name now, or that was added under it and renamed
+        // since.
+        if let cityIdentifier = sharedDefaults?.dictionary(forKey: legacyWidgetCityIdsKey)?[id] as? String,
+           let clock = clocks.first(where: { $0.cityIdentifier == cityIdentifier }) {
+            return clock
+        }
+        return clocks.first { "\($0.cityName)|\($0.timeZoneIdentifier)" == id }
+            ?? clocks.first { "\($0.originalCityName)|\($0.timeZoneIdentifier)" == id }
     }
 
     static func use24HourFormat() -> Bool {
@@ -189,6 +213,8 @@ enum SharedWidgetStore {
     static func syncFromApp() {
         guard let shared = sharedDefaults else { return }
         let standard = UserDefaults.standard
+        // Ahead of the city list, which it reads as the widgets last saw it
+        recordLegacyWidgetCityIds(in: shared)
         if let data = standard.data(forKey: worldClocksKey) {
             shared.set(data, forKey: worldClocksKey)
         }
@@ -203,5 +229,22 @@ enum SharedWidgetStore {
         shared.set(standard.object(forKey: firstWeekdayKey) as? Int ?? defaultFirstWeekday, forKey: firstWeekdayKey)
         shared.set(standard.bool(forKey: countdownShowYearsKey), forKey: countdownShowYearsKey)
         shared.set(standard.bool(forKey: countdownShowMonthsKey), forKey: countdownShowMonthsKey)
+    }
+
+    // App side, once: which city each "<cityName>|<timeZoneIdentifier>" stands
+    // for, in the list as the widgets last saw it. A widget set up while
+    // those were the ids still remembers its city by one, and used to lose
+    // the city as soon as it was renamed; with this it keeps to its city
+    // through any rename to come.
+    private static func recordLegacyWidgetCityIds(in shared: UserDefaults) {
+        guard shared.object(forKey: legacyWidgetCityIdsKey) == nil else { return }
+        let clocks = shared.data(forKey: worldClocksKey)
+            .flatMap { try? JSONDecoder().decode([WorldClock].self, from: $0) } ?? []
+        // Of two cities with the same id, a widget showed the first
+        let cityIdentifiers = Dictionary(
+            clocks.map { ("\($0.cityName)|\($0.timeZoneIdentifier)", $0.cityIdentifier) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        shared.set(cityIdentifiers, forKey: legacyWidgetCityIdsKey)
     }
 }

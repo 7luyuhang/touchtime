@@ -17,15 +17,6 @@ nonisolated struct TouchtimeAlarmMetadata: AlarmMetadata {
 enum AlarmRepeatRule: String, Codable, CaseIterable {
     case once
     case weekly
-
-    var localizedTitle: String {
-        switch self {
-        case .once:
-            return String(localized: "Once")
-        case .weekly:
-            return String(localized: "Weekly")
-        }
-    }
 }
 
 struct AlarmRecord: Identifiable, Codable, Equatable {

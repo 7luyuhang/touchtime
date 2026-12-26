@@ -63,11 +63,6 @@ struct CityTimeAdjustmentSheet: View {
         return calendar.date(from: localComponents)
     }
     
-    // Calculate the current time displayed in the target city
-    private var currentCityTime: Date {
-        Date().addingTimeInterval(timeOffset)
-    }
-    
     // Calculate additional time text for this city
     private var additionalTimeText: String {
         guard let targetTimeZone = TimeZone(identifier: timeZoneIdentifier) else { return "" }

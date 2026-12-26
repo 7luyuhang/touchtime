@@ -1,0 +1,5 @@
+/* Camera - the same as the app's, which is where access is asked for */
+"NSCameraUsageDescription" = "允許存取相機以顯示即時相機背景。";
+
+/* Photo Library Additions - the same as the app's */
+"NSPhotoLibraryAddUsageDescription" = "將卡片圖片儲存到您的相簿。";

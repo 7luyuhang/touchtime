@@ -15,14 +15,16 @@ import UIKit
 /// `now`.
 struct HomeCountdownSection: View {
     let countdowns: [CountdownItem]
-    /// Reference "now" (current time plus the Slide to Adjust offset)
-    /// used for the counts.
+    /// Reference "now" used for the counts, which are in whole days: the
+    /// start of the day the current time plus the Slide to Adjust offset
+    /// falls on (see `HomeCountdownDayReader`).
     let now: Date
-    /// Set by Home after Collapse in a card's context menu: two or more
-    /// cards then fold into one stack, like the Smart Stack on Apple Watch,
-    /// with the first card in front and the next ones peeking out below it.
-    /// Set without animation: the stack animates the fold itself, where an
-    /// animated change would fade the cards' rows in and out instead.
+    /// Set by Home after Collapse in a card's context menu, and kept after
+    /// the app is quit: two or more cards then fold into one stack, like
+    /// the Smart Stack on Apple Watch, with the first card in front and the
+    /// next ones peeking out below it. Set without animation: the stack
+    /// animates the fold itself, where an animated change would fade the
+    /// cards' rows in and out instead.
     let isCollapsed: Bool
     /// Called from the card's context menu once it has settled back onto
     /// the card; Home then folds the cards, without animating the change.
@@ -49,6 +51,12 @@ struct HomeCountdownSection: View {
     @AppStorage("countdownShowDays") private var showDays = true
     @AppStorage("hapticEnabled") private var hapticEnabled = true
 
+    /// Set along with `onCollapse` by Collapse, so the stack taking the
+    /// cards' place folds them in view. A stack already collapsed when the
+    /// list is built, as after relaunching or switching collections, starts
+    /// folded.
+    @State private var collapsedFromMenu = false
+
     /// How long the context menu takes to settle back onto the card after
     /// Collapse; the cards must not fold before then.
     private static let contextMenuDismissDuration: TimeInterval = 0.35
@@ -65,7 +73,7 @@ struct HomeCountdownSection: View {
     var body: some View {
         if isStacked {
             Section {
-                CountdownStack(countdowns: pinnedCountdowns, now: now, onExpand: onExpand)
+                CountdownStack(countdowns: pinnedCountdowns, now: now, foldsOnAppear: collapsedFromMenu, onExpand: onExpand)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -124,6 +132,7 @@ struct HomeCountdownSection: View {
         }
         Task {
             try? await Task.sleep(for: .seconds(Self.contextMenuDismissDuration))
+            collapsedFromMenu = true
             onCollapse()
         }
     }
@@ -198,6 +207,38 @@ private extension CountdownPreviewCard {
     }
 }
 
+// MARK: - Scrubbed day
+
+/// Builds Home's countdown cards for the day the scrubbed time falls on.
+///
+/// Thin wrapper, like the rows' in HomeRows.swift: it is the only layer that
+/// reads the per-frame time bindings. The cards count whole days, so it
+/// hands `content` the start of that day, in a view of its own that SwiftUI
+/// leaves alone on frames where the day did not change.
+struct HomeCountdownDayReader<Content: View>: View {
+    @Binding var currentDate: Date
+    @Binding var timeOffset: TimeInterval
+    @ViewBuilder let content: (Date) -> Content
+
+    var body: some View {
+        HomeCountdownDayContent(
+            day: Calendar.current.startOfDay(for: currentDate.addingTimeInterval(timeOffset)),
+            content: content
+        )
+    }
+}
+
+/// `content` for `day`: apart from `HomeCountdownDayReader`, so it's built
+/// again only for another day, or from another `content`.
+private struct HomeCountdownDayContent<Content: View>: View {
+    let day: Date
+    let content: (Date) -> Content
+
+    var body: some View {
+        content(day)
+    }
+}
+
 // MARK: - Folded stack
 
 /// The pinned cards folded into one stack. Unlike the unfolded cards it
@@ -210,8 +251,17 @@ private struct CountdownStack: View {
     let onExpand: () -> Void
 
     @AppStorage("hapticEnabled") private var hapticEnabled = true
-    /// Starts unfolded, matching the cards in their own rows it replaces.
-    @State private var isFolded = false
+    /// Starts unfolded right after Collapse, matching the cards in their own
+    /// rows it replaces, and folds from there; otherwise there are no
+    /// unfolded cards to match, so it starts folded.
+    @State private var isFolded: Bool
+
+    init(countdowns: [CountdownItem], now: Date, foldsOnAppear: Bool, onExpand: @escaping () -> Void) {
+        self.countdowns = countdowns
+        self.now = now
+        self.onExpand = onExpand
+        _isFolded = State(initialValue: !foldsOnAppear)
+    }
 
     var body: some View {
         CountdownStackLayout(progress: isFolded ? 1 : 0) {
@@ -457,6 +507,8 @@ enum CountdownShare {
             aspectRatio: aspectRatio
         )
         .environment(\.colorScheme, .dark)
+        // Rendered apart from the app's views, so with none of their environment
+        .followsAppLanguage()
 
         let renderer = ImageRenderer(content: snapshotView)
         renderer.scale = 3

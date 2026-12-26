@@ -9,7 +9,6 @@ import SwiftUI
 import WeatherKit
 
 struct WeatherConditionView: View {
-    let timeZone: TimeZone
     /// What the city's place is looked up by: `timeZone`'s identifier,
     /// unless the city is another one in that zone.
     let cityIdentifier: String
@@ -20,7 +19,6 @@ struct WeatherConditionView: View {
     @AppStorage("weatherConditionUseColoredIcon") private var weatherConditionUseColoredIcon = false
     
     init(timeZone: TimeZone = .current, size: CGFloat = 100, useMaterialBackground: Bool = false, cityIdentifier: String? = nil) {
-        self.timeZone = timeZone
         self.cityIdentifier = cityIdentifier ?? timeZone.identifier
         self.size = size
         self.useMaterialBackground = useMaterialBackground
