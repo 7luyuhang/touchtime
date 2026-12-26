@@ -511,7 +511,12 @@ nonisolated struct VesselCourse: Equatable {
         self.below = below
         // As large on the screen whatever the pane's shape, but not too large
         // for it
+        #if os(tvOS)
+        // A TV has the room
+        let size = vessel.size * focal / 1.373
+        #else
         let size = min(vessel.size * focal / 1.373, vessel.largestSize)
+        #endif
         self.size = size
         breadth = max(Double(-vessel.aboveBounds.minX), Double(vessel.aboveBounds.maxX))
         depth = Double(vessel.aboveBounds.maxY)

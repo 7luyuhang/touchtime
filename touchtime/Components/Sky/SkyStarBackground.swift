@@ -47,8 +47,10 @@ struct SkyBackgroundView: View {
     var appliesCardChrome: Bool = true
     /// Draws the sky opaque, as it looks over black.
     var drawsOverBlack: Bool = false
-    /// How many stars show at night, and how they turn (nil keeps them still).
+    /// How many stars show at night, how large they are next to what they are on
+    /// an iPhone, and how they turn (nil keeps them still).
     var starCount: Int = 25
+    var starScale: CGFloat = 1
     var starsMotion: StarsView.Motion? = nil
 
     // Create sky color gradient instance. Its colors take in all of the
@@ -89,7 +91,7 @@ struct SkyBackgroundView: View {
 
             // Stars overlay for nighttime
             if starOpacity > 0 {
-                StarsView(starCount: starCount, motion: starsMotion)
+                StarsView(starCount: starCount, starScale: starScale, motion: starsMotion)
                     .opacity(starOpacity)
                     .blendMode(.plusLighter)
                     .animation(.easeInOut(duration: 0.5), value: starOpacity)
