@@ -14,12 +14,14 @@ nonisolated enum WaterItem: String {
     case paperBoat
     case lantern
     case duck
+    case ball
 
     var vessel: Vessel {
         switch self {
         case .paperBoat: .paperBoat
         case .lantern: .lantern
         case .duck: .duck
+        case .ball: .ball
         }
     }
 }
@@ -149,6 +151,8 @@ nonisolated struct WaterRipple: Equatable {
     /// Whether it's too slight to move what floats, or to draw the water more
     /// often for: that sets some off itself.
     var isFaint = false
+    /// Whether it's what floats that set it off.
+    var isFromItem = false
 
     /// Seconds until a ripple is gone, and the last of them, in which it
     /// fades out.
@@ -374,6 +378,7 @@ private struct WaterSurfaceEffect: ViewModifier {
                             .float(mirrored.lean),
                             .float(mirrored.depth),
                             .float(mirrored.shine),
+                            .float(mirrored.slant),
                             .float(mirrored.opacity),
                             .image(mirrored.picture)
                         ),
@@ -538,13 +543,15 @@ private struct WaterSurfaceEffect: ViewModifier {
 
         let now = Date()
         if afloat != nil {
-            afloat?.changeLight(to: pictures, elapsed: elapsed(at: now), at: now)
+            afloat?.changeLight(to: pictures, on: pane, elapsed: elapsed(at: now), ripples: ripples, at: now)
             try? await Task.sleep(for: .seconds(Afloat.fade))
             guard !Task.isCancelled else { return }
             afloat?.lastLook = nil
             return
         }
-        afloat = Afloat(look.item, pictures: pictures, isCloseUp: isCloseUp, start: now, falls: !reduceMotion)
+        afloat = Afloat(
+            look.item, pictures: pictures, isCloseUp: isCloseUp, on: pane, start: now, falls: !reduceMotion
+        )
         addSplash(at: now)
     }
 

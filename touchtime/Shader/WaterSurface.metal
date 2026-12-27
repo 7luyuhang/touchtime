@@ -85,15 +85,17 @@ float4 look(float2 at, float4 bounds, texture2d<half> pictures, float2 part) {
 // across and away, half its width, and how high it floats. `bounds`, `pictures`
 // and `part` are as `look` has them, `lean` is how far its right side is down,
 // and `depth` how far its far side goes on over the water behind its middle, in
-// half widths of it.
-float4 itemAlong(float3 ray, float2 spot, float lift, float4 item, float4 bounds, float lean, float depth, texture2d<half> pictures, float2 part) {
+// half widths of it. Half its width to the right of that, it's brighter by
+// `slant` than it is in the picture, and to the left darker.
+float4 itemAlong(float3 ray, float2 spot, float lift, float4 item, float4 bounds, float lean, float depth, float slant, texture2d<half> pictures, float2 part) {
     // Its far side is still over the water right behind its middle, but from
     // further off, rays only lead away from it
     if (spot.y > item.y + depth * item.z) return float4(0.0);
     float reach = (item.y - spot.y) / max(ray.z, 1e-3);
     float2 at = (float2(spot.x, lift) + reach * ray.xy - item.xw) / item.z;
     at = float2(cos(lean) * at.x - sin(lean) * at.y, sin(lean) * at.x + cos(lean) * at.y);
-    return look(float2(at.x, -at.y), bounds, pictures, part);
+    float4 seen = look(float2(at.x, -at.y), bounds, pictures, part);
+    return float4(seen.rgb * (1.0 + slant * at.x), seen.a);
 }
 
 } // namespace water
@@ -108,7 +110,8 @@ float4 itemAlong(float3 ray, float2 spot, float lift, float4 item, float4 bounds
 // `starlight` how bright the sky is higher up than the view shows, where only
 // a dark night has anything to add. `item` floats on the water, as faint as
 // `itemOpacity`, and `itemPicture` is what the water sees of it. It's mirrored
-// `itemShine` times as bright as it would be. Where it's faint, that's only the
+// `itemShine` times as bright as it would be, and brighter by `itemSlant` on its
+// right than that, where there's a flame. Where it's faint, that's only the
 // left half of the picture, and the right half is what it's in front of, which
 // takes up `itemCover` around it.
 [[ stitchable ]]
@@ -132,6 +135,7 @@ half4 waterSurface(float2 position,
                    float itemLean,
                    float itemDepth,
                    float itemShine,
+                   float itemSlant,
                    float itemOpacity,
                    texture2d<half> itemPicture)
 {
@@ -267,7 +271,7 @@ half4 waterSurface(float2 position,
         light += weight * given;
         if (itemShown > 0.0) {
             float4 met = water::itemAlong(
-                ray, spot, lift, item, itemBounds, itemLean, itemDepth, itemPicture, float2(0.0, isFaint ? 0.5 : 1.0)
+                ray, spot, lift, item, itemBounds, itemLean, itemDepth, itemSlant, itemPicture, float2(0.0, isFaint ? 0.5 : 1.0)
             );
             float3 color = water::toLinear(met.rgb / max(met.a, 1e-3));
             given = mix(given, mix(body, color, min(itemShine * mirrored, 1.0)), met.a);

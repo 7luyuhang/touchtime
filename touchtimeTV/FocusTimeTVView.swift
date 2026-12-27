@@ -68,6 +68,7 @@ struct FocusTimeTVView: View {
         case .paperBoat: String(localized: "Paper Boat")
         case .lantern: String(localized: "Lantern")
         case .duck: String(localized: "Rubber Duck")
+        case .ball: String(localized: "Rainbow Beach Ball")
         }
     }
 
@@ -215,6 +216,8 @@ struct FocusTimeTVView: View {
                             .tag(WaterItem?.some(.lantern))
                         Text("Rubber Duck")
                             .tag(WaterItem?.some(.duck))
+                        Text("Rainbow Beach Ball")
+                            .tag(WaterItem?.some(.ball))
                     }
                 } label: {
                     Label(itemName, systemImage: "fossil.shell")

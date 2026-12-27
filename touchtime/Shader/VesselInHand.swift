@@ -14,10 +14,14 @@ extension Afloat {
         of point: CGPoint, on pane: CGSize, elapsed: TimeInterval, ripples: [WaterRipple], at date: Date
     ) -> Bool {
         let pose = pose(on: course(on: pane), elapsed: elapsed, ripples: ripples, at: date)
+        let middle = CGPoint(x: pane.width / 2 + pose.place.x, y: pose.place.y - pose.height)
+        guard !vessel.isBall else {
+            return hypot(point.x - middle.x, point.y - middle.y + vessel.pivot * pose.size) < pose.size + 12
+        }
         let bounds = vessel.aboveBounds
         return CGRect(
-            x: pane.width / 2 + pose.place.x + bounds.minX * pose.size,
-            y: pose.place.y - pose.height + bounds.minY * pose.size,
+            x: middle.x + bounds.minX * pose.size,
+            y: middle.y + bounds.minY * pose.size,
             width: bounds.width * pose.size,
             height: bounds.height * pose.size
         )
@@ -33,7 +37,7 @@ extension Afloat {
     ) {
         let course = course(on: pane)
         let pose = pose(on: course, elapsed: elapsed, ripples: ripples, at: date)
-        hold = VesselHold(of: pose, on: course, by: finger, at: point, swings: swings, date: date)
+        hold = VesselHold(of: vessel, as: pose, on: course, by: finger, at: point, swings: swings, date: date)
         fall = nil
     }
 
@@ -49,19 +53,28 @@ extension Afloat {
         guard let hold else { return }
         let held = hold.pose(on: course(on: pane), at: date)
         let size = SIMD2(Double(pane.width), Double(pane.height))
-        let place = held.spot(on: size)
+        let place = held.spot(on: size), speed = hold.speed(at: date)
+        var tilt = hold.tilt(at: date)
+        let flight = vessel.isBall ? BallFlight(turning: tilt.speed, going: speed.x * size.x / held.size) : nil
 
-        // It goes on a little the way it went
-        var way = VesselFall.sliding * hold.speed(at: date)
-        way *= 0.3 / max((way * way).sum().squareRoot(), 0.3)
+        // It goes on a little the way it went, and a ball some more
+        let most = vessel.isBall ? 0.5 : 0.3
+        var way = VesselFall(of: vessel, from: place, flight: flight, start: date).sliding * speed
+        way *= most / max((way * way).sum().squareRoot(), most)
         spot = (SIMD2(place.x, place.y) + way, elapsed)
         self.hold = nil
         fall = nil
 
         let landed = pose(on: course(on: pane), elapsed: elapsed, ripples: ripples, at: date)
-        var tilt = hold.tilt(at: date)
         tilt.lean = held.lean - landed.lean
-        fall = VesselFall(of: vessel, from: place - landed.spot(on: size), tilt: tilt, start: date)
+        let fall = VesselFall(
+            of: vessel, from: place - landed.spot(on: size), tilt: tilt, flight: flight, start: date
+        )
+        self.fall = fall
+        if vessel.isBall {
+            // It rolls on from how the hand had it
+            rolled = (rolled + tilt.lean - fall.lean(after: 0)).remainder(dividingBy: 2 * .pi)
+        }
     }
 }
 
@@ -77,6 +90,10 @@ nonisolated struct VesselHold: Equatable {
     /// widths of it, and how high over that it holds it, in camera heights.
     private let grip: SIMD2<Double>
     private let height: Double
+    /// `Vessel.pivot` of it, and how it hangs once it's still, in radians: upright,
+    /// or for a ball, as it has rolled in the picture of it that's the closest.
+    private let pivot: Double
+    private let rest: Double
     /// Where that puts it, as `VesselPose.spot` has it, and how far from there
     /// it was as it was taken up.
     private var spot = SIMD3<Double>.zero
@@ -100,11 +117,11 @@ nonisolated struct VesselHold: Equatable {
     /// Seconds over which its speed is taken: it's heard of at uneven times.
     private static let smoothing: TimeInterval = 0.04
 
-    /// `finger` takes up what lies as `pose` has it, at `point` of the pane of
-    /// its `course`.
+    /// `finger` takes up `vessel`, which lies as `pose` has it, at `point` of the
+    /// pane of its `course`.
     init(
-        of pose: VesselPose, on course: VesselCourse, by finger: SpatialEventCollection.Event.ID,
-        at point: CGPoint, swings: Bool, date: Date
+        of vessel: Vessel, as pose: VesselPose, on course: VesselCourse,
+        by finger: SpatialEventCollection.Event.ID, at point: CGPoint, swings: Bool, date: Date
     ) {
         self.finger = finger
         self.swings = swings
@@ -118,7 +135,9 @@ nonisolated struct VesselHold: Equatable {
         var grip = (place - pose.place + SIMD2(0, pose.height)) / pose.size
         grip.y -= min(raised, Self.largestHeight) * course.below / course.size
         self.grip = grip
-        tilt = VesselTilt(lean: pose.lean)
+        pivot = vessel.pivot
+        rest = vessel.isBall ? BallPictures.closest(to: pose.lean, of: vessel.headingCount) : 0
+        tilt = VesselTilt(lean: (pose.lean - rest).remainder(dividingBy: 2 * .pi))
         spot = spot(under: point, on: course)
         slack = pose.spot(on: course.pane) - self.pose(on: course, at: date).spot(on: course.pane)
     }
@@ -171,10 +190,10 @@ nonisolated struct VesselHold: Equatable {
         let place = SIMD2(spot.x, spot.y) * course.pane
         let size = course.size * place.y / course.below
         let lean = tilt(at: date).lean
-        var pose = VesselPose(place: place, lift: 0, rise: spot.z * place.y, size: size, lean: lean)
-        // It turns about the finger: `held` is where that has it, from the
-        // middle of it as it's seen
-        let held = grip + SIMD2(0, height * course.below / course.size)
+        var pose = VesselPose(place: place, lift: 0, rise: spot.z * place.y, size: size, lean: rest + lean)
+        // It turns about the finger: `held` is where that has it, from what it
+        // leans about as it's seen
+        let held = grip + SIMD2(0, height * course.below / course.size + pivot)
         pose.place.x -= size * (held.x * cos(lean) - held.y * sin(lean) - held.x)
         pose.rise += size * (held.x * sin(lean) + held.y * cos(lean) - held.y)
 
@@ -192,7 +211,7 @@ nonisolated struct VesselHold: Equatable {
 nonisolated struct VesselTilt: Equatable {
     /// How far its right side is down, in radians, and how fast that goes.
     var lean = 0.0
-    private var speed = 0.0
+    private(set) var speed = 0.0
 
     private static let spring = Spring(response: 0.6, dampingRatio: 0.35)
 
@@ -221,20 +240,25 @@ nonisolated struct VesselFall: Equatable {
     /// it leans more than it will on the water.
     let offset: SIMD3<Double>
     let tilt: VesselTilt
+    /// How it goes on from there, if it's a ball. Nil if it isn't.
+    let flight: BallFlight?
     /// Seconds until it's on the water.
     let duration: TimeInterval
     /// How hard it comes down, next to something that's only just come.
     let force: Double
 
-    /// Seconds in which it slides about two thirds of the way it still goes as
-    /// it's let go.
-    static let sliding: TimeInterval = 0.25
+    /// Seconds from then until it has come to rest.
+    static let resting: TimeInterval = 3.5
 
     /// `vessel` is let go at `start`, that far off its course.
-    init(of vessel: Vessel, from offset: SIMD3<Double>, tilt: VesselTilt = VesselTilt(), start: Date) {
+    init(
+        of vessel: Vessel, from offset: SIMD3<Double>, tilt: VesselTilt = VesselTilt(), flight: BallFlight? = nil,
+        start: Date
+    ) {
         self.start = start
         self.offset = offset
         self.tilt = tilt
+        self.flight = flight
         // It can be let go before it's even out of the water
         let share = (max(offset.z, 0.01) / vessel.fallHeight).squareRoot()
         // From high up it would take too long
@@ -242,7 +266,35 @@ nonisolated struct VesselFall: Equatable {
         force = min(share, 1.4)
     }
 
+    /// A ball is tossed onto the water at `start`, to where its `course` has it.
+    init(tossedOnto course: VesselCourse, start: Date) {
+        let toss = BallFlight.toss
+        self.start = start
+        offset = course.size * SIMD3(toss.from.x / course.pane.x, 0, toss.from.y / course.below)
+        tilt = VesselTilt()
+        flight = toss.flight
+        duration = toss.time
+        force = 1
+    }
+
     /// When it's on the water, and when it's come to rest there.
     var landing: Date { start.addingTimeInterval(duration) }
-    var end: Date { landing.addingTimeInterval(3.5) }
+    var end: Date { landing.addingTimeInterval(Self.resting) }
+
+    /// Seconds in which it would go as far as it still does over the water, at the
+    /// pace it's let go with.
+    var sliding: TimeInterval { flight == nil ? 0.25 : BallFlight.sliding(for: duration) }
+
+    /// How far it's still off its course `since` it was let go.
+    func offset(after since: TimeInterval) -> SIMD3<Double> {
+        if let flight { return offset * flight.left(after: since, of: duration) }
+        let slid = exp(-since / sliding), fallen = min(since / duration, 1)
+        return offset * SIMD3(slid, slid, 1 - fallen * fallen)
+    }
+
+    /// What it leans then that it won't once it has come to rest.
+    func lean(after since: TimeInterval) -> Double {
+        if let flight { return -flight.rollLeft(after: since, of: duration) }
+        return tilt.after(since).lean
+    }
 }

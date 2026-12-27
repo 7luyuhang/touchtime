@@ -20,6 +20,10 @@ struct MoonPhaseDetailsView: View {
     /// Scrubbing can't leave this window: the previous, current and next
     /// month, matching the pages of the moon phase calendar.
     let dateRange: ClosedRange<Date>
+    /// What the moon calendar counts as now: the current time, moved by any
+    /// time scrolled in the main view. Its day is the only one the compass
+    /// button shows on.
+    let calendarNow: Date
     /// Where the city is, for the moon compass. Without it the compass
     /// button is left out.
     var coordinate: (latitude: Double, longitude: Double)? = nil
@@ -47,8 +51,13 @@ struct MoonPhaseDetailsView: View {
     @State private var prefetchAnchor: Date? = nil
 
     // Moon compass: where the moon is at the time the sheet shows, on a
-    // dial. The scrubber rests while it's open.
+    // dial. It's only there on today, and the scrubber rests while it's open.
     @State private var isCompassMode = false
+    /// Whether the compass button shows, which follows `isShowingToday`
+    /// without animation, though a step or the reset changes the day in
+    /// one: removed animated from the iPhone Duo's vertical bar, the button
+    /// leaves its glass behind, empty.
+    @State private var showsCompassButton = false
     /// The big moon's glow, off from the moment the compass opens until the
     /// moon is back in the middle.
     @State private var showsMoonGlow = true
@@ -69,6 +78,21 @@ struct MoonPhaseDetailsView: View {
     // margin. Scaling inside the circular clip crops the margin away,
     // matching DayCellView and MoonPhaseWidget.
     private static let discCropScale: CGFloat = 1.18
+
+    init(
+        timeZoneIdentifier: String,
+        initialDate: Date,
+        dateRange: ClosedRange<Date>,
+        calendarNow: Date,
+        coordinate: (latitude: Double, longitude: Double)? = nil
+    ) {
+        self.timeZoneIdentifier = timeZoneIdentifier
+        self.initialDate = initialDate
+        self.dateRange = dateRange
+        self.calendarNow = calendarNow
+        self.coordinate = coordinate
+        _showsCompassButton = State(initialValue: calendar.isDate(initialDate, inSameDayAs: calendarNow))
+    }
 
     private var timeZone: TimeZone {
         TimeZone(identifier: timeZoneIdentifier) ?? .current
@@ -110,6 +134,11 @@ struct MoonPhaseDetailsView: View {
     /// Up by the same measure as moonrise and moonset in the details.
     private var isMoonUp: Bool {
         (moonPosition?.altitude ?? 90) > MoonAstronomy.riseSetAltitude
+    }
+
+    /// The compass is for today's moon: the calendar's today.
+    private var isShowingToday: Bool {
+        calendar.isDate(displayedDate, inSameDayAs: calendarNow)
     }
 
     // Phase for the displayed day: prefer the shared cache so the title
@@ -705,7 +734,7 @@ struct MoonPhaseDetailsView: View {
                         .animation(.spring(), value: phaseTitle)
                 }
 
-                if coordinate != nil {
+                if coordinate != nil && showsCompassButton {
                     ToolbarItem(placement: .topBarTrailing) {
                         compassButton
                             // Its own quick change, not the moon's
@@ -736,6 +765,13 @@ struct MoonPhaseDetailsView: View {
         }
         .onChange(of: displayedDate) { _, _ in
             prefetchIfNeeded()
+        }
+        .onChange(of: isShowingToday) { _, isShowingToday in
+            var update = Transaction()
+            update.disablesAnimations = true
+            withTransaction(update) {
+                showsCompassButton = isShowingToday
+            }
         }
         .onChange(of: scenePhase) { _, newPhase in
             guard newPhase == .active else {

@@ -4,9 +4,10 @@
 //
 //  What floats on the water of WaterSurface.swift, as it looks in the light of
 //  any time of day. It was rendered from models, of a boat folded from a sheet
-//  of white paper, of a paper lantern and of a rubber duck, at one heading after
-//  another. The files have none of the sky's colors in them: they hold how much
-//  of the light of the sky, of the sun and of its own lamp each spot gives back.
+//  of white paper, of a paper lantern, of a rubber duck and of a beach ball, at
+//  one heading after another. The files have none of the sky's colors in them:
+//  they hold how much of the light of the sky, of the sun and of its own lamp each
+//  spot gives back.
 //
 
 import Accelerate
@@ -79,6 +80,10 @@ nonisolated struct VesselPicture {
     /// The same with its lamp on, if it has one. Where that's off by day, it
     /// looks no different.
     let lit: CGImage?
+    /// What's laid over that for the light of its candle to come from where its
+    /// flame is all the way over, for each of `Flame.Way`. Small, as it's soft, and
+    /// none if it has no candle or is seen from below.
+    var shifts: [CGImage] = []
 }
 
 /// Something that floats in some light, at each of its headings.
@@ -106,18 +111,26 @@ nonisolated struct VesselPictures: @unchecked Sendable {
         let isGlowing = vessel.lamp.map { !$0.isCandle && $0.strength(in: light.dimness) > 0 } ?? false
         let exposureBelow = isGlowing ? 0.5 : 1
 
-        func pictures(from name: String, in bounds: CGRect, width: Int, exposure: Double = 1) -> [VesselPicture]? {
-            guard width > 0,
-                  let sheets = VesselSheets(of: vessel, named: name, in: light, exposure: Float(exposure)) else { return nil }
+        func pictures(
+            from name: String, count: Int, in bounds: CGRect, width: Int, exposure: Double = 1
+        ) -> [VesselPicture]? {
+            guard width > 0, let sheets = VesselSheets(
+                of: vessel, named: name, count: count, in: light, exposure: Float(exposure)
+            ) else { return nil }
             let width = min(width, sheets.width)
             let height = Int((CGFloat(width) * bounds.height / bounds.width).rounded())
             guard height > 0 else { return nil }
             let size = vImage.Size(width: width, height: height)
-            let pictures = (0..<vessel.headingCount).compactMap { sheets.picture(at: $0, size: size) }
-            return pictures.count == vessel.headingCount ? pictures : nil
+            let pictures = (0..<count).compactMap { sheets.picture(at: $0, size: size) }
+            return pictures.count == count ? pictures : nil
         }
-        guard let above = pictures(from: vessel.aboveName, in: vessel.aboveBounds, width: width),
-              let below = pictures(from: vessel.belowName, in: vessel.belowBounds, width: width / 2, exposure: exposureBelow),
+        guard let above = pictures(
+                  from: vessel.aboveName, count: vessel.headingCount, in: vessel.aboveBounds, width: width
+              ),
+              let below = pictures(
+                  from: vessel.belowName, count: vessel.belowCount ?? vessel.headingCount,
+                  in: vessel.belowBounds, width: width / 2, exposure: exposureBelow
+              ),
               let waterlines = vessel.waterlineName.map(waterlines) ?? [] else { return nil }
         return VesselPictures(
             above: above, below: below, exposureBelow: exposureBelow, waterlines: waterlines,
@@ -155,12 +168,16 @@ nonisolated struct VesselPictures: @unchecked Sendable {
 /// it's in. The first has four pictures for each heading, side by side: what it
 /// gives back of the light from high up, of that from low over the horizon and
 /// of the sun's, and what it covers. If there's a lamp in it, another has what
-/// that lights up of it.
+/// that lights up of it, and if that's a candle, one more how many times as much
+/// of its light gets to each spot with its flame all the way over, each way.
 nonisolated private struct VesselSheets {
     private let sheet: Sheet
     private let hasLamp: Bool
     /// Nil if there's no lamp, or it's off.
     private let glow: Sheet?
+    /// Nil if that's not a candle, or it's seen from below: there's no telling in
+    /// waves.
+    private let flicker: Sheet?
     private let mellowing: Mellowing?
     /// What a value stored for each of the lights adds to the red, to the green
     /// and to the blue, as a share of the most there can be of them together.
@@ -175,18 +192,25 @@ nonisolated private struct VesselSheets {
     /// The width of a picture in the files, in pixels.
     var width: Int { sheet.width }
 
-    /// The files by that name, in pictures `exposure` times as bright as it is.
-    init?(of vessel: Vessel, named name: String, in light: VesselLight, exposure: Float) {
-        guard let sheet = Sheet(named: name, rows: vessel.headingCount, columns: 4) else { return nil }
+    /// The files by that name, of it at `count` headings, in pictures `exposure`
+    /// times as bright as it is.
+    init?(of vessel: Vessel, named name: String, count: Int, in light: VesselLight, exposure: Float) {
+        guard let sheet = Sheet(named: name, rows: count, columns: 4) else { return nil }
         self.sheet = sheet
         hasLamp = vessel.lamp != nil
         let strength = exposure * Float(vessel.lamp?.strength(in: light.dimness) ?? 0)
         var glow: Sheet?
         if strength > 0 {
-            glow = Sheet(named: name + "Glow", rows: vessel.headingCount, columns: 1)
+            glow = Sheet(named: name + "Glow", rows: count, columns: 1)
             guard glow != nil else { return nil }
         }
         self.glow = glow
+        var flicker: Sheet?
+        if vessel.lamp?.isCandle == true, name == vessel.aboveName {
+            flicker = Sheet(named: name + "Flicker", rows: count, columns: Flame.Way.allCases.count)
+            guard flicker != nil else { return nil }
+        }
+        self.flicker = flicker
 
         // What's in gray is white paper, which has a little color after all
         let tint = sheet.isGray ? SIMD3<Float>(1.03, 1.02, 0.994) : SIMD3(repeating: 1)
@@ -247,11 +271,7 @@ nonisolated private struct VesselSheets {
             let picture = vImage.PixelBuffer<vImage.Interleaved8x4>(size: size)
             picture.interleave(planarSourceBuffers: colors + [cover])
             picture.premultiply(channelOrdering: .RGBA)
-            return vImage_CGImageFormat(
-                bitsPerComponent: 8, bitsPerPixel: 32,
-                colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
-            ).flatMap { picture.makeCGImage(cgImageFormat: $0) }
+            return Self.image(of: picture)
         }
 
         for light in 0..<3 {
@@ -259,8 +279,83 @@ nonisolated private struct VesselSheets {
         }
         guard let plain = shown() else { return nil }
         guard let glow else { return VesselPicture(plain: plain, lit: hasLamp ? plain : nil) }
+        let unlit = flicker.map { Self.reduced(sums, to: $0.size) }
         add(3, from: glow.picture(row: index, column: 0, size: size), mellowing: mellowing)
-        return shown().map { VesselPicture(plain: plain, lit: $0) }
+        guard let lit = shown() else { return nil }
+        guard let flicker, let unlit else { return VesselPicture(plain: plain, lit: lit) }
+        let shifts = shifts(at: index, in: flicker, from: unlit, to: Self.reduced(sums, to: flicker.size))
+        return shifts.count == Flame.Way.allCases.count ? VesselPicture(plain: plain, lit: lit, shifts: shifts) : nil
+    }
+
+    /// What's laid over it at its heading `index` for its flame to have gone each
+    /// way, where there's as much light on it as in `unlit` without that, and in `lit`
+    /// with it upright. It's the least that does, which leaves all there's to see of
+    /// the paper to what it's laid over.
+    private func shifts(at index: Int, in flicker: Sheet, from unlit: [[Float]], to lit: [[Float]]) -> [CGImage] {
+        let size = flicker.size
+        /// What that much light looks like, up to 255.
+        func look(_ light: [Float]) -> [Float] {
+            let roots = vImage.PixelBuffer<vImage.PlanarF>(pixelValues: vForce.sqrt(light), size: size)
+            let color = vImage.PixelBuffer<vImage.Planar8>(size: size)
+            roots.applyLookup(looks, destination: color)
+            return vDSP.integerToFloatingPoint(color.array, floatingPointType: Float.self)
+        }
+        let cover = vDSP.multiply(1 / 255, vDSP.integerToFloatingPoint(
+            sheet.picture(row: index, column: 3, size: size)[0].array, floatingPointType: Float.self
+        ))
+        let upright = lit.map(look)
+        return Flame.Way.allCases.compactMap { way in
+            let times = vImage.PixelBuffer<vImage.PlanarF>(size: size)
+            flicker.picture(row: index, column: way.rawValue, size: size)[0].applyLookup(Self.times, destination: times)
+            let changes = lit.indices.map { channel in
+                let glow = vDSP.subtract(lit[channel], unlit[channel])
+                let moved = look(vDSP.clip(vDSP.add(multiplication: (glow, times.array), unlit[channel]), to: 0...1))
+                return vDSP.subtract(moved, upright[channel])
+            }
+            // Something white gets it that much brighter, and something black that much
+            // darker. It takes as much as the color does that changes the most
+            var share = [Float](repeating: 0, count: cover.count)
+            for (change, color) in zip(changes, upright) {
+                let brighter = vDSP.divide(change, vDSP.add(256, vDSP.negative(color)))
+                let darker = vDSP.divide(vDSP.negative(change), vDSP.add(1, color))
+                share = vDSP.maximum(share, vDSP.maximum(brighter, darker))
+            }
+            let colors = zip(changes, upright).map { change, color in
+                vDSP.add(multiplication: (share, color), change)
+            }
+            let picture = vImage.PixelBuffer<vImage.Interleaved8x4>(size: size)
+            picture.interleave(planarSourceBuffers: (colors + [vDSP.multiply(255, share)]).map { values in
+                vImage.PixelBuffer<vImage.Planar8>(
+                    pixelValues: vDSP.floatingPointToInteger(
+                        vDSP.clip(vDSP.multiply(values, cover), to: 0...255),
+                        integerType: UInt8.self, rounding: .towardNearestInteger
+                    ),
+                    size: size
+                )
+            })
+            return Self.image(of: picture)
+        }
+    }
+
+    /// How many times as much light there is for each value stored of that.
+    private static let times = (0..<256).map { 3 * powf(Float($0) / 255, 2.2) }
+
+    /// The same light on a picture of that `size`.
+    private static func reduced(_ sums: [vImage.PixelBuffer<vImage.PlanarF>], to size: vImage.Size) -> [[Float]] {
+        sums.map { sum in
+            let reduced = vImage.PixelBuffer<vImage.PlanarF>(size: size)
+            sum.scale(destination: reduced)
+            // Next to an edge it can come out as less than none
+            return vDSP.clip(reduced.array, to: 0...1)
+        }
+    }
+
+    private static func image(of picture: vImage.PixelBuffer<vImage.Interleaved8x4>) -> CGImage? {
+        vImage_CGImageFormat(
+            bitsPerComponent: 8, bitsPerPixel: 32,
+            colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+        ).flatMap { picture.makeCGImage(cgImageFormat: $0) }
     }
 }
 
@@ -301,6 +396,7 @@ nonisolated private struct Sheet {
     /// The size of each picture, in pixels.
     let width: Int
     private let height: Int
+    var size: vImage.Size { vImage.Size(width: width, height: height) }
 
     init?(named name: String, rows: Int, columns: Int) {
         guard let url = Bundle.main.url(forResource: name, withExtension: "jpg"),

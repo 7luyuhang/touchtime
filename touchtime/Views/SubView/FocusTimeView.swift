@@ -287,6 +287,8 @@ struct FocusTimeView: View {
                                 .tag(WaterItem?.some(.lantern))
                             Text("Rubber Duck")
                                 .tag(WaterItem?.some(.duck))
+                            Text("Rainbow Beach Ball")
+                                .tag(WaterItem?.some(.ball))
                         } label: {
                             Label(String(localized: "Items"), systemImage: "fossil.shell")
                         }

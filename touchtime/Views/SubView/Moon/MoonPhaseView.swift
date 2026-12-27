@@ -103,6 +103,9 @@ private struct MoonDetailsSelection: Identifiable {
     let id = UUID()
     /// Exact instant the details view should open with.
     let date: Date
+    /// The calendar's now at the tap. Held rather than read live: the day
+    /// rolling over with the compass open would take away its button.
+    let calendarNow: Date
 }
 
 struct MoonPhaseView: View {
@@ -336,7 +339,10 @@ struct MoonPhaseView: View {
                                 }
                                 if isSelectedDay(date) {
                                     // Second tap on the already-selected day opens the details
-                                    detailsSelection = MoonDetailsSelection(date: detailInstant(for: date))
+                                    detailsSelection = MoonDetailsSelection(
+                                        date: detailInstant(for: date),
+                                        calendarNow: currentDate.addingTimeInterval(timeOffset)
+                                    )
                                 } else {
                                     selectedDate = date
                                 }
@@ -419,6 +425,7 @@ struct MoonPhaseView: View {
                     timeZoneIdentifier: timeZoneIdentifier,
                     initialDate: selection.date,
                     dateRange: detailsDateRange,
+                    calendarNow: selection.calendarNow,
                     coordinate: TimeZoneCoordinates.getCoordinate(for: cityIdentifier ?? timeZoneIdentifier)
                 )
             }

@@ -31067,6 +31067,34 @@
         }
       }
     },
+    "Rainbow Beach Ball" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "レインボービーチボール"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "무지개 비치볼"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "彩虹沙滩球"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "彩虹沙灘球"
+          }
+        }
+      }
+    },
     "Rainy River" : {
       "extractionState" : "manual",
       "localizations" : {

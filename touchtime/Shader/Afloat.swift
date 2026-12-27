@@ -3,12 +3,13 @@
 //  touchtime
 //
 //  What drifts about on the water of WaterSurface.swift: a paper boat, a lantern
-//  with a candle in it, or a rubber duck that glows after dark. Core Animation
-//  keeps it adrift, turning and rocking, so the app does no work per frame for
-//  that. Its mirror image is up to the water's shader, which is told at each
-//  frame where it is by then.
+//  with a candle in it, a rubber duck that glows after dark, or a beach ball. Core
+//  Animation keeps it adrift, turning and rocking, so the app does no work per
+//  frame for that. Its mirror image is up to the water's shader, which is told at
+//  each frame where it is by then.
 //
-//  A finger can take it up and put it down elsewhere: see VesselInHand.swift.
+//  A finger can take it up and put it down elsewhere: see VesselInHand.swift. What
+//  only a ball does is in Ball.swift.
 //
 
 import SwiftUI
@@ -20,6 +21,8 @@ nonisolated struct Vessel {
     let aboveName: String
     let belowName: String
     let headingCount: Int
+    /// How many there are in the latter, if that's more of them.
+    var belowCount: Int?
     /// What a picture in them takes up around the middle of it on the water, in
     /// half widths of it.
     let aboveBounds: CGRect
@@ -54,10 +57,23 @@ nonisolated struct Vessel {
     var rings: [(reach: Double, strength: Double, delay: TimeInterval)] = [(0.25, 1.3, 0)]
     /// How it goes up and down by itself, in half widths of it.
     var bobs: [Swing] = []
-    /// How it rocks, in radians.
+    /// How it rocks, in radians, and how high over the middle of it on the water
+    /// that is which stays put as it does, in half widths of it.
     let leans: [Swing]
+    var pivot = 0.0
+    /// How far ripples carry it along, in camera heights, and rock it, in radians,
+    /// next to how strong they are.
+    var sway = (carried: 0.16, rocked: 0.16)
     /// How it turns: from its first heading at -1 to its last at 1.
-    let turn: Swing
+    var turn = Swing.still
+    /// Seconds in which it rolls over once, if it's a ball. That doesn't turn, and
+    /// has no headings: from one picture of it to the next, it has rolled a little
+    /// further.
+    var roll: TimeInterval?
+
+    var isBall: Bool { roll != nil }
+    /// Whether it sits in the water, which hides some of it, rather than on that.
+    var isInWater: Bool { isBall || waterlineName != nil }
 
     /// A boat folded from a sheet of white paper. Its headings go from nearly
     /// side on, every three quarters of a degree, to the left tip a third of a
@@ -124,10 +140,47 @@ nonisolated struct Vessel {
         turn: Swing(reach: 1, period: 64)
     )
 
+    /// Thin vinyl full of air. It's so light that it goes further than anything
+    /// else. It rocks a whole number of times as it rolls over once, so that it all
+    /// begins again with the next.
+    static let ball = Vessel(
+        aboveName: "BallAbove",
+        belowName: "BallBelow",
+        headingCount: 48,
+        belowCount: 96,
+        aboveBounds: BallInWater.bounds,
+        belowBounds: BallInWater.bounds,
+        depth: 0,
+        gain: 1.45,
+        colorfulness: 0.5,
+        size: 0.13,
+        largestSize: 66,
+        fall: 0.53,
+        fallHeight: 0.37,
+        bobbing: 0.55,
+        bobPeriod: 0.72,
+        rings: [(0.26, 1.6, 0), (0.15, 0.8, 0.42)],
+        bobs: [Swing(reach: 0.018, period: 2.1), Swing(reach: 0.011, period: 3.4, phase: 2)],
+        leans: [Swing(reach: 0.055, period: 150.0 / 35), Swing(reach: 0.040, period: 150.0 / 22, phase: 2)],
+        pivot: BallInWater.middle,
+        sway: (carried: 0.22, rocked: 0.30),
+        roll: 150
+    )
+
     /// Which of its headings it's at `elapsed` seconds into the waves, or of
     /// `count` that go evenly from its first to its last.
     func heading(at elapsed: TimeInterval, of count: Int? = nil) -> Int {
         Int((Double((count ?? headingCount) - 1) * (1 + turn.value(at: elapsed)) / 2).rounded())
+    }
+
+    /// Which of `count` pictures it looks like then, if it `leans` that far.
+    func picture(of count: Int, at elapsed: TimeInterval, leaning lean: Double) -> Int {
+        isBall ? BallPictures.index(at: lean, of: count) : heading(at: elapsed, of: count)
+    }
+
+    /// Whether `ripple` moves it. A ball would be carried off by its own.
+    func isMoved(by ripple: WaterRipple) -> Bool {
+        !ripple.isFaint && !(isBall && ripple.isFromItem)
     }
 }
 
@@ -154,9 +207,9 @@ nonisolated struct VesselLamp {
         return share * share * (3 - 2 * share)
     }
 
-    /// How bright it is `elapsed` seconds into the waves, as a share of that.
-    func brightness(at elapsed: TimeInterval) -> Double {
-        isCandle ? Flicker.brightness(at: elapsed) : 1
+    /// How its flame is `elapsed` seconds into the waves. Nil if it's not a candle.
+    func flame(at elapsed: TimeInterval) -> Flame? {
+        isCandle ? Flicker.flame(at: elapsed) : nil
     }
 }
 
@@ -184,6 +237,9 @@ nonisolated struct Afloat {
     var hold: VesselHold?
     /// How it falls, from when it's let go until it's come to rest.
     var fall: VesselFall?
+    /// How much further a ball has rolled to the right than by itself, in radians,
+    /// once all that it has been put through is over.
+    var rolled = 0.0
 
     var vessel: Vessel { item.vessel }
 
@@ -197,22 +253,31 @@ nonisolated struct Afloat {
     /// way.
     private static let lighting: ClosedRange<TimeInterval> = 0.8...2
 
-    init(_ item: WaterItem, pictures: VesselPictures, isCloseUp: Bool, start: Date, falls: Bool) {
+    /// It comes to the water of `pane` at `start`.
+    init(_ item: WaterItem, pictures: VesselPictures, isCloseUp: Bool, on pane: CGSize, start: Date, falls: Bool) {
         self.item = item
         self.pictures = pictures
         self.isCloseUp = isCloseUp
         self.start = start
         self.falls = falls
-        if falls {
-            fall = VesselFall(of: item.vessel, from: SIMD3(0, 0, item.vessel.fallHeight), start: start)
+        guard falls else { return }
+        if vessel.isBall {
+            fall = VesselFall(tossedOnto: course(on: pane), start: start)
+        } else {
+            fall = VesselFall(of: vessel, from: SIMD3(0, 0, vessel.fallHeight), start: start)
         }
     }
 
     /// Has it go over to the light it's in on `pictures`, from `date` on,
     /// `elapsed` seconds into the waves.
-    mutating func changeLight(to pictures: VesselPictures, elapsed: TimeInterval, at date: Date) {
-        let heading = vessel.heading(at: elapsed), last = self.pictures
-        lastLook = (last.above[heading], last.below[heading], last.exposureBelow, last.haze, date)
+    mutating func changeLight(
+        to pictures: VesselPictures, on pane: CGSize, elapsed: TimeInterval, ripples: [WaterRipple], at date: Date
+    ) {
+        let lean = pose(on: course(on: pane), elapsed: elapsed, ripples: ripples, at: date).lean, last = self.pictures
+        func look(of pictures: [VesselPicture]) -> VesselPicture {
+            pictures[vessel.picture(of: pictures.count, at: elapsed, leaning: lean)]
+        }
+        lastLook = (look(of: last.above), look(of: last.below), last.exposureBelow, last.haze, date)
         self.pictures = pictures
     }
 
@@ -255,15 +320,14 @@ nonisolated struct Afloat {
     func pose(on course: VesselCourse, elapsed: TimeInterval, ripples: [WaterRipple], at date: Date) -> VesselPose {
         if let hold { return hold.pose(on: course, at: date) }
         var pose = course.pose(at: elapsed)
-        pose.sway(with: ripples, at: date, focal: course.focal)
+        pose.lean += rolled
+        pose.sway(with: ripples, as: vessel, at: date, focal: course.focal)
         if let fall {
             let since = max(date.timeIntervalSince(fall.start), 0)
-            let slid = exp(-since / VesselFall.sliding)
-            let fallen = min(since / fall.duration, 1)
-            pose.move(by: fall.offset * SIMD3(slid, slid, 1 - fallen * fallen), on: course.pane)
-            pose.lean += fall.tilt.after(since).lean
+            pose.move(by: fall.offset(after: since), on: course.pane)
+            pose.lean += fall.lean(after: since)
             // It goes under a little, and bobs back up
-            let landed = max(since - fall.duration, 0)
+            let landed = max(since - fall.duration, 0), fallen = min(since / fall.duration, 1)
             pose.rise -= fall.force * vessel.bobbing * pose.size
                 * exp(-landed / 0.5) * sin(2 * .pi * landed / vessel.bobPeriod)
             pose.lean += fall.force * vessel.tumble
@@ -284,8 +348,10 @@ nonisolated struct Afloat {
         /// what the one beside it does.
         let bounds: CGRect
         let cover: CGRect
-        /// How many times as bright as it would be it's mirrored.
+        /// How many times as bright as it would be it's mirrored, and how much
+        /// brighter than that half its width to the right of the middle, as it's seen.
         let shine: Float
+        let slant: Float
         let opacity: Float
         /// It as the water sees it. Where it's faint, that's the left half, and
         /// the right half is what it's in front of.
@@ -294,7 +360,7 @@ nonisolated struct Afloat {
         /// For water with nothing on it.
         static let nothing = Mirrored(
             place: .zero, lean: 0, depth: 0, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
-            cover: CGRect(x: 0, y: 0, width: 1, height: 1), shine: 0, opacity: 0,
+            cover: CGRect(x: 0, y: 0, width: 1, height: 1), shine: 0, slant: 0, opacity: 0,
             picture: Image(size: CGSize(width: 1, height: 1)) { _ in }
         )
     }
@@ -311,17 +377,21 @@ nonisolated struct Afloat {
         }
         let ownShine = shine(exposure: pictures.exposureBelow, haze: pictures.haze)
         let lastShine = lastLook.map { shine(exposure: $0.exposureBelow, haze: $0.haze) } ?? ownShine
-        let brightness = vessel.lamp?.brightness(at: elapsed) ?? 1
+        let flame = vessel.lamp?.flame(at: elapsed)
+        // The flame fades what's on the screen, and the water adds up light
+        let brightness = pow(flame?.brightness ?? 1, 2.2)
         let opacity = Float(opacity(at: date))
         return Mirrored(
             place: SIMD4<Float>(SIMD4(pose.place.x, course.focal, pose.size, pose.height) / pose.place.y),
-            lean: Float(pose.lean),
+            // A ball does so in its pictures
+            lean: vessel.isBall ? 0 : Float(pose.lean),
             depth: Float(vessel.depth),
             bounds: vessel.belowBounds,
             cover: coverBounds,
             shine: Float((lastShine + (ownShine - lastShine) * relit(at: date)) * (1 - lit + lit * brightness)),
+            slant: Float(0.14 * lit * (flame?.lean ?? 0)),
             opacity: opacity,
-            picture: pictureFromBelow(elapsed: elapsed, at: date, besideCoverOf: opacity < 1 ? pose : nil)
+            picture: pictureFromBelow(of: pose, elapsed: elapsed, at: date, besideCover: opacity < 1)
         )
     }
 
@@ -331,24 +401,31 @@ nonisolated struct Afloat {
         return min(max(date.timeIntervalSince(lastLook.at) / Self.fade, 0), 1)
     }
 
-    /// In step with what's shown of it over the water: from one light to the
-    /// next, and as its lamp comes on. With a `pose`, what it's in front of in that
-    /// is on the right of it, as large.
-    private func pictureFromBelow(elapsed: TimeInterval, at date: Date, besideCoverOf pose: VesselPose?) -> Image {
+    /// In step with what's shown of it over the water in `pose`: from one light to
+    /// the next, and as its lamp comes on. What it's in front of there is on the
+    /// right of it, as large, if that's to be `besideCover`.
+    private func pictureFromBelow(
+        of pose: VesselPose, elapsed: TimeInterval, at date: Date, besideCover: Bool
+    ) -> Image {
         let lit = lit(at: date), relit = relit(at: date)
         func layers(of look: VesselPicture, share: Double) -> [(picture: CGImage, share: Double)] {
             [(look.plain, share * (1 - lit)), (look.lit ?? look.plain, share * lit)]
         }
-        var shown = layers(of: pictures.below[vessel.heading(at: elapsed)], share: relit)
-        if let lastLook {
-            shown = layers(of: lastLook.below, share: 1 - relit) + shown
+        var shown = lastLook.map { layers(of: $0.below, share: 1 - relit) } ?? []
+        if vessel.isBall {
+            // It rolls from the one into the next
+            let (last, next, share) = BallPictures.neighbors(of: pose.lean, in: pictures.below.count)
+            shown += layers(of: pictures.below[last], share: relit * (1 - share))
+            shown += layers(of: pictures.below[next], share: relit * share)
+        } else {
+            shown += layers(of: pictures.below[vessel.heading(at: elapsed)], share: relit)
         }
         shown.removeAll { $0.share <= 0 }
-        guard shown.count > 1 || pose != nil else { return Image(decorative: shown[0].picture, scale: 1) }
+        guard shown.count > 1 || besideCover else { return Image(decorative: shown[0].picture, scale: 1) }
 
         let frame = CGRect(x: 0, y: 0, width: shown[0].picture.width, height: shown[0].picture.height)
-        return Image(size: CGSize(width: (pose == nil ? 1 : 2) * frame.width, height: frame.height)) { context in
-            if let pose {
+        return Image(size: CGSize(width: (besideCover ? 2 : 1) * frame.width, height: frame.height)) { context in
+            if besideCover {
                 drawCover(in: frame.offsetBy(dx: frame.width, dy: 0), of: context, pose: pose, elapsed: elapsed)
             }
             // Each covers up what's below it, which leaves all their shares
@@ -368,19 +445,25 @@ nonisolated struct Afloat {
     /// Draws all that `pose` has over the water, for what it's in front of, into
     /// `frame`.
     private func drawCover(in frame: CGRect, of context: GraphicsContext, pose: VesselPose, elapsed: TimeInterval) {
-        let bounds = coverBounds, lines = pictures.waterlines
+        let bounds = coverBounds, lines = pictures.waterlines, raised = pose.rise / pose.size
+        let line = vessel.isBall ? BallInWater.waterline(raised: raised)
+            : lines.isEmpty ? nil : lines[vessel.heading(at: elapsed, of: lines.count)]
         var context = context
         context.clip(to: Path(frame))
         context.translateBy(x: frame.minX, y: frame.minY)
         context.scaleBy(x: frame.width / bounds.width, y: frame.height / bounds.height)
         context.translateBy(x: -bounds.minX, y: -bounds.minY)
-        if !lines.isEmpty {
+        if let line {
             // As level as the water, however it leans itself
-            let dry = VesselPictures.dryRegion(over: lines[vessel.heading(at: elapsed, of: lines.count)], from: -8)
-            context.clip(to: Path(dry).offsetBy(dx: 0, dy: pose.rise / pose.size + pose.clearance))
+            let dry = VesselPictures.dryRegion(over: line, from: -8)
+            context.clip(to: Path(dry).offsetBy(dx: 0, dy: raised + pose.clearance))
         }
-        context.rotate(by: .radians(pose.lean))
-        context.draw(Image(decorative: pictures.above[vessel.heading(at: elapsed)].plain, scale: 1), in: vessel.aboveBounds)
+        // A ball's outline stays the same
+        if !vessel.isBall {
+            context.rotate(by: .radians(pose.lean))
+        }
+        let picture = vessel.picture(of: pictures.above.count, at: elapsed, leaning: pose.lean)
+        context.draw(Image(decorative: pictures.above[picture].plain, scale: 1), in: vessel.aboveBounds)
     }
 
     /// The ripple it sets off on the water of `pane` as it falls onto that, bobs
@@ -392,12 +475,14 @@ nonisolated struct Afloat {
     ) -> WaterRipple {
         let course = course(on: pane)
         let pose = pose(on: course, elapsed: elapsed, ripples: ripples, at: date)
-        return WaterRipple(
+        var ripple = WaterRipple(
             origin: SIMD2(pose.place.x, course.focal) / pose.place.y,
             reach: reach * pose.size / pose.place.y,
             strength: strength,
             start: date
         )
+        ripple.isFromItem = true
+        return ripple
     }
 }
 
@@ -412,7 +497,8 @@ nonisolated struct VesselPose {
     var rise: Double
     /// Half its width, in points.
     var size: Double
-    /// How far its right side is down, in radians.
+    /// How far its right side is down, in radians: of a ball, how far it has rolled
+    /// to the right.
     var lean: Double
 
     /// How high it is over where it would be on level water, in points.
@@ -440,13 +526,13 @@ nonisolated struct VesselPose {
     }
 
     /// Lets the ripples pass under it: each rocks it, and carries it a little
-    /// way along. `focal` is the camera's focal length.
-    fileprivate mutating func sway(with ripples: [WaterRipple], at date: Date, focal: Double) {
+    /// way along, as it does `vessel`. `focal` is the camera's focal length.
+    fileprivate mutating func sway(with ripples: [WaterRipple], as vessel: Vessel, at date: Date, focal: Double) {
         // On the water, across and away from the eye, in camera heights
         let spot = SIMD2(place.x, focal) / place.y
         var rocked = SIMD2<Double>.zero
         var carried = SIMD2<Double>.zero
-        for ripple in ripples where !ripple.isFaint {
+        for ripple in ripples where vessel.isMoved(by: ripple) {
             let remaining = ripple.end.timeIntervalSince(date)
             let away = spot - ripple.origin
             let distance = (away * away).sum().squareRoot()
@@ -462,11 +548,11 @@ nonisolated struct VesselPose {
         rocked /= (1 + (rocked * rocked).sum()).squareRoot()
         carried /= (1 + (carried * carried).sum()).squareRoot()
 
-        let moved = spot + 0.16 * carried
+        let moved = spot + vessel.sway.carried * carried
         size *= spot.y / moved.y
         place = SIMD2(moved.x, 1) * focal / moved.y
         // Those from the side tip it over, and those from the front lift it
-        lean += 0.16 * rocked.x
+        lean += vessel.sway.rocked * rocked.x
         lift += 0.02 * rocked.y * place.y
     }
 }
@@ -496,8 +582,10 @@ nonisolated struct VesselCourse: Equatable {
     /// in that, in points.
     fileprivate private(set) var lifts: [Swing] = []
     fileprivate private(set) var bobs: [Swing]
-    /// How it rocks, in radians.
+    /// How it rocks, in radians, and how many seconds it takes to roll over once. Nil
+    /// if it doesn't.
     fileprivate private(set) var leans: [Swing]
+    fileprivate private(set) var roll: TimeInterval?
 
     /// The course it comes on. Close up it only turns and rocks in the middle, or
     /// it would be out of line with what's around it.
@@ -528,6 +616,7 @@ nonisolated struct VesselCourse: Equatable {
         nearing = isCloseUp ? [] : [Swing(reach: 0.057, period: 113)]
         bobs = vessel.bobs.map { Swing(reach: $0.reach * size, period: $0.period, phase: $0.phase) }
         leans = vessel.leans
+        roll = vessel.roll
         rideSwell()
     }
 
@@ -554,6 +643,7 @@ nonisolated struct VesselCourse: Equatable {
         lifts = []
         bobs = []
         leans = []
+        roll = nil
     }
 
     /// How far below the horizon it can be put, in points: near enough to be
@@ -596,8 +686,14 @@ nonisolated struct VesselCourse: Equatable {
         let place = SIMD2(middle.x + sum(across), middle.y * (1 + sum(nearing)))
         let nearness = place.y / below
         return VesselPose(
-            place: place, lift: sum(lifts) * nearness, rise: sum(bobs) * nearness, size: size * nearness, lean: sum(leans)
+            place: place, lift: sum(lifts) * nearness, rise: sum(bobs) * nearness, size: size * nearness,
+            lean: lean(at: elapsed)
         )
+    }
+
+    /// How far it leans there, or has rolled, in radians.
+    func lean(at elapsed: TimeInterval) -> Double {
+        leans.reduce(roll.map { 2 * .pi * elapsed / $0 } ?? 0) { $0 + $1.value(at: elapsed) }
     }
 }
 
@@ -609,6 +705,8 @@ nonisolated struct Swing: Equatable {
     let period: TimeInterval
     /// Where in that it starts, in radians.
     var phase = 0.0
+
+    static let still = Swing(reach: 0, period: 1)
 
     func value(at elapsed: TimeInterval) -> Double {
         reach * sin(2 * .pi * elapsed / period + phase)
@@ -635,8 +733,29 @@ nonisolated struct Swing: Equatable {
         animation.beginTime = beginning - period * (behind < 0 ? behind + 1 : behind)
         // Or it would be gone once the app had left the foreground
         animation.isRemovedOnCompletion = false
-        // As often as the water is drawn
-        animation.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 60, preferred: 30)
+        animation.preferredFrameRateRange = .calm
+    }
+}
+
+nonisolated extension CAFrameRateRange {
+    /// As often as the water is drawn while nothing disturbs it.
+    static var calm: CAFrameRateRange { CAFrameRateRange(minimum: 15, maximum: 60, preferred: 30) }
+}
+
+extension CALayer {
+    /// Adds each of `swings` to what `keyPath` is, `scale` times as far, in step
+    /// with water that started at `beginning`.
+    func swing(_ swings: [Swing], _ keyPath: String, scale: Double = 1, beginning: CFTimeInterval) {
+        for (index, swing) in swings.enumerated() {
+            let animation = CABasicAnimation(keyPath: keyPath)
+            animation.fromValue = -scale * swing.reach
+            animation.toValue = scale * swing.reach
+            animation.isAdditive = true
+            // What comes closest to a sine
+            animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.37, 0, 0.63, 1)
+            swing.time(animation, beginning: beginning)
+            add(animation, forKey: "\(keyPath) \(index)")
+        }
     }
 }
 
@@ -672,12 +791,18 @@ struct AfloatView: UIViewRepresentable {
     /// last rocks it.
     ///
     /// In that it's shown the way it is without its lamp, and on top of that by the
-    /// light of that. Where some of it is under water, there's a mask around what
-    /// it does by itself, of all that's over the water.
+    /// light of that. As the flame of a candle goes one way or another, more of its
+    /// light gets to one side and less to the other: that's laid over it for each
+    /// way, as strong as it has gone that way. Where some of it is under water,
+    /// there's a mask around what it does by itself, of all that's over the water.
     ///
     /// The glow in the air around the lamp isn't for that mask, so it goes along on
     /// its own, behind the rest. It flickers as the light of a candle does, each in
     /// a layer that keeps it faint until the lamp is on.
+    ///
+    /// A ball is rolled over by the layer that rocks it, whatever has it do so, and
+    /// goes from one picture to the next as it does. The line of light around it is
+    /// in front of it.
     final class FloatingView: UIView {
         var floating: AfloatView {
             didSet { change(from: oldValue) }
@@ -693,6 +818,8 @@ struct AfloatView: UIViewRepresentable {
         private let plain = CALayer()
         private let lamplight = CALayer()
         private let lit = CALayer()
+        /// For each way its flame goes. None if it has no candle.
+        private let shifts: [CALayer]
 
         private let airHeave = CALayer()
         private let airHull = CALayer()
@@ -706,6 +833,8 @@ struct AfloatView: UIViewRepresentable {
         private let dry = CALayer()
         private let clear = CALayer()
         private let surface = CAShapeLayer()
+        /// The line of light along that. Nil unless it's a ball.
+        private let meniscus: Meniscus?
         /// The drops it has last thrown up.
         private var splash: SplashDrops?
 
@@ -715,8 +844,11 @@ struct AfloatView: UIViewRepresentable {
         private var path: VesselCourse
 
         init(floating: AfloatView) {
+            let vessel = floating.afloat.vessel
             self.floating = floating
             path = floating.afloat.course(on: floating.pane)
+            meniscus = vessel.isBall ? Meniscus() : nil
+            shifts = vessel.lamp?.isCandle == true ? Flame.Way.allCases.map { _ in CALayer() } : []
             super.init(frame: .zero)
             isUserInteractionEnabled = false
             layer.addSublayer(horizon)
@@ -731,21 +863,26 @@ struct AfloatView: UIViewRepresentable {
             heave.addSublayer(hull)
             hull.addSublayer(plain)
             hull.addSublayer(lamplight)
-            lamplight.addSublayer(lit)
+            for layer in [lit] + shifts { lamplight.addSublayer(layer) }
             sway.addSublayer(ember)
             ember.opacity = 0
-            if floating.afloat.vessel.waterlineName != nil {
+            if vessel.isInWater {
                 clear.backgroundColor = CGColor(gray: 0, alpha: 1)
                 dry.addSublayer(clear)
                 dry.addSublayer(surface)
                 body.mask = dry
             }
-            // The middle of it on the water is where the layers are
-            let bounds = floating.afloat.vessel.aboveBounds
-            for layer in [plain, lit] {
-                layer.anchorPoint = CGPoint(x: -bounds.minX / bounds.width, y: -bounds.minY / bounds.height)
+            if let meniscus {
+                sway.addSublayer(meniscus.layer)
             }
-            // With a single layer in each, there's nothing to be drawn as one
+            // What it leans about is where the last of the layers is
+            let bounds = vessel.aboveBounds
+            for layer in [plain, lit] + shifts {
+                layer.anchorPoint = CGPoint(
+                    x: -bounds.minX / bounds.width, y: (-bounds.minY - vessel.pivot) / bounds.height
+                )
+            }
+            // What's in there comes out the same if each fades by itself, or nearly
             for layer in [lamplight, air] {
                 layer.allowsGroupOpacity = false
             }
@@ -766,28 +903,37 @@ struct AfloatView: UIViewRepresentable {
             let beginning = Self.mediaTime(at: floating.waterStart ?? now)
             let isInStep = floating.waterStart == nil || abs(beginning - self.beginning) < 0.02
             let startsOver = old?.pane != floating.pane || old?.waterStart != floating.waterStart || !isInStep
+            let isRelit = old?.afloat.pictures.above.first?.plain !== floating.afloat.pictures.above.first?.plain
             let path = floating.afloat.course(on: floating.pane)
+            let isBall = floating.afloat.vessel.isBall
 
             withoutActions {
                 if startsOver {
                     self.beginning = beginning
+                } else if isRelit, isBall {
+                    leaveLight()
                 }
                 if startsOver || path != self.path {
                     self.path = path
                     drift()
+                    // Which picture of it a ball is at goes by that
+                    if isBall, !startsOver, !isRelit { showPictures() }
                 }
                 if startsOver {
                     layOut()
                     showPictures()
                     burn(at: now)
-                } else if old?.afloat.pictures.above.first?.plain !== floating.afloat.pictures.above.first?.plain {
+                } else if isRelit {
                     showPictures()
                     burn(at: now)
-                    changeLight(at: now)
+                    if !isBall { changeLight(at: now) }
                 } else if old?.afloat.start != floating.afloat.start {
                     burn(at: now)
                 }
-                if startsOver || old?.ripples != floating.ripples
+                if startsOver || isRelit {
+                    meniscus?.shine(in: floating.afloat.pictures.light, over: startsOver ? 0 : Afloat.fade)
+                }
+                if startsOver || old?.ripples != floating.ripples || (isBall && isRelit)
                     || old?.afloat.hold != floating.afloat.hold || old?.afloat.fall != floating.afloat.fall {
                     disturb(at: now)
                 }
@@ -827,65 +973,84 @@ struct AfloatView: UIViewRepresentable {
             let place = isStill ? pose.place : path.middle
             let nearness = place.y / path.below
             let hulls = [hull, airHull]
+            // What only the water lifts
+            let level = [dry, meniscus?.layer].compactMap(\.self)
             course.position = CGPoint(x: place.x, y: place.y)
             course.setValue(nearness, forKeyPath: "transform.scale")
             for layer in hulls {
-                layer.position.y = isStill ? -pose.height / nearness : 0
-                layer.setValue(isStill ? pose.lean : 0, forKeyPath: "transform.rotation.z")
+                layer.position.y = -floating.afloat.vessel.pivot * path.size - (isStill ? pose.height / nearness : 0)
+                layer.setValue(floating.afloat.rolled + (isStill ? pose.lean : 0), forKeyPath: "transform.rotation.z")
             }
-            dry.position.y = isStill ? -pose.lift / nearness : 0
+            for layer in level {
+                layer.position.y = isStill ? -pose.lift / nearness : 0
+            }
 
-            for layer in [course, dry] + hulls { layer.removeAllAnimations() }
+            for layer in [course] + level + hulls { layer.removeAllAnimations() }
             guard !isStill else { return }
-            /// Adds each of `swings` to what `keyPath` is, `scale` times as far.
-            func add(_ swings: [Swing], to layer: CALayer, _ keyPath: String, scale: Double = 1) {
-                for (index, swing) in swings.enumerated() {
-                    let animation = CABasicAnimation(keyPath: keyPath)
-                    animation.fromValue = -scale * swing.reach
-                    animation.toValue = scale * swing.reach
-                    animation.isAdditive = true
-                    // What comes closest to a sine
-                    animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.37, 0, 0.63, 1)
-                    swing.time(animation, beginning: beginning)
-                    layer.add(animation, forKey: "\(keyPath) \(index)")
-                }
-            }
-            add(path.across, to: course, "position.x")
-            add(path.nearing, to: course, "position.y", scale: place.y)
-            add(path.nearing, to: course, "transform.scale", scale: nearness)
+            course.swing(path.across, "position.x", beginning: beginning)
+            course.swing(path.nearing, "position.y", scale: place.y, beginning: beginning)
+            course.swing(path.nearing, "transform.scale", scale: nearness, beginning: beginning)
             for layer in hulls {
-                add(path.lifts + path.bobs, to: layer, "position.y", scale: -1)
-                add(path.leans, to: layer, "transform.rotation.z")
+                layer.swing(path.lifts + path.bobs, "position.y", scale: -1, beginning: beginning)
+                layer.swing(path.leans, "transform.rotation.z", beginning: beginning)
             }
-            add(path.lifts, to: dry, "position.y", scale: -1)
+            for layer in level {
+                layer.swing(path.lifts, "position.y", scale: -1, beginning: beginning)
+            }
+            guard let roll = path.roll else { return }
+            let rolling = CABasicAnimation(keyPath: "transform.rotation.z")
+            rolling.fromValue = 0
+            rolling.toValue = 2 * Double.pi
+            rolling.isAdditive = true
+            rolling.duration = roll
+            rolling.repeatCount = .infinity
+            rolling.beginTime = beginning
+            // As with the swings
+            rolling.isRemovedOnCompletion = false
+            rolling.preferredFrameRateRange = .calm
+            hull.add(rolling, forKey: "roll")
         }
 
         /// Makes it as large as it is in the middle of the course it comes on,
-        /// and has the light of its candle flicker.
+        /// and has its candle flicker.
         private func layOut() {
             let vessel = floating.afloat.vessel
             let bounds = vessel.aboveBounds
-            for layer in [plain, lit] {
+            for layer in [plain, lit] + shifts {
                 layer.bounds.size = CGSize(width: bounds.width * path.size, height: bounds.height * path.size)
             }
 
-            for layer in [plain, lit, halo, surface] { layer.removeAllAnimations() }
+            for layer in [plain, lit, halo, surface] + shifts { layer.removeAllAnimations() }
             cut()
+            meniscus?.layOut(for: path.size, beginning: floating.waterStart == nil ? nil : beginning)
             guard let lamp = vessel.lamp else { return }
             for (layer, width) in [(halo, 9.0), (ember, 4.6)] {
                 layer.contents = Flicker.halo
                 layer.bounds.size = CGSize(width: width * path.size, height: width * path.size)
                 layer.position.y = -lamp.height * path.size
             }
-            guard lamp.isCandle, floating.waterStart != nil else { return }
+            guard lamp.isCandle else { return }
             for layer in [lit, halo] {
-                layer.add(Flicker.animation(beginning: beginning), forKey: "flicker")
+                flicker(layer, "opacity") { $0.brightness }
             }
+            let size = path.size
+            flicker(halo, "position.x") { 0.4 * size * $0.lean }
+            for (way, layer) in zip(Flame.Way.allCases, shifts) {
+                flicker(layer, "opacity") { $0.share(of: way) * $0.brightness }
+            }
+        }
+
+        /// Has `keyPath` of `layer` go by what it is with the flame of its candle.
+        private func flicker(_ layer: CALayer, _ keyPath: String, by value: (Flame) -> Double) {
+            layer.setValue(value(Flicker.flame(at: 0)), forKeyPath: keyPath)
+            guard floating.waterStart != nil else { return }
+            layer.add(Flicker.animation(of: keyPath, beginning: beginning, by: value), forKey: keyPath)
         }
 
         /// Has the water hide what's under it, at each of its headings.
         private func cut() {
-            let lines = floating.afloat.pictures.waterlines, size = path.size
+            let vessel = floating.afloat.vessel, size = path.size
+            let lines = vessel.isBall ? [BallInWater.waterline()] : floating.afloat.pictures.waterlines
             guard !lines.isEmpty else { return }
             // Up past anywhere a hand can have it. Only what's near the water
             // changes, and that's little
@@ -893,16 +1058,32 @@ struct AfloatView: UIViewRepresentable {
             let regions = lines.map { VesselPictures.dryRegion(over: $0, from: low, size: size) }
             let sides = regions[0].boundingBox
             clear.frame = CGRect(x: sides.minX, y: high, width: sides.width, height: (low + 0.1) * size - high)
-            surface.path = regions[floating.afloat.vessel.heading(at: 0, of: regions.count)]
-            guard floating.waterStart != nil else { return }
+            surface.path = regions[vessel.heading(at: 0, of: regions.count)]
+            guard floating.waterStart != nil, regions.count > 1 else { return }
             surface.add(turning("path", through: regions), forKey: "path")
         }
 
-        /// Turns it from one heading to the next, each fading into the other.
+        /// Turns it from one heading to the next, each fading into the other, or has
+        /// it do so as it rolls over.
         private func showPictures() {
             let pictures = floating.afloat.pictures.above
+            guard !floating.afloat.vessel.isBall else { return showRolling(pictures.map(\.plain)) }
             show(pictures.map(\.plain), in: plain)
             show(pictures.compactMap(\.lit), in: lit)
+            for (index, layer) in shifts.enumerated() {
+                show(pictures.map { $0.shifts[index] }, in: layer)
+            }
+        }
+
+        /// Goes through `pictures` as a ball rolls over by itself.
+        private func showRolling(_ pictures: [CGImage]) {
+            let path = path, rolled = floating.afloat.rolled
+            plain.contents = pictures[BallPictures.index(at: rolled + path.lean(at: 0), of: pictures.count)]
+            plain.removeAnimation(forKey: "contents")
+            guard floating.waterStart != nil, let roll = path.roll, let rolling = BallPictures.turning(
+                through: pictures, as: { rolled + path.lean(at: $0) }, every: roll, beginning: beginning
+            ) else { return }
+            plain.add(rolling, forKey: "contents")
         }
 
         private func show(_ pictures: [CGImage], in layer: CALayer) {
@@ -943,10 +1124,41 @@ struct AfloatView: UIViewRepresentable {
             fade(plain, "contents", from: lastLook.above.plain, to: look.plain)
             guard look.lit != nil else { return }
             fade(lit, "contents", from: lastLook.above.lit, to: look.lit)
+            for (index, layer) in shifts.enumerated() {
+                fade(layer, "contents", from: lastLook.above.shifts[index], to: look.shifts[index])
+            }
             // While its lamp is still coming on, `burn` sees to that
             if afloat.lit(at: now) == 1 {
                 fade(air, "opacity", from: Self.airOpacity(in: lastLook.haze), to: air.opacity)
             }
+        }
+
+        /// Has a ball fade from how it looks until now to how it will in the light
+        /// it's in. It can roll over a good deal meanwhile, in the one as in the
+        /// other.
+        private func leaveLight() {
+            guard let lastLook = floating.afloat.lastLook else { return }
+            let last = CALayer()
+            last.anchorPoint = plain.anchorPoint
+            last.bounds = plain.bounds
+            last.contents = plain.contents
+            last.opacity = 0
+            for key in plain.animationKeys() ?? [] {
+                plain.animation(forKey: key).map { last.add($0, forKey: key) }
+            }
+            // Under any that's still on its way out
+            hull.insertSublayer(last, above: plain)
+
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { [weak self] in
+                self?.withoutActions { last.removeFromSuperlayer() }
+            }
+            let fading = CABasicAnimation(keyPath: "opacity")
+            fading.fromValue = 1
+            fading.duration = Afloat.fade
+            fading.beginTime = Self.mediaTime(at: lastLook.at)
+            last.add(fading, forKey: "light")
+            CATransaction.commit()
         }
 
         /// How strong the glow in the air is with that much of it there.
@@ -981,8 +1193,8 @@ struct AfloatView: UIViewRepresentable {
         /// Puts it off its course by what disturbs it from `now` on: the hand
         /// it's in, or its fall and the ripples.
         private func disturb(at now: Date) {
-            let afloat = floating.afloat
-            var ends = floating.ripples.filter { !$0.isFaint }.map(\.end)
+            let afloat = floating.afloat, isBall = afloat.vessel.isBall
+            var ends = floating.ripples.filter(afloat.vessel.isMoved).map(\.end)
             if let fall = afloat.fall {
                 ends.append(fall.end)
             }
@@ -996,10 +1208,12 @@ struct AfloatView: UIViewRepresentable {
                     layer.transform = CATransform3DIdentity
                     layer.removeAnimation(forKey: "disturbance")
                 }
+                if isBall { roll(through: [], at: now) }
                 return
             }
             let count = Int((60 * duration).rounded(.up))
             var swayed: [CATransform3D] = [], heaved: [CATransform3D] = [], opened: [CATransform3D] = []
+            var rolled: [BallRoll] = []
             for step in 0...count {
                 let date = now.addingTimeInterval(duration * Double(step) / Double(count))
                 let elapsed = elapsed(at: date)
@@ -1014,25 +1228,91 @@ struct AfloatView: UIViewRepresentable {
                 swayed.append(CATransform3DScale(transform, size, size, 1))
                 // And what it does by itself there
                 let risen = (shown.rise / size - undisturbed.rise) / nearness
+                let tipped = shown.lean - undisturbed.lean
                 heaved.append(CATransform3DRotate(
-                    CATransform3DMakeTranslation(0, -risen, 0), shown.lean - undisturbed.lean, 0, 0, 1
+                    CATransform3DMakeTranslation(0, -risen, 0), isBall ? 0 : tipped, 0, 0, 1
                 ))
                 opened.append(CATransform3DMakeTranslation(0, shown.clearance * path.size, 0))
+                if isBall {
+                    rolled.append(BallRoll(lean: shown.lean, tipped: tipped, raised: risen / path.size))
+                }
             }
             for (layers, transforms) in [([sway], swayed), (heaves, heaved), ([dry], opened)] {
-                let animation = CAKeyframeAnimation(keyPath: "transform")
-                animation.values = transforms.map { NSValue(caTransform3D: $0) }
-                animation.duration = duration
-                // Not from when it shows, which is a frame later: the water's at it
-                // from now on
-                animation.beginTime = Self.mediaTime(at: now)
-                // As with the swings: the ripples go on in the background too
-                animation.isRemovedOnCompletion = false
+                let values = transforms.map { NSValue(caTransform3D: $0) }
                 for layer in layers {
                     // In a hand it stays like that until it's let go
                     layer.transform = afloat.hold != nil ? transforms[count] : CATransform3DIdentity
-                    layer.add(animation, forKey: "disturbance")
+                    disturb(layer, "transform", through: values, for: duration, from: now)
                 }
+            }
+            if isBall { roll(through: rolled, for: duration, at: now) }
+        }
+
+        /// Has `keyPath` of `layer` go through `values`, evenly over so many seconds
+        /// from `now` on.
+        private func disturb(
+            _ layer: CALayer, _ keyPath: String, through values: [Any], isAdditive: Bool = false,
+            for duration: TimeInterval, from now: Date
+        ) {
+            let animation = CAKeyframeAnimation(keyPath: keyPath)
+            animation.values = values
+            animation.isAdditive = isAdditive
+            animation.duration = duration
+            // Not from when it shows, which is a frame later: the water's at it
+            // from now on
+            animation.beginTime = Self.mediaTime(at: now)
+            // As with the swings: the ripples go on in the background too
+            animation.isRemovedOnCompletion = false
+            layer.add(animation, forKey: "disturbance")
+        }
+
+        /// A ball at some moment while something disturbs it: how far it has rolled,
+        /// how much of that isn't by itself, and how much higher it lies in the water
+        /// than by itself, in half widths of it.
+        private struct BallRoll {
+            let lean: Double
+            let tipped: Double
+            let raised: Double
+        }
+
+        /// Rolls a ball as something disturbs it: evenly over so many seconds from
+        /// `now` on it's as each of `steps` has it. It goes through its pictures as it
+        /// does, and the water meets it the further up the deeper it lies in that.
+        private func roll(through steps: [BallRoll], for duration: TimeInterval = 0, at now: Date) {
+            let afloat = floating.afloat, pictures = afloat.pictures.above.map(\.plain), path = path
+            let lines = [surface, meniscus?.line].compactMap(\.self)
+            for layer in [hull, plain] + lines { layer.removeAnimation(forKey: "disturbance") }
+            /// Where the water meets it, and what there is to see of it over that.
+            func edges(raised: Double) -> [CGPath] {
+                let line = BallInWater.waterline(raised: raised), edge = CGMutablePath()
+                edge.addLines(between: line, transform: CGAffineTransform(scaleX: path.size, y: path.size))
+                return [VesselPictures.dryRegion(over: line, from: -0.5, size: path.size), edge]
+            }
+            // In a hand it stays like that until it's let go
+            let held = afloat.hold == nil ? nil : steps.last
+            if let held {
+                hull.setValue(held.lean, forKeyPath: "transform.rotation.z")
+                plain.contents = pictures[BallPictures.index(at: held.lean, of: pictures.count)]
+            }
+            for (layer, path) in zip(lines, edges(raised: held?.raised ?? 0)) { layer.path = path }
+            guard duration > 0 else { return }
+
+            let rolled = held?.lean ?? afloat.rolled
+            disturb(
+                hull, "transform.rotation.z", through: steps.map { $0.tipped - rolled }, isAdditive: true,
+                for: duration, from: now
+            )
+            let rest = elapsed(at: now) + duration, rate = Double(steps.count - 1) / duration
+            BallPictures.passing(
+                through: pictures, as: steps.map(\.lean),
+                thenBy: path.roll == nil || floating.waterStart == nil ? nil : { rolled + path.lean(at: rest + $0) },
+                rate: rate, from: Self.mediaTime(at: now)
+            ).map { plain.add($0, forKey: "disturbance") }
+            // Most of what disturbs it only has it roll
+            guard steps.contains(where: { abs($0.raised) > 0.002 }) else { return }
+            let shapes = steps.map { edges(raised: $0.raised) }
+            for (index, layer) in lines.enumerated() {
+                disturb(layer, "path", through: shapes.map { $0[index] }, for: duration, from: now)
             }
         }
 
@@ -1047,8 +1327,9 @@ struct AfloatView: UIViewRepresentable {
                 splash?.remove()
             }
             let afloat = floating.afloat
-            guard afloat.vessel.waterlineName != nil, floating.waterStart != nil,
+            guard afloat.vessel.isInWater, floating.waterStart != nil,
                   let fall = afloat.fall, fall.landing > now else { return }
+            meniscus?.come(after: Self.mediaTime(at: fall.landing))
             let landed = afloat.pose(
                 on: path, elapsed: elapsed(at: fall.landing), ripples: floating.ripples, at: fall.landing
             )
@@ -1083,7 +1364,10 @@ struct AfloatView: UIViewRepresentable {
             let size = shown.size / own.size
             var transform = CATransform3DMakeTranslation(shown.place.x, shown.place.y - shown.height, 0)
             transform = CATransform3DScale(transform, size, size, 1)
-            transform = CATransform3DRotate(transform, shown.lean - own.lean, 0, 0, 1)
+            // A ball doesn't lean about where it is on the water
+            if !afloat.vessel.isBall {
+                transform = CATransform3DRotate(transform, shown.lean - own.lean, 0, 0, 1)
+            }
             horizon.transform = CATransform3DTranslate(transform, -own.place.x, own.height - own.place.y, 0)
         }
 
