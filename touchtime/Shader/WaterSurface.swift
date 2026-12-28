@@ -37,6 +37,20 @@ nonisolated enum WaterCamera {
     }
 }
 
+/// The lens the water is looked at with, where that doesn't stay put: it can
+/// rise into the sky, until there's nothing of the water left to see.
+@Observable
+final class WaterLens {
+    /// How high it is by now, in camera heights.
+    var height = 1.0
+    /// Whether it's on its way up or down, and the water isn't to be touched.
+    var isMoving = false
+    /// Whether it's so far up that the water is out of sight.
+    var isAway = false
+    /// Whether a finger has what floats on the water. The lens stays where it is then.
+    var isItemHeld = false
+}
+
 /// The waves that cross the water whether or not it's touched.
 nonisolated struct WaterWave {
     /// How far the wave's phase turns per camera height across the water and
@@ -259,6 +273,19 @@ private struct ValueAnimator<Value: Animatable, Content: View>: View, Animatable
     }
 }
 
+/// Has what's on the water stay there as `lens` rises from that: the higher that
+/// is, the further below the horizon it gets.
+private struct Sinking: ViewModifier {
+    let lens: WaterLens?
+    /// How far below the horizon it is from the water, in points.
+    let below: () -> CGFloat
+
+    func body(content: Content) -> some View {
+        let height = lens?.height ?? 1
+        content.offset(y: height == 1 ? 0 : (height - 1) * below())
+    }
+}
+
 private struct WaterSurfaceEffect: ViewModifier {
     /// The size of the half of the screen the water fills.
     let pane: CGSize
@@ -271,6 +298,7 @@ private struct WaterSurfaceEffect: ViewModifier {
     let isCloseUp: Bool
     let enlargement: CGFloat
     let rainScale: CGFloat
+    let lens: WaterLens?
 
     @State private var start = Date()
     /// What `pane` is once the screen has come to rest. Nil while it turns.
@@ -314,9 +342,11 @@ private struct WaterSurfaceEffect: ViewModifier {
         // As that goes, its mirror image has to keep up with it.
         let isLeftAlone = ripples.allSatisfy(\.isFaint)
             && afloat?.hold == nil && afloat?.fall == nil && afloat?.end == nil
+            && lens?.isMoving != true
         let frameInterval = isLeftAlone ? 1.0 / 30 : 1.0 / 60
         let isSettled = isLeftAlone && afloat?.start == nil && afloat?.lastLook == nil
-        let isPaused = scenePhase == .background || (reduceMotion && isSettled)
+        let isPaused = scenePhase == .background || lens?.isAway == true
+            || (reduceMotion && isSettled)
         // Large enough for the screen either way up. When it turns, all that's
         // on it is laid out for its new size at once, and the system moves it
         // there over the turn. Drawn no larger than the pane, the water would
@@ -358,6 +388,7 @@ private struct WaterSurfaceEffect: ViewModifier {
                             .float2(pane),
                             .float2(shown),
                             .float(WaterCamera.focal(in: pane)),
+                            .float(lens?.height ?? 1),
                             .float(1 / displayScale),
                             .float(elapsed),
                             .color(zenith),
@@ -387,6 +418,17 @@ private struct WaterSurfaceEffect: ViewModifier {
                     )
                     // Or the water would reach as far out around the view
                     .clipped()
+                    // Started over with every step of the way there, and so
+                    // counted from the last. From the first it could be too
+                    // short: the iPhone Duo turns a picture of the screen
+                    // before that, and nothing in here moves until it has
+                    .task(id: pane) {
+                        restingPane = nil
+                        // Long enough for the system to be there as well
+                        try? await Task.sleep(for: .seconds(1))
+                        guard !Task.isCancelled else { return }
+                        restingPane = pane
+                    }
             }
             .animation(Self.turn, value: pane)
             // Not on another screen though, as when the iPhone Duo opens:
@@ -419,6 +461,13 @@ private struct WaterSurfaceEffect: ViewModifier {
                         waterStart: reduceMotion ? nil : start
                     )
                     .id(afloat.item)
+                    .modifier(Sinking(lens: lens) {
+                        let now = Date()
+                        return afloat.pose(
+                            on: afloat.course(on: shownPane),
+                            elapsed: elapsed(at: now), ripples: ripples, at: now
+                        ).place.y
+                    })
                 }
                 .animation(Self.turn, value: pane)
                 .allowsHitTesting(false)
@@ -448,12 +497,10 @@ private struct WaterSurfaceEffect: ViewModifier {
             touches.removeAll()
             letGo(at: Date())
         }
-        .task(id: pane) {
-            restingPane = nil
-            // Long enough for the screen to have turned
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
-            restingPane = pane
+        // What's in a hand doesn't come along
+        .onChange(of: lens?.isMoving) {
+            guard lens?.isMoving == true else { return }
+            letGo(at: Date())
         }
         // Once the last ripple is gone they're dropped, and the water goes
         // back to its own pace
@@ -470,7 +517,7 @@ private struct WaterSurfaceEffect: ViewModifier {
         // this short
         .task(id: afloat?.fall) {
             guard let fall = afloat?.fall else { return }
-            if hapticEnabled, !isCloseUp {
+            if hapticEnabled, !isCloseUp, lens?.isAway != true {
                 await splashHaptics.play(at: fall.landing)
             }
             try? await Task.sleep(for: .seconds(fall.end.timeIntervalSinceNow))
@@ -575,6 +622,7 @@ private struct WaterSurfaceEffect: ViewModifier {
     /// Whether there's something on the water that rings go out from now and then.
     private var laps: Bool {
         afloat?.vessel.bobs.isEmpty == false && !reduceMotion && scenePhase == .active
+            && lens?.isAway != true
     }
 
     /// Has one go out from it, if it lies there by itself.
@@ -603,6 +651,7 @@ private struct WaterSurfaceEffect: ViewModifier {
             with: finger.id, at: finger.location, swings: !reduceMotion,
             on: pane, elapsed: elapsed, ripples: ripples, date: now
         )
+        lens?.isItemHeld = true
         // What it has yet to set off of its splash, it no longer does
         ripples.removeAll { $0.start > now }
         if (afloat.fall?.landing ?? now) <= now {
@@ -619,6 +668,7 @@ private struct WaterSurfaceEffect: ViewModifier {
 
     /// Lets what's in a hand fall onto the water.
     private func letGo(at now: Date) {
+        lens?.isItemHeld = false
         guard afloat?.hold != nil else { return }
         afloat?.letGo(on: pane, elapsed: elapsed(at: now), ripples: ripples, at: now)
         addSplash(at: now)
@@ -633,6 +683,12 @@ private struct WaterSurfaceEffect: ViewModifier {
             let isHolding = afloat?.hold?.finger == event.id
             switch event.phase {
             case .active:
+                if lens?.isMoving == true {
+                    // One that's still there when the lens is back hasn't only
+                    // just come down on the water
+                    touches[event.id] = (event.location, now)
+                    continue
+                }
                 if isHolding {
                     afloat?.carry(to: event.location, on: pane, at: now)
                     continue
@@ -721,6 +777,8 @@ extension View {
     /// shown. What floats and the rain are as sharp as that takes, and the water
     /// itself has no more pixels for it. `rainScale` is how large the drops are,
     /// next to what they are on an iPhone.
+    ///
+    /// `lens` is what the water is looked at with, where that can leave it.
     func waterSurface(
         filling pane: CGSize,
         zenith: Color,
@@ -731,7 +789,8 @@ extension View {
         item: WaterItem? = nil,
         isCloseUp: Bool = false,
         enlargement: CGFloat = 1,
-        rainScale: CGFloat = 1
+        rainScale: CGFloat = 1,
+        lens: WaterLens? = nil
     ) -> some View {
         modifier(WaterSurfaceEffect(
             pane: pane,
@@ -743,7 +802,8 @@ extension View {
             item: item,
             isCloseUp: isCloseUp,
             enlargement: enlargement,
-            rainScale: rainScale
+            rainScale: rainScale,
+            lens: lens
         ))
     }
 }

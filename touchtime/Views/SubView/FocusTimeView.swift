@@ -5,7 +5,8 @@
 //  Full screen from the Tools menu or the time slider's quick actions: the sky
 //  on the upper half, the time in the middle of it in Liquid Glass, and on the
 //  lower half water that mirrors both. With the iPhone Duo stood half folded,
-//  they meet at the fold.
+//  they meet at the fold. A swipe down goes up through the clouds, to the sky
+//  over them, and another comes back down to the water: see Climb.swift.
 //
 
 import CoreText
@@ -61,6 +62,8 @@ struct FocusTimeView: View {
     /// Whether the screen has come in.
     @State private var hasComeIn = false
     @State private var media = FocusMedia.shared
+    /// The way up through the clouds, and back.
+    @State private var climb = Climb()
 
     /// How far the player is from the screen's sides and bottom.
     private static let playerMargin: CGFloat = 32
@@ -199,8 +202,24 @@ struct FocusTimeView: View {
                             weatherCondition: weatherCondition,
                             pane: pane,
                             timeInsets: timeInsets,
-                            item: shownItem
+                            item: shownItem,
+                            lens: climb.lens
                         )
+                    }
+                    // Hidden, but there all along: the stars would be others
+                    // when it came back
+                    .weatherPaused(climb.lens.isAway)
+                    .opacity(climb.lens.isAway ? 0 : 1)
+                    .overlay {
+                        if climb.showsClouds {
+                            AloftScene(
+                                climb: climb,
+                                screen: screen,
+                                city: city,
+                                date: context.date,
+                                weatherCondition: weatherCondition
+                            )
+                        }
                     }
                     // Over both, for the rain to fall behind the glass: it
                     // comes with the water, but falls out of the sky
@@ -208,6 +227,9 @@ struct FocusTimeView: View {
                         glassTime(in: pane, timeInsets: timeInsets)
                     }
                 }
+                .contentShape(Rectangle())
+                // Under the player, which has its own use for a finger
+                .gesture(ClimbGesture(climb: climb))
                 // In landscape there's so little water that the player would
                 // cover what floats on it, and makes room for that in a corner
                 .overlay(alignment: isInCorner ? .bottomLeading : .bottom) {
@@ -250,12 +272,17 @@ struct FocusTimeView: View {
                     }
                     .font(.headline)
                     .frame(idealWidth: 400, maxWidth: .infinity)
+                    // As high as the bar, which doesn't let a finger through to
+                    // what's under it: a swipe can start here as well
+                    .frame(height: 44)
                     .offset(x: titleShift)
                     .onGeometryChange(for: CGFloat.self) { proxy in
                         proxy.frame(in: .global).midX
                     } action: { middle in
                         titleMiddle = middle
                     }
+                    .contentShape(Rectangle())
+                    .gesture(ClimbGesture(climb: climb))
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
@@ -331,6 +358,20 @@ struct FocusTimeView: View {
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             QuickActionsSceneDelegate.turnsToLandscape = false
+        }
+        .onChange(of: reduceMotion, initial: true) {
+            climb.isStill = reduceMotion
+        }
+        .onChange(of: hapticEnabled, initial: true) {
+            climb.isFelt = hapticEnabled
+        }
+        // The clouds take a moment to make. That's out of the way once there's
+        // nothing else to get ready
+        .task(id: hasComeIn) {
+            guard hasComeIn else { return }
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            await climb.prepare()
         }
         // Up for hours it outlasts the weather it opened with, and a city the
         // list doesn't show has none yet
@@ -419,6 +460,8 @@ struct FocusTimeWater: View {
     var scale: CGFloat = 1
     /// How many times as large as it's laid out it's shown.
     var enlargement: CGFloat = 1
+    /// What it's looked at with, where that can leave the water.
+    var lens: WaterLens?
 
     /// How big the clouds are in the sky, and in its mirror image.
     #if os(tvOS)
@@ -477,7 +520,8 @@ struct FocusTimeWater: View {
                 item: item,
                 isCloseUp: isCloseUp,
                 enlargement: enlargement,
-                rainScale: scale
+                rainScale: scale,
+                lens: lens
             )
             // And the water along with what it mirrors
             .animation(.easeInOut(duration: 0.5), value: gradient.animationValue)
@@ -486,7 +530,7 @@ struct FocusTimeWater: View {
 
     /// How far the night has come: 0 until dusk, and 1 once the twilight has
     /// gone.
-    private static func night(atSolarAltitude altitude: Double) -> Double {
+    static func night(atSolarAltitude altitude: Double) -> Double {
         min(max((-6 - altitude) / 8, 0), 1)
     }
 

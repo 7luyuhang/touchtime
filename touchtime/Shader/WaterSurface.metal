@@ -105,8 +105,9 @@ float4 itemAlong(float3 ray, float2 spot, float lift, float4 item, float4 bounds
 // pane, and stands at its bottom: as see-through as that is, white light
 // shines in it. Only `shown` of the water is drawn, in the middle under the
 // horizon too. `focal` is the camera's focal length and
-// `pixel` the size of a pixel, both in points. `zenith` and `horizon` are the
-// colors of the sky the view shows, at its top and at its bottom, and
+// `pixel` the size of a pixel, both in points. `eye` is how high the camera is
+// by now, in camera heights: it can leave the water. `zenith` and `horizon` are
+// the colors of the sky the view shows, at its top and at its bottom, and
 // `starlight` how bright the sky is higher up than the view shows, where only
 // a dark night has anything to add. `item` floats on the water, as faint as
 // `itemOpacity`, and `itemPicture` is what the water sees of it. It's mirrored
@@ -121,6 +122,7 @@ half4 waterSurface(float2 position,
                    float2 pane,
                    float2 shown,
                    float focal,
+                   float eye,
                    float pixel,
                    float elapsed,
                    half4 zenith,
@@ -144,7 +146,7 @@ half4 waterSurface(float2 position,
     float across = position.x - 0.5 * size.x;
     if (abs(across) > 0.5 * shown.x || below > shown.y) return half4(horizon.rgb, 1.0h);
     float3 gaze = normalize(float3(across, -below, focal));
-    float2 spot = float2(across, focal) / below;
+    float2 spot = float2(across, focal) * eye / below;
     // How much a pixel takes in: this much of the distance, either way
     float grain = pixel / below;
 
@@ -157,10 +159,10 @@ half4 waterSurface(float2 position,
         float2 turn = float2(waves[at], waves[at + 1]);
         float2 steepness = float2(waves[at + 2], waves[at + 3]);
         float phase = dot(turn, spot);
-        float2 turned = float2(turn.x, phase) * grain;
+        float2 turned = float2(turn.x * eye, phase) * grain;
         lift += exp(-0.25 * dot(turned, turned)) * sin(phase - waves[at + 4]) * length(steepness) / length(turn);
     }
-    spot *= 1.0 - lift;
+    spot *= 1.0 - lift / eye;
 
     // How the water slopes there, and how much its slopes vary within the
     // pixel
@@ -174,7 +176,7 @@ half4 waterSurface(float2 position,
         float phase = dot(turn, spot);
         // How far the wave turns across the pixel: the further, the less of
         // it is left to see
-        float2 turned = float2(turn.x, phase) * grain;
+        float2 turned = float2(turn.x * eye, phase) * grain;
         float blur = dot(turned, turned);
         if (blur > 14.0) {
             rough += 0.5 * steepness * steepness;
@@ -205,7 +207,7 @@ half4 waterSurface(float2 position,
         float steepness = strength * pitch * pitch * exp(-(0.35 + 0.0015 * age) * pitch * pitch)
             / pow(ring * ring + 2.0, 0.3);
         float2 turn = heading * (pitch / reach);
-        float2 turned = float2(turn.x, dot(turn, spot)) * grain;
+        float2 turned = float2(turn.x * eye, dot(turn, spot)) * grain;
         float seen = exp(-0.25 * dot(turned, turned));
         slope += seen * steepness * sin(phase) * heading;
         rough += (1.0 - seen * seen) * 0.5 * steepness * steepness * heading * heading;
@@ -237,7 +239,7 @@ half4 waterSurface(float2 position,
     float itemShown = itemOpacity;
     if (isFaint && itemOpacity > 0.0) {
         float row = focal / item.y;
-        float2 middle = float2(0.5 * size.x + row * item.x, row * (1.0 - item.w));
+        float2 middle = float2(0.5 * size.x + row * item.x, row * (eye - item.w));
         float hidden = water::look((position - middle) / (row * item.z), itemCover, itemPicture, float2(0.5, 0.5)).a;
         itemShown *= (1.0 - hidden) / (1.0 - itemOpacity * hidden);
     }
