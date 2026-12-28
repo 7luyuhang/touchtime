@@ -1030,6 +1030,12 @@ struct OnboardingView: View {
         }
         .onAppear {
             prepareHaptics()
+            // Weather starts out on for anyone new to the app. Whoever had it
+            // from before that doesn't come through here, and keeps it as it
+            // was: off, unless they turned it on
+            if !isReviewing && UserDefaults.standard.object(forKey: SharedWidgetStore.showWeatherKey) == nil {
+                showWeather = true
+            }
             enforceComplicationAvailability()
             
             // Their animations are scoped to the appear effects, not layout:

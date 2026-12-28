@@ -37735,6 +37735,34 @@
         }
       }
     },
+    "Tap to Focus Time" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タップで時刻にフォーカス"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭하여 시간에 집중하기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点进入专注时间"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輕點進入專注時間"
+          }
+        }
+      }
+    },
     "Tap to Select" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -1210,14 +1210,6 @@ struct AnalogClockFullView: View {
         disableCameraBackground()
     }
 
-    /// Closes the camera behind the clock as the details sheet over it turns
-    /// into one itself, including a toggle that is still preparing: only one
-    /// camera runs at a time.
-    private func handleDetailsCameraOpened() {
-        guard isCameraBackgroundEnabled || isCameraPreparing else { return }
-        disableCameraBackground()
-    }
-
     private func handleCameraFlip() {
         triggerLightHaptic()
         cameraSessionController.flipCamera()
@@ -1647,6 +1639,37 @@ struct AnalogClockFullView: View {
         return cityPresentations || toolPresentations || appPresentations
     }
 
+    /// The selected city's details.
+    private var detailsSheet: some View {
+        let city = displayedClocks.first { $0.id == selectedCityId }
+
+        return TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+            SunriseSunsetSheet(
+                cityName: city?.localizedCityName ?? String(localized: "Local"),
+                timeZoneIdentifier: city?.timeZoneIdentifier ?? TimeZone.current.identifier,
+                cityIdentifier: city?.cityIdentifier,
+                initialDate: currentDate,
+                timeOffset: timeOffset,
+                onTimeCardTap: { showFocusTime = true }
+            )
+        }
+        // Before Focus Time, whose own weather keeps moving
+        .weatherPaused(showFocusTime)
+        .fullScreenCover(isPresented: $showFocusTime) {
+            focusTime
+        }
+        .environmentObject(weatherManager)
+    }
+
+    /// Focus Time with the selected city.
+    private var focusTime: some View {
+        FocusTimeView(
+            city: FocusTimeCity(displayedClocks.first { $0.id == selectedCityId }),
+            worldClocks: worldClocks
+        )
+        .environmentObject(weatherManager)
+    }
+
     var body: some View {
         NavigationStack {
             GeometryReader { geometry in
@@ -1848,31 +1871,7 @@ struct AnalogClockFullView: View {
             // TimeOffsetReader as well: read here once, it would have this
             // view follow every scrub from then on
             .sheet(isPresented: $showDetailsSheet) {
-                if let cityId = selectedCityId,
-                   let city = displayedClocks.first(where: { $0.id == cityId }) {
-                    TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
-                        SunriseSunsetSheet(
-                            cityName: city.localizedCityName,
-                            timeZoneIdentifier: city.timeZoneIdentifier,
-                            cityIdentifier: city.cityIdentifier,
-                            initialDate: currentDate,
-                            timeOffset: timeOffset,
-                            onCameraOpened: handleDetailsCameraOpened
-                        )
-                    }
-                    .environmentObject(weatherManager)
-                } else {
-                    TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
-                        SunriseSunsetSheet(
-                            cityName: String(localized: "Local"),
-                            timeZoneIdentifier: TimeZone.current.identifier,
-                            initialDate: currentDate,
-                            timeOffset: timeOffset,
-                            onCameraOpened: handleDetailsCameraOpened
-                        )
-                    }
-                    .environmentObject(weatherManager)
-                }
+                detailsSheet
             }
             .sheet(isPresented: $showMoonPhaseView) {
                 TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
@@ -1935,12 +1934,12 @@ struct AnalogClockFullView: View {
             .sheet(isPresented: $showCountdownSheet) {
                 CountdownSheet()
             }
-            .fullScreenCover(isPresented: $showFocusTime) {
-                FocusTimeView(
-                    city: FocusTimeCity(displayedClocks.first { $0.id == selectedCityId }),
-                    worldClocks: worldClocks
-                )
-                .environmentObject(weatherManager)
+            // Over the details sheet it's that which presents it
+            .fullScreenCover(isPresented: Binding(
+                get: { showFocusTime && !showDetailsSheet },
+                set: { showFocusTime = $0 }
+            )) {
+                focusTime
             }
             .onChange(of: showFocusTime) { _, isShown in
                 // Not a disappearance to the clock, whose camera would go on

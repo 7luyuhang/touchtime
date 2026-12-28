@@ -106,12 +106,11 @@ struct AnalogClockCameraBackgroundLayer: View {
 }
 
 private extension View {
-    /// Lifts a camera control clear of Slide to Adjust, for the Clock tab,
-    /// which lays the controls over the top of it. Elsewhere `isLifted` is
-    /// off, and the control stays where it's put.
-    func liftedAboveSlideToAdjust(_ isLifted: Bool) -> some View {
-        padding(.bottom, isLifted ? 12 : 0)
-            .offset(y: isLifted ? -73 : 0)
+    /// Lifts a camera control clear of Slide to Adjust, over the top of which
+    /// the Clock tab lays the controls.
+    func liftedAboveSlideToAdjust() -> some View {
+        padding(.bottom, 12)
+            .offset(y: -73)
     }
 
     /// How the camera's controls come and go.
@@ -124,8 +123,6 @@ struct AnalogClockCameraCaptureButton: View {
     let isVisible: Bool
     /// The Camera Control or a volume button is held down
     let isHardwareButtonPressed: Bool
-    /// Off where the button isn't laid over Slide to Adjust
-    var isLiftedAboveSlideToAdjust = true
     let action: () -> Void
 
     var body: some View {
@@ -146,7 +143,7 @@ struct AnalogClockCameraCaptureButton: View {
                 .buttonStyle(.plain)
                 .contentShape(Circle())
                 .padding(.trailing, 20)
-                .liftedAboveSlideToAdjust(isLiftedAboveSlideToAdjust)
+                .liftedAboveSlideToAdjust()
                 .cameraControlTransition()
             }
         }
@@ -155,8 +152,6 @@ struct AnalogClockCameraCaptureButton: View {
 
 struct AnalogClockCameraCloseButton: View {
     let isVisible: Bool
-    /// Off where the button isn't laid over Slide to Adjust
-    var isLiftedAboveSlideToAdjust = true
     let action: () -> Void
 
     var body: some View {
@@ -172,7 +167,7 @@ struct AnalogClockCameraCloseButton: View {
                 .buttonStyle(.plain)
                 .contentShape(Circle())
                 .padding(.leading, 20)
-                .liftedAboveSlideToAdjust(isLiftedAboveSlideToAdjust)
+                .liftedAboveSlideToAdjust()
                 .cameraControlTransition()
             }
         }
@@ -189,8 +184,6 @@ struct AnalogClockCameraZoomSlider: View {
     /// Lines the bottom of the ruler, under the 1x dot, up with the buttons'
     /// bottoms, rather than its ticks with their middles
     let alignsWithButtonBottoms: Bool
-    /// Off where the slider isn't laid over Slide to Adjust
-    var isLiftedAboveSlideToAdjust = true
     @Binding var zoomFactor: Double
     /// The camera's widest and closest zooms
     let zoomFactorRange: ClosedRange<Double>
@@ -249,7 +242,7 @@ struct AnalogClockCameraZoomSlider: View {
                     .gesture(zoomGesture)
                     // Clear of the 52pt buttons 20pt in from the edges
                     .padding(.horizontal, 20 + 52 + 12)
-                    .liftedAboveSlideToAdjust(isLiftedAboveSlideToAdjust)
+                    .liftedAboveSlideToAdjust()
                     .cameraControlTransition()
             }
         }

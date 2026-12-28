@@ -275,11 +275,13 @@ struct HomeView: View {
         return nil
     }
 
-    /// The city Focus Time opens with: the one in the detail pane, or without
-    /// the pane, where no city stands out, the first row's.
+    /// The city Focus Time opens with: the one whose details are up, in the
+    /// detail pane or the sheet, or without them, where no city stands out, the
+    /// first row's.
     private var cityForFocusTime: FocusTimeCity {
-        let paneClock = usesSplitLayout ? displayedClocks.first { $0.id == detailPaneCityId } : nil
-        return FocusTimeCity(paneClock ?? (showLocalTime ? nil : displayedClocks.first))
+        let showsDetails = usesSplitLayout || showSunriseSunsetSheet
+        let detailsClock = showsDetails ? displayedClocks.first { $0.id == detailPaneCityId } : nil
+        return FocusTimeCity(detailsClock ?? (showLocalTime ? nil : displayedClocks.first))
     }
 
     /// Opens Focus Time. It doesn't follow the detail pane from then on, nor
@@ -318,19 +320,27 @@ struct HomeView: View {
                 homeContent
             }
         }
-        // The detail pane takes over from the details sheet
-        .onChange(of: usesSplitLayout) { _, usesSplitLayout in
-            if usesSplitLayout {
+        // The detail pane takes over from the details sheet, though not from
+        // under Focus Time, which would close along with it
+        .onChange(of: usesSplitLayout && focusTimeCity == nil) { _, showsDetailPane in
+            if showsDetailPane {
                 showSunriseSunsetSheet = false
             }
         }
         // Not with the list's sheets: switching layouts would close it and
-        // open it again, and it's to stay up as the iPhone Duo folds
-        .fullScreenCover(item: $focusTimeCity) { city in
+        // open it again, and it's to stay up as the iPhone Duo folds. Over the
+        // details sheet it's that which presents it
+        .fullScreenCover(item: Binding(
+            get: { showSunriseSunsetSheet ? nil : focusTimeCity },
+            set: { focusTimeCity = $0 }
+        )) { city in
             FocusTimeView(city: city, worldClocks: worldClocks)
                 .environmentObject(weatherManager)
         }
-        // Here as well, since Focus Time opens over it
+        // Here as well, since Focus Time opens over them
+        .sheet(isPresented: $showSunriseSunsetSheet) {
+            detailsSheet
+        }
         .sheet(isPresented: $showFocusTimeOnboarding) {
             FocusTimeOnboardingSheet(city: cityForFocusTime, worldClocks: worldClocks)
                 .environmentObject(weatherManager)
@@ -442,7 +452,8 @@ struct HomeView: View {
                         } else {
                             sideBySideTimeCardBottom = bottom
                         }
-                    }
+                    },
+                    onTimeCardTap: showFocusTime
                 )
             }
             .environmentObject(weatherManager)
@@ -464,6 +475,26 @@ struct HomeView: View {
             Color(UIColor.systemGroupedBackground)
                 .ignoresSafeArea()
         }
+    }
+
+    /// The tapped city's details, where there's no detail pane.
+    private var detailsSheet: some View {
+        TimeOffsetReader(timeOffset: $timeOffset) { timeOffset in
+            SunriseSunsetSheet(
+                cityName: selectedCityName,
+                timeZoneIdentifier: selectedTimeZone,
+                cityIdentifier: selectedCityIdentifier,
+                initialDate: currentDate,
+                timeOffset: timeOffset,
+                onTimeCardTap: showFocusTime
+            )
+        }
+        // Before Focus Time, whose own weather keeps moving
+        .weatherPaused(focusTimeCity != nil)
+        .fullScreenCover(item: $focusTimeCity) { city in
+            FocusTimeView(city: city, worldClocks: worldClocks)
+        }
+        .environmentObject(weatherManager)
     }
 
     private var homeContent: some View {

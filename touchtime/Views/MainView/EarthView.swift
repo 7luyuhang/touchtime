@@ -9,8 +9,6 @@ import SwiftUI
 import MapKit
 import Combine
 import UIKit
-import EventKit
-import EventKitUI
 import CoreLocation
 import WeatherKit
 struct EarthView: View {
@@ -44,24 +42,16 @@ struct EarthView: View {
     @State private var renamingClockId: UUID? = nil
     @State private var newClockName = ""
     @State private var originalClockName = ""
-    @State private var eventStore = EKEventStore()
-    @State private var showEventEditor = false
-    @State private var eventToEdit: EKEvent?
     @State private var showFlightTimeSheet = false
     @State private var selectedFlightCities: (from: WorldClock?, to: WorldClock?) = (nil, nil)
-    @State private var showSunriseSunsetSheet = false
-    @State private var selectedCityName: String = ""
-    @State private var selectedTimeZoneIdentifier: String = ""
-    // What the selected city's place is looked up by, beside its time zone
-    @State private var selectedCityIdentifier: String?
+    // The city whose details are up, and whose Focus Time they open
+    @State private var detailsCity: FocusTimeCity?
+    @State private var showFocusTime = false
     @State private var showScrollTimeButtons = false
     @State private var isLandscape = false
-    @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("isUsingExploreMode") private var isUsingExploreMode = false
     @AppStorage("showSkyDot") private var showSkyDot = true
     @AppStorage("hapticEnabled") private var hapticEnabled = true
-    @AppStorage("defaultEventDuration") private var defaultEventDuration: Double = 3600
-    @AppStorage("selectedCalendarIdentifier") private var selectedCalendarIdentifier: String = ""
     @AppStorage("showLocalTime") private var showLocalTime = true
     @AppStorage("showMapLabels") private var showMapLabels = true // 默认显示地图标签
     @AppStorage("showWeather") private var showWeather = false
@@ -75,10 +65,6 @@ struct EarthView: View {
             return CLLocationCoordinate2D(latitude: coords.latitude, longitude: coords.longitude)
         }
         return nil
-    }
-    
-    private var displayDate: Date {
-        currentDate.addingTimeInterval(timeOffset)
     }
 
     // In 2D (explore) mode, disable pitch gestures so two-finger drag won't tilt into 3D.
@@ -160,73 +146,6 @@ struct EarthView: View {
         }
     }
 
-    // Add to Calendar
-    func addToCalendar(timeZoneIdentifier: String, cityName: String) {
-        eventStore.requestFullAccessToEvents { granted, error in
-            if granted && error == nil {
-                DispatchQueue.main.async {
-                    let event = EKEvent(eventStore: self.eventStore)
-                    
-                    let currentDate = self.displayDate
-                    let formatter = DateFormatter()
-                    formatter.timeZone = TimeZone(identifier: timeZoneIdentifier)
-                    formatter.locale = Locale(identifier: "en_US_POSIX")
-                    
-                    let targetTimeZone = TimeZone(identifier: timeZoneIdentifier) ?? TimeZone.current
-                    
-                    event.startDate = currentDate
-                    event.endDate = currentDate.addingTimeInterval(self.defaultEventDuration)
-                    
-                    if !self.selectedCalendarIdentifier.isEmpty,
-                       let selectedCalendar = self.eventStore.calendars(for: .event).first(where: { $0.calendarIdentifier == self.selectedCalendarIdentifier }) {
-                        event.calendar = selectedCalendar
-                    } else {
-                        event.calendar = self.eventStore.defaultCalendarForNewEvents
-                    }
-                    
-                    formatter.timeZone = targetTimeZone
-                    if self.use24HourFormat {
-                        formatter.dateFormat = "HH:mm"
-                    } else {
-                        formatter.dateFormat = "h:mm a"
-                    }
-                    let timeString = formatter.string(from: currentDate)
-                    
-                    // Format date - use different formats for Chinese, Japanese and Korean locales
-                    formatter.locale = Locale.current
-                    switch Locale.current.language.languageCode?.identifier {
-                    case "zh":
-                        formatter.dateFormat = "MMMd日 E"
-                    case "ja":
-                        formatter.dateFormat = "MMMd日(E)"
-                    case "ko":
-                        formatter.dateFormat = "MMM d일 (E)"
-                    default:
-                        formatter.dateFormat = "E, d MMM"
-                    }
-                    let dateString = formatter.string(from: currentDate)
-                    
-                    // Reset locale for next iteration
-                    formatter.locale = Locale(identifier: "en_US_POSIX")
-                    
-                    event.notes = String(format: String(localized: "Time in %@: %@ · %@"), cityName, timeString, dateString)
-                    
-                    self.eventToEdit = event
-                    self.showEventEditor = true
-                }
-            } else {
-                print("Calendar access denied or error: \(String(describing: error))")
-                if self.hapticEnabled {
-                    DispatchQueue.main.async {
-                        let impactFeedback = UINotificationFeedbackGenerator()
-                        impactFeedback.prepare()
-                        impactFeedback.notificationOccurred(.warning)
-                    }
-                }
-            }
-        }
-    }
-    
     // Save world clocks to UserDefaults
     func saveWorldClocks() {
         if let encoded = try? JSONEncoder().encode(worldClocks) {
@@ -440,16 +359,7 @@ struct EarthView: View {
                                 currentDate: $currentDate,
                                 weatherManager: weatherManager,
                                 onSelect: {
-                                    selectedCityName = String(localized: "Local")
-                                    selectedTimeZoneIdentifier = TimeZone.current.identifier
-                                    selectedCityIdentifier = nil
-                                    showSunriseSunsetSheet = true
-                                },
-                                onScheduleEvent: {
-                                    addToCalendar(
-                                        timeZoneIdentifier: TimeZone.current.identifier,
-                                        cityName: String(localized: "Local")
-                                    )
+                                    detailsCity = FocusTimeCity(nil)
                                 }
                             )
                         }
@@ -473,16 +383,7 @@ struct EarthView: View {
                                 currentDate: $currentDate,
                                 weatherManager: weatherManager,
                                 onSelect: {
-                                    selectedCityName = clock.localizedCityName
-                                    selectedTimeZoneIdentifier = clock.timeZoneIdentifier
-                                    selectedCityIdentifier = clock.cityIdentifier
-                                    showSunriseSunsetSheet = true
-                                },
-                                onScheduleEvent: {
-                                    addToCalendar(
-                                        timeZoneIdentifier: clock.timeZoneIdentifier,
-                                        cityName: clock.localizedCityName
-                                    )
+                                    detailsCity = FocusTimeCity(clock)
                                 },
                                 onRename: {
                                     renamingClockId = clock.id
@@ -650,26 +551,22 @@ struct EarthView: View {
                 Text("Customize the name of this city")
             }
             
-            // Event Editor Sheet
-            .sheet(isPresented: $showEventEditor) {
-                EventEditView(
-                    event: $eventToEdit,
-                    isPresented: $showEventEditor,
-                    eventStore: eventStore
-                )
-                .ignoresSafeArea()
-            }
-            
             // Sunrise/Sunset Sheet
-            .sheet(isPresented: $showSunriseSunsetSheet) {
+            .sheet(item: $detailsCity) { city in
                 SunriseSunsetSheet(
-                    cityName: selectedCityName,
-                    timeZoneIdentifier: selectedTimeZoneIdentifier,
-                    cityIdentifier: selectedCityIdentifier,
+                    cityName: city.name ?? String(localized: "Local"),
+                    timeZoneIdentifier: city.timeZoneIdentifier,
+                    cityIdentifier: city.cityIdentifier,
                     initialDate: currentDate,
                     timeOffset: timeOffset,
-                    largeDetentOnly: true
+                    largeDetentOnly: true,
+                    onTimeCardTap: { showFocusTime = true }
                 )
+                // Before Focus Time, whose own weather keeps moving
+                .weatherPaused(showFocusTime)
+                .fullScreenCover(isPresented: $showFocusTime) {
+                    FocusTimeView(city: city, worldClocks: worldClocks)
+                }
                 .environmentObject(weatherManager)
                 .presentationDragIndicator(.hidden)
             }
@@ -798,13 +695,11 @@ fileprivate struct EarthLocalAnnotationContent: View {
     @Binding var currentDate: Date
     @ObservedObject var weatherManager: WeatherManager
     var onSelect: () -> Void
-    var onScheduleEvent: () -> Void
 
     @AppStorage("use24HourFormat") private var use24HourFormat = false
     @AppStorage("showSkyDot") private var showSkyDot = true
     @AppStorage("showWeather") private var showWeather = false
     @AppStorage("hapticEnabled") private var hapticEnabled = true
-    @AppStorage("dateStyle") private var dateStyle = "Relative"
 
     private var timeZoneIdentifier: String { TimeZone.current.identifier }
     private var displayDate: Date { currentDate.addingTimeInterval(timeOffset) }
@@ -814,14 +709,9 @@ fileprivate struct EarthLocalAnnotationContent: View {
         showWeather ? weatherManager.weatherData[timeZoneIdentifier]?.condition : nil
     }
 
-    private var menuDateHeader: String {
-        guard let timeZone = TimeZone(identifier: timeZoneIdentifier) else { return "" }
-        return displayDate.formattedDate(style: dateStyle, timeZone: timeZone, relativeTo: currentDate)
-    }
-
     var body: some View {
         VStack(spacing: 6) {
-            // Time bubble with SkyDot - wrapped in contextMenu
+            // Time bubble with SkyDot
             HStack(spacing: 8) {
                 if showSkyDot {
                     SkyDotView(
@@ -865,13 +755,6 @@ fileprivate struct EarthLocalAnnotationContent: View {
                 }
                 onSelect()
             }
-            .contextMenu {
-                Section(menuDateHeader) {
-                    Button(action: onScheduleEvent) {
-                        Label(String(localized: "Schedule Event"), systemImage: "calendar.badge.plus")
-                    }
-                }
-            }
         }
     }
 }
@@ -883,7 +766,6 @@ fileprivate struct EarthCityAnnotationContent: View {
     @Binding var currentDate: Date
     @ObservedObject var weatherManager: WeatherManager
     var onSelect: () -> Void
-    var onScheduleEvent: () -> Void
     var onRename: () -> Void
     var onDelete: () -> Void
 
@@ -951,10 +833,6 @@ fileprivate struct EarthCityAnnotationContent: View {
             }
             .contextMenu {
                 Section(menuDateHeader) {
-                    Button(action: onScheduleEvent) {
-                        Label(String(localized: "Schedule Event"), systemImage: "calendar.badge.plus")
-                    }
-
                     Button(action: onRename) {
                         Label(String(localized: "Rename"), systemImage: "pencil.tip.crop.circle")
                     }

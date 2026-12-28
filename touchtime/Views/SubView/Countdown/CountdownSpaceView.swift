@@ -81,8 +81,9 @@ struct CountdownSpaceView: View {
                 .scrollIndicators(.hidden)
             }
         }
+        // No background of its own: the editor's pager lays one behind both
+        // pages, so the Detail page's cover glow can fade across this one
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemGroupedBackground))
         .onGeometryChange(for: Bool.self) { proxy in
             proxy.size.width > Self.maximumPhoneWidth
         } action: { isWider in
@@ -431,4 +432,5 @@ struct SpaceNoteEditor: View {
 
 #Preview {
     CountdownSpaceView(countdownID: UUID())
+        .background(Color(.systemGroupedBackground))
 }

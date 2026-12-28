@@ -73,6 +73,12 @@ struct CountdownDetailsView: View {
     /// Bumped on every emoji pick in the cover sheet; the preview card
     /// plays one particle burst per change.
     @State private var emojiParticleBurst = 0
+    /// Bottom of the preview card in `detailsFormSpace`, where the cover
+    /// glow behind the form fades out. Nil until the card is laid out.
+    @State private var previewCardBottom: CGFloat?
+    /// True once the form has scrolled up from its top: the Preview header
+    /// blurs out rather than riding up under the preview card.
+    @State private var isFormScrolled = false
     /// The text field holding the keyboard, if any. Set to nil to drop the
     /// keyboard before a sheet or picker comes up.
     @FocusState private var focusedField: FocusedField?
@@ -421,12 +427,19 @@ struct CountdownDetailsView: View {
         return lowerBound...upperBound
     }
 
+    /// The Detail page's coordinate space, shared by the preview card and the
+    /// cover glow that ends at it.
+    nonisolated private static let detailsFormSpace = "countdown-details-form"
+
     /// The Detail page: the countdown form with the live preview card
     /// pinned above it.
     private var detailsForm: some View {
         Form {
             Section {
-                HStack {
+                HStack(spacing: 12) {
+                    SystemIconImage(systemName: "textformat.alt", topColor: .gray, bottomColor: .gray, style: .plain)
+                        .accessibilityHidden(true)
+
                     TextField(String(localized: "Event Name"), text: $title)
                         .focused($focusedField, equals: .title)
 
@@ -444,6 +457,23 @@ struct CountdownDetailsView: View {
                     }
                 }
                 .animation(.spring(), value: !title.isEmpty && focusedField == .title)
+            } header: {
+                let label = Text(String(localized: "Preview"))
+                    .font(.caption)
+                    .fontWeight(.semibold)
+                    .textCase(.uppercase)
+
+                // The hidden copy holds the header's height while the label
+                // is out, so the rows don't move up into its place
+                ZStack {
+                    label.hidden()
+                    if !isFormScrolled {
+                        label.transition(.blurReplace)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 8)
+                .animation(.spring(), value: isFormScrolled)
             }
 
             Section {
@@ -652,10 +682,41 @@ struct CountdownDetailsView: View {
         // Same margins as the preview card's padding
         .formRowMargins(16)
         .verticalBarFormTopMargin(20)
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top > 0
+        } action: { _, isScrolled in
+            isFormScrolled = isScrolled
+        }
+        // The cover glows across the top, as the local sky does behind Home,
+        // fading out by the preview card's bottom so the rows stay clear
+        .scrollContentBackground(.hidden)
+        .background {
+            GeometryReader { proxy in
+                ZStack(alignment: .top) {
+                    Color(UIColor.systemGroupedBackground)
+                    if let previewCardBottom {
+                        let glowTop = proxy.frame(in: .named(Self.detailsFormSpace)).minY
+                        CountdownCoverFill(emoji: emoji, photoData: photoData, photoCrop: photoCrop)
+                            .topGlow(height: max(previewCardBottom - glowTop, 0))
+                            // In the pager the glow holds still and fades out
+                            // toward the Space page: sliding with this page,
+                            // its edge cut across the screen mid-swipe
+                            .visualEffect { [isPaged = original != nil] content, proxy in
+                                let slide = isPaged ? proxy.frame(in: .scrollView(axis: .horizontal)).minX : 0
+                                return content
+                                    .offset(x: -slide)
+                                    .opacity(1 - min(abs(slide) / max(proxy.size.width, 1), 1))
+                            }
+                    }
+                }
+            }
+            .ignoresSafeArea()
+        }
         // Live preview of this countdown, sticky above the form like the
-        // time card in DetailsSheet: the rows scroll under its glass. The
-        // spacing keeps the first section header off the card's edge.
-        .safeAreaInset(edge: .top, spacing: 8) {
+        // time card in DetailsSheet: the rows scroll under its glass. No
+        // spacing: the form's own top margin keeps the Preview header off
+        // the card's edge.
+        .safeAreaInset(edge: .top, spacing: 0) {
             CountdownPreviewCard(
                 title: trimmedTitle,
                 targetDate: effectiveTargetDate,
@@ -674,7 +735,13 @@ struct CountdownDetailsView: View {
             }
             .formRowWidthPadding(16)
             .padding(.top, 8)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.frame(in: .named(Self.detailsFormSpace)).maxY
+            } action: { bottom in
+                previewCardBottom = bottom
+            }
         }
+        .coordinateSpace(.named(Self.detailsFormSpace))
         // Dismiss-keyboard button floating above the keyboard while the
         // scheduled message is being typed: its return key inserts a line
         // break, so this is how the keyboard goes away without tapping
@@ -978,6 +1045,9 @@ struct CountdownDetailsView: View {
                         // in the bottom inset, the form keeps the focused field
                         // above it the same way it does as the root.
                         .ignoresSafeArea()
+                        // Behind both pages: the Space page leaves its own clear
+                        // for the Detail page's cover glow to fade across
+                        .background(Color(UIColor.systemGroupedBackground))
                         // The pager has no vertical content of its own, yet with
                         // its pages spanning the bar it painted its own top edge
                         // effect: a lighter band ending in a hard line at the
@@ -1723,10 +1793,19 @@ struct CountdownPreviewCard: View {
             // In display-only mode the badge disappears with its content.
             if let onEmojiTap {
                 Button(action: onEmojiTap) {
+                    // Not interactive: that glass answers every touch within
+                    // its bounds, whatever lies on top, so the badge would
+                    // swell under a tap on the brush, which stays still.
                     centerBadge
-                        .glassEffect(.clear.interactive())
+                        .glassEffect(.clear)
                 }
                 .buttonStyle(.plain)
+                .overlay(alignment: .bottomTrailing) {
+                    editCoverButton(action: onEmojiTap)
+                        // Centred on the badge's rim rather than inside it,
+                        // so it covers less of the emoji or photo.
+                        .padding([.bottom, .trailing], -4)
+                }
             } else if emoji != nil || photoData != nil {
                 centerBadge
                     .glassEffect(.clear)
@@ -1775,6 +1854,22 @@ struct CountdownPreviewCard: View {
         .frame(width: 64, height: 64)
     }
 
+    /// Small brush button on the badge's lower right, in clear glass like the
+    /// badge, showing that the cover can be changed. Does the same as tapping
+    /// the badge, and stays still under a press.
+    private func editCoverButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "paintbrush.pointed.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 24, height: 24)
+                .contentShape(Circle())
+        }
+        .buttonStyle(EditCoverButtonStyle())
+        .glassEffect(.clear)
+        .accessibilityLabel(String(localized: "Cover"))
+    }
+
     /// Decoded badge photos, cut to their framing, memoised because the
     /// card re-renders every second on the Home screen. Wiped when it grows
     /// past a handful of entries so abandoned photos don't pile up in
@@ -1808,6 +1903,43 @@ struct CountdownPreviewCard: View {
     /// widget paints the exact same colour behind the same emoji.
     static func cachedDominantColor(of emoji: String) -> Color? {
         EmojiDominantColor.cached(for: emoji)?.color
+    }
+}
+
+/// The preview card's brush button, which doesn't answer a press: the plain
+/// style would dim the brush.
+private struct EditCoverButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+    }
+}
+
+/// The countdown's cover as a fill, the way the preview card fills with it:
+/// the emoji's dominant colour, or the photo blurred.
+private struct CountdownCoverFill: View {
+    let emoji: String?
+    let photoData: Data?
+    let photoCrop: CountdownItem.PhotoCrop?
+
+    var body: some View {
+        ZStack {
+            if let photoData, let photo = CountdownPreviewCard.cachedImage(from: photoData, crop: photoCrop) {
+                Color.clear
+                    .overlay {
+                        Image(uiImage: photo)
+                            .resizable()
+                            .scaledToFill()
+                    }
+                    .clipped()
+                    .blur(radius: 60, opaque: true)
+            } else if let emoji, let color = CountdownPreviewCard.cachedDominantColor(of: emoji) {
+                color
+            }
+        }
+        .animation(.spring(), value: emoji)
+        .animation(.spring(), value: photoData)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

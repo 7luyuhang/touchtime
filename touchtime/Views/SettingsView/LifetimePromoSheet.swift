@@ -38,8 +38,10 @@ struct LifetimePromoSheet: View {
                     }
                 }
                 .presentationDetents([.medium])
+                // Only its buttons close it, not a swipe down or a tap next to it
+                .interactiveDismissDisabled()
                 // Custom background replaces the default Liquid Glass, avoiding
-                // its compositing artifacts during interactive dismissal: solid
+                // its compositing artifacts while the sheet is dragged: solid
                 // black on top fading to fully transparent at the bottom.
                 .presentationBackground {
                     LinearGradient(

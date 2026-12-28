@@ -19,12 +19,6 @@ struct StickyTimeCard: View {
     let weather: CurrentWeather?
     let skyWeatherCondition: WeatherCondition?
     let dateFormat: DetailsDateFormat
-    /// Off over the camera, where the card is clear glass alone, whether or
-    /// not the sky is on in Settings.
-    var showsSky = true
-    /// The Local card's location icon turns into the camera's a moment after
-    /// the card shows, a hint that a tap on the card opens the camera.
-    var showsCameraHint = false
 
     @AppStorage("showWeather") private var showWeather = false
     @AppStorage("useCelsius") private var useCelsius = true
@@ -37,9 +31,7 @@ struct StickyTimeCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     // Top row: Weather and Date
                     HStack {
-                        if cityName == String(localized: "Local") {
-                            LocalIcon(showsCameraHint: showsCameraHint)
-                        }
+                        StickyTimeCorner(isLocal: cityName == String(localized: "Local"))
 
                         Spacer()
 
@@ -88,7 +80,7 @@ struct StickyTimeCard: View {
                 .padding(.bottom, -4)
             }
             .background(
-                showSkyDot && showsSky ?
+                showSkyDot ?
                 StickyTimeSky(
                     date: currentDate.addingTimeInterval(timeOffset),
                     timeZoneIdentifier: cityIdentifier,
@@ -106,37 +98,37 @@ struct StickyTimeCard: View {
     }
 }
 
-/// The Local card's location icon, or, as a hint, the camera's. The location
-/// shows first, for a moment, so the change to the camera is seen.
-private struct LocalIcon: View {
-    let showsCameraHint: Bool
+/// The card's top left corner. Until the first tap on a card, it says that a
+/// tap opens Focus Time. From then on it has just the Local card's location
+/// icon.
+private struct StickyTimeCorner: View {
+    let isLocal: Bool
 
-    @State private var isHintDue = false
-
-    private var showsCamera: Bool {
-        showsCameraHint && isHintDue
-    }
+    /// Set at a tap on the card
+    @AppStorage("hasDiscoveredTimeCardTap") private var hasDiscoveredTimeCardTap = false
 
     var body: some View {
-        ZStack {
-            if showsCamera {
-                Image(systemName: "camera.fill")
-                    .transition(.blurReplace.combined(with: .scale))
-            } else {
+        ZStack(alignment: .leading) {
+            if !hasDiscoveredTimeCardTap {
+                HStack(spacing: 4) {
+                    Image(systemName: "hand.point.up.left.fill")
+
+                    Text("Tap to Focus Time")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                // The card has an accessibility hint of its own
+                .accessibilityHidden(true)
+                .transition(.blurReplace)
+            } else if isLocal {
                 Image(systemName: "location.fill")
-                    .transition(.blurReplace.combined(with: .scale))
+                    .transition(.blurReplace)
             }
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
         .blendMode(.plusLighter)
-        .animation(.spring(), value: showsCamera)
-        .task(id: showsCameraHint) {
-            guard showsCameraHint else { return }
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
-            isHintDue = true
-        }
+        .animation(.spring(), value: hasDiscoveredTimeCardTap)
     }
 }
 

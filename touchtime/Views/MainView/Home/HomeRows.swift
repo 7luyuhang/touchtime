@@ -162,13 +162,6 @@ struct LocalSkyGlowBackground: View {
     @ObservedObject var weatherManager: WeatherManager
     @AppStorage("showWeather") private var showWeather = false
 
-    // Smoothstep opacity ramp: a linear one shows hard bands where the fade
-    // starts and ends
-    private static let fadeStops: [Gradient.Stop] = (0...8).map { step in
-        let location = Double(step) / 8
-        return .init(color: .black.opacity(location * location * (3 - 2 * location)), location: location)
-    }
-
     var body: some View {
         let sky = SkyColorGradient(
             date: RowTimeFormat.minuteQuantized(date: currentDate, offset: timeOffset),
@@ -179,11 +172,38 @@ struct LocalSkyGlowBackground: View {
         Rectangle()
             .fill(sky.linearGradient())
             .animation(.easeInOut(duration: 0.5), value: sky.animationValue)
-            .frame(height: 400)
+            .topGlow(height: 400)
+    }
+}
+
+/// A faint band of colour across the top of the screen, fading out
+/// downward.
+private struct TopGlow: ViewModifier {
+    let height: CGFloat
+
+    // Smoothstep opacity ramp: a linear one shows hard bands where the fade
+    // starts and ends
+    private static let fadeStops: [Gradient.Stop] = (0...8).map { step in
+        let location = Double(step) / 8
+        return .init(color: .black.opacity(location * location * (3 - 2 * location)), location: location)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .frame(height: height)
             .mask {
                 LinearGradient(stops: Self.fadeStops, startPoint: .bottom, endPoint: .top)
             }
             .opacity(0.25)
+    }
+}
+
+extension View {
+    /// Lays the view across the top of the screen as a faint glow, `height`
+    /// tall and fading out downward: the local sky behind Home, and a
+    /// countdown's cover behind its editor.
+    func topGlow(height: CGFloat) -> some View {
+        modifier(TopGlow(height: height))
     }
 }
 
