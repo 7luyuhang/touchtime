@@ -351,6 +351,7 @@ struct FocusTimeView: View {
                 QuickActionsSceneDelegate.turnsToLandscape = true
             }
         }
+        .turnsWithoutMainScreen()
         // A clock left out to look at: the screen stays on while it's up
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
