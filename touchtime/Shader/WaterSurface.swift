@@ -296,8 +296,6 @@ private struct WaterSurfaceEffect: ViewModifier {
     let rain: Double
     let item: WaterItem?
     let isCloseUp: Bool
-    let enlargement: CGFloat
-    let rainScale: CGFloat
     let lens: WaterLens?
 
     @State private var start = Date()
@@ -441,11 +439,10 @@ private struct WaterSurfaceEffect: ViewModifier {
             if !reduceMotion {
                 RainOverWaterView(
                     intensity: rain,
-                    pane: CGSize(width: pane.width / rainScale, height: pane.height / rainScale),
+                    pane: pane,
                     horizon: horizon.resolve(in: EnvironmentValues()),
-                    displayScale: displayScale * enlargement * rainScale
+                    displayScale: displayScale
                 )
-                .scaleEffect(rainScale, anchor: .top)
                 .allowsHitTesting(false)
                 // One of its own there as well
                 .id(side)
@@ -480,18 +477,12 @@ private struct WaterSurfaceEffect: ViewModifier {
         .geometryGroup()
         .frame(width: pane.width, height: pane.height, alignment: .top)
         .contentShape(Rectangle())
-        #if os(tvOS)
-        .onReceive(RemoteTouch.shared.place) { place in
-            touchedByRemote(at: place)
-        }
-        #else
         .gesture(
             SpatialEventGesture()
                 .updating($isTouched) { _, isTouched, _ in isTouched = true }
                 .onChanged { touched($0) }
                 .onEnded { touched($0) }
         )
-        #endif
         .onChange(of: isTouched) {
             guard !isTouched else { return }
             touches.removeAll()
@@ -557,7 +548,7 @@ private struct WaterSurfaceEffect: ViewModifier {
         guard let item, pane.width > 0, pane.height > 0 else { return nil }
         let vessel = item.vessel
         let course = VesselCourse(of: vessel, on: pane, isCloseUp: isCloseUp)
-        let width = vessel.aboveBounds.width * course.size * displayScale * enlargement
+        let width = vessel.aboveBounds.width * course.size * displayScale
         return Look(
             item: item,
             light: VesselLight(zenith: zenith, horizon: horizon, starlight: starlight, dimness: dimness),
@@ -657,12 +648,10 @@ private struct WaterSurfaceEffect: ViewModifier {
         if (afloat.fall?.landing ?? now) <= now {
             add(ripple, at: now)
         }
-        #if !os(tvOS)
         if hapticEnabled {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             Task { await splashHaptics.prepare() }
         }
-        #endif
         return true
     }
 
@@ -714,17 +703,6 @@ private struct WaterSurfaceEffect: ViewModifier {
         }
     }
 
-    #if os(tvOS)
-    /// The finger on the remote is at `place` of the water, in shares of its
-    /// size, or was lifted.
-    private func touchedByRemote(at place: CGPoint?) {
-        let location = place.map { CGPoint(x: $0.x * pane.width, y: $0.y * pane.height) }
-        touched(SpatialEventCollection(events: [
-            .init(id: 0, phase: location == nil ? .ended : .active, location: location ?? .zero)
-        ]))
-    }
-    #endif
-
     private func addRipple(at point: CGPoint, strength: Double, date: Date) {
         // A finger can be drawn up past the horizon
         guard CGRect(origin: .zero, size: pane).contains(point) else { return }
@@ -773,11 +751,6 @@ extension View {
     /// the pane, which stays as it is then: it stays in the middle of that, and
     /// is only seen to fall.
     ///
-    /// `enlargement` is how many times as large as it's laid out the water is
-    /// shown. What floats and the rain are as sharp as that takes, and the water
-    /// itself has no more pixels for it. `rainScale` is how large the drops are,
-    /// next to what they are on an iPhone.
-    ///
     /// `lens` is what the water is looked at with, where that can leave it.
     func waterSurface(
         filling pane: CGSize,
@@ -788,8 +761,6 @@ extension View {
         rain: Double = 0,
         item: WaterItem? = nil,
         isCloseUp: Bool = false,
-        enlargement: CGFloat = 1,
-        rainScale: CGFloat = 1,
         lens: WaterLens? = nil
     ) -> some View {
         modifier(WaterSurfaceEffect(
@@ -801,8 +772,6 @@ extension View {
             rain: rain,
             item: item,
             isCloseUp: isCloseUp,
-            enlargement: enlargement,
-            rainScale: rainScale,
             lens: lens
         ))
     }

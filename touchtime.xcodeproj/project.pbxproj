@@ -99,7 +99,6 @@
 		E200000000000000000000A1 /* touchtimeCaptureExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.extensionkit-extension"; includeInIndex = 0; path = touchtimeCaptureExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E300000000000000000000A1 /* touchtimeWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = touchtimeWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E400000000000000000000A1 /* touchtimeWatchWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = touchtimeWatchWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		E500000000000000000000A1 /* touchtimeTV.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = touchtimeTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -229,62 +228,6 @@
 			);
 			target = E400000000000000000000A2 /* touchtimeWatchWidgetExtension */;
 		};
-		E500000000000000000000B0 /* Exceptions for "touchtime" folder in "touchtimeTV" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Components/Sky/SkyStarBackground.swift,
-				Localizable.xcstrings,
-				Models/WeatherManager.swift,
-				Resources/BallAbove.jpg,
-				Resources/BallBelow.jpg,
-				Resources/DuckAbove.jpg,
-				Resources/DuckAboveGlow.jpg,
-				Resources/DuckBelow.jpg,
-				Resources/DuckBelowGlow.jpg,
-				Resources/DuckWaterline.json,
-				Resources/LanternAbove.jpg,
-				Resources/LanternAboveFlicker.jpg,
-				Resources/LanternAboveGlow.jpg,
-				Resources/LanternBelow.jpg,
-				Resources/LanternBelowGlow.jpg,
-				Resources/PaperBoatAbove.jpg,
-				Resources/PaperBoatBelow.jpg,
-				Shader/Afloat.swift,
-				Shader/Ball.swift,
-				Shader/CloudDrift.metal,
-				Shader/CloudDrift.swift,
-				Shader/Flicker.swift,
-				Shader/RainFall.metal,
-				Shader/RainFall.swift,
-				Shader/RainOverWater.swift,
-				Shader/SplashDrops.swift,
-				Shader/SplashHaptics.swift,
-				Shader/VesselInHand.swift,
-				Shader/VesselPictures.swift,
-				Shader/WaterSurface.metal,
-				Shader/WaterSurface.swift,
-				Shader/WeatherTimeline.swift,
-				Views/MainView/DetailsView/DetailsDateFormat.swift,
-				Views/SubView/FocusTimeView.swift,
-			);
-			target = E500000000000000000000A2 /* touchtimeTV */;
-		};
-		E500000000000000000000B1 /* Exceptions for "Shared" folder in "touchtimeTV" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				MoonAstronomy.swift,
-				MoonPhase.swift,
-				SkyColorGradient.swift,
-				SolarCalculator.swift,
-				StarParticle.swift,
-				StarsView.swift,
-				TimeZoneCoordinates.swift,
-				WeatherConditionHelper.swift,
-				WorldCities.swift,
-				WorldClock.swift,
-			);
-			target = E500000000000000000000A2 /* touchtimeTV */;
-		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -294,7 +237,6 @@
 				5AA12FEF2EC34B01006D2534 /* Exceptions for "touchtime" folder in "touchtime" target */,
 				E200000000000000000000B0 /* Exceptions for "touchtime" folder in "touchtimeCaptureExtension" target */,
 				E300000000000000000000B0 /* Exceptions for "touchtime" folder in "touchtimeWatch" target */,
-				E500000000000000000000B0 /* Exceptions for "touchtime" folder in "touchtimeTV" target */,
 			);
 			path = touchtime;
 			sourceTree = "<group>";
@@ -314,7 +256,6 @@
 				E200000000000000000000B1 /* Exceptions for "Shared" folder in "touchtimeCaptureExtension" target */,
 				E300000000000000000000B1 /* Exceptions for "Shared" folder in "touchtimeWatch" target */,
 				E400000000000000000000B0 /* Exceptions for "Shared" folder in "touchtimeWatchWidgetExtension" target */,
-				E500000000000000000000B1 /* Exceptions for "Shared" folder in "touchtimeTV" target */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -341,11 +282,6 @@
 				E400000000000000000000AB /* Exceptions for "touchtimeWatchWidgetExtension" folder in "touchtimeWatchWidgetExtension" target */,
 			);
 			path = touchtimeWatchWidgetExtension;
-			sourceTree = "<group>";
-		};
-		E500000000000000000000A9 /* touchtimeTV */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = touchtimeTV;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -387,13 +323,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		E500000000000000000000A4 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -406,7 +335,6 @@
 				E200000000000000000000A9 /* touchtimeCaptureExtension */,
 				E300000000000000000000A9 /* touchtimeWatch */,
 				E400000000000000000000A9 /* touchtimeWatchWidgetExtension */,
-				E500000000000000000000A9 /* touchtimeTV */,
 				5A42D3792E82CDCE0048963E /* Products */,
 				5AEB89DD2EA8FA7A0089C60A /* Frameworks */,
 			);
@@ -420,7 +348,6 @@
 				E200000000000000000000A1 /* touchtimeCaptureExtension.appex */,
 				E300000000000000000000A1 /* touchtimeWatch.app */,
 				E400000000000000000000A1 /* touchtimeWatchWidgetExtension.appex */,
-				E500000000000000000000A1 /* touchtimeTV.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -556,28 +483,6 @@
 			productReference = E400000000000000000000A1 /* touchtimeWatchWidgetExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
-		E500000000000000000000A2 /* touchtimeTV */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = E500000000000000000000A6 /* Build configuration list for PBXNativeTarget "touchtimeTV" */;
-			buildPhases = (
-				E500000000000000000000A3 /* Sources */,
-				E500000000000000000000A4 /* Frameworks */,
-				E500000000000000000000A5 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
-				E500000000000000000000A9 /* touchtimeTV */,
-			);
-			name = touchtimeTV;
-			packageProductDependencies = (
-			);
-			productName = touchtimeTV;
-			productReference = E500000000000000000000A1 /* touchtimeTV.app */;
-			productType = "com.apple.product-type.application";
-		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -602,9 +507,6 @@
 					};
 					E400000000000000000000A2 = {
 						CreatedOnToolsVersion = 26.0;
-					};
-					E500000000000000000000A2 = {
-						CreatedOnToolsVersion = 27.1;
 					};
 				};
 			};
@@ -631,7 +533,6 @@
 				E200000000000000000000A2 /* touchtimeCaptureExtension */,
 				E300000000000000000000A2 /* touchtimeWatch */,
 				E400000000000000000000A2 /* touchtimeWatchWidgetExtension */,
-				E500000000000000000000A2 /* touchtimeTV */,
 			);
 		};
 /* End PBXProject section */
@@ -672,13 +573,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		E500000000000000000000A5 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -711,13 +605,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		E400000000000000000000A3 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		E500000000000000000000A3 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -1251,70 +1138,6 @@
 			};
 			name = Release;
 		};
-		E500000000000000000000A7 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
-				CODE_SIGN_ENTITLEMENTS = touchtimeTV/touchtimeTV.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 314;
-				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Touch Time";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				MARKETING_VERSION = 2.2.3;
-				PRODUCT_BUNDLE_IDENTIFIER = com.time.touchtime;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = appletvos;
-				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 3;
-				TVOS_DEPLOYMENT_TARGET = 27.0;
-			};
-			name = Debug;
-		};
-		E500000000000000000000A8 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
-				CODE_SIGN_ENTITLEMENTS = touchtimeTV/touchtimeTV.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 314;
-				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Touch Time";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				MARKETING_VERSION = 2.2.3;
-				PRODUCT_BUNDLE_IDENTIFIER = com.time.touchtime;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = appletvos;
-				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 3;
-				TVOS_DEPLOYMENT_TARGET = 27.0;
-			};
-			name = Release;
-		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1368,15 +1191,6 @@
 			buildConfigurations = (
 				E400000000000000000000A7 /* Debug */,
 				E400000000000000000000A8 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		E500000000000000000000A6 /* Build configuration list for PBXNativeTarget "touchtimeTV" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				E500000000000000000000A7 /* Debug */,
-				E500000000000000000000A8 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

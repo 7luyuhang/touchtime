@@ -316,8 +316,6 @@ class WeatherManager: ObservableObject {
     // reports, to the App Group so the widget can render its configured
     // city's weather in its sky.
     private func syncConditionsToWidget() {
-        // There are no widgets on a TV
-        #if !os(tvOS)
         let conditions = weatherCache.mapValues { cached in
             SharedWidgetStore.StoredWeatherCondition(
                 conditionRawValue: cached.weather.condition.rawValue,
@@ -326,7 +324,6 @@ class WeatherManager: ObservableObject {
             )
         }
         SharedWidgetStore.saveWeatherConditions(conditions)
-        #endif
     }
     
     // Get location (CLLocation) from timezone identifier

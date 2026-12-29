@@ -50,7 +50,8 @@ struct Scene {
     // from low over the horizon
     float4 zenith;
     float4 horizon;
-    // The colors of the sky from its top to the horizon
+    // The colors of the sky from its top to the horizon, as the roots of how much light they
+    // are: by those one goes evenly into the next
     float4 sky[5];
     // How far the stars have turned, and how bright they are. Then between where on the
     // screen there can be clouds, from the top at 0 to the bottom at 1
@@ -114,22 +115,28 @@ inline float downTo(float low, float3 lens, float3 way) {
 // The sky up there, looked at that way. There's less air over it than there is down at the
 // water: what's pale is pressed down on the horizon, and it's darker over that
 inline float3 skyAt(constant Scene &scene, float3 way) {
-    // It's the same all along the horizon, also where that's far to the side
+    // It's the same all along the horizon, also where that's far to the side. It sets out from
+    // there slowly: what's under it is haze of one color, and there'd be an edge between them
     float dip = dipAt(scene), up = saturate((way.y / length(way.yz) + dip) / (0.62 + dip));
-    float low = 4.0 * pow(1.0 - up, 2.5);
-    int index = min(int(low), 3);
-    float3 color = mix(scene.sky[index].rgb, scene.sky[index + 1].rgb, smoothstep(0.0, 1.0, low - float(index)));
-    color *= mix(1.0, mix(0.27, 0.75, scene.toSun.w), smoothstep(0.0, 0.9, up));
-    // What makes it pale by day is further down, too: it's all the bluer
+    up *= up / (up + 0.07 * (1.0 - up));
+    // It's a single curve past all of the colors. Coming to rest at each, it'd be in bands
     float day = smoothstep(0.35, 0.75, scene.sun.b / max(scene.sun.r, 1e-4));
+    float low = 4.0 * pow(saturate(1.0 - up), mix(2.5, 3.4, day));
+    int index = min(int(low), 3);
+    float f = low - float(index), g = 1.0 - f;
+    float3 color = (g * g * g * scene.sky[max(index - 1, 0)].rgb + (4.0 - 3.0 * f * f * (2.0 - f)) * scene.sky[index].rgb
+                  + (4.0 - 3.0 * g * g * (2.0 - g)) * scene.sky[index + 1].rgb + f * f * f * scene.sky[min(index + 2, 4)].rgb) / 6.0;
+    color *= color * mix(1.0, mix(0.27, 0.75, scene.toSun.w), smoothstep(0.0, 0.9, up));
+    // What makes it pale by day is further down, too: it's all the bluer
     color *= mix(float3(1.0), float3(0.74, 0.96, 1.16), day);
     // The sun's side of it, where that's low
     float near = saturate(dot(way, scene.toSun.xyz));
     color += scene.sun.rgb * scene.sun.w * (1.0 - 0.8 * day) * (0.05 * pow(near, 5.0) + 0.16 * pow(near, 34.0)) * exp(-5.5 * up);
-    // Right over the clouds it's bright with what they send back
+    // Right over the clouds it's bright with what they send back. By day the blue of that gets
+    // the furthest up and the red the least: what's white turns blue without going gray first
     float3 sun = mix(float3(dot(scene.sun.rgb, float3(0.25, 0.60, 0.15))), scene.sun.rgb, 0.78);
-    color = mix(color, mix(float3(0.46), float3(0.30, 0.36, 0.40), day) * sun + mix(0.7, 1.6, day) * scene.zenith.rgb + 0.30 * scene.horizon.rgb, 0.86 * exp(-24.0 * up));
-    return color;
+    float3 sent = mix(float3(0.46), float3(0.30, 0.36, 0.40), day) * sun + mix(0.7, 1.6, day) * scene.zenith.rgb + 0.30 * scene.horizon.rgb;
+    return mix(color, sent, 0.86 * exp(-mix(float3(17.0), float3(20.0, 16.5, 10.5), day) * up));
 }
 
 // The light in the air between the lens and what's seen that way

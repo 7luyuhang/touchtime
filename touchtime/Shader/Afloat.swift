@@ -599,12 +599,7 @@ nonisolated struct VesselCourse: Equatable {
         self.below = below
         // As large on the screen whatever the pane's shape, but not too large
         // for it
-        #if os(tvOS)
-        // A TV has the room
-        let size = vessel.size * focal / 1.373
-        #else
         let size = min(vessel.size * focal / 1.373, vessel.largestSize)
-        #endif
         self.size = size
         breadth = max(Double(-vessel.aboveBounds.minX), Double(vessel.aboveBounds.maxX))
         depth = Double(vessel.aboveBounds.maxY)
@@ -838,6 +833,10 @@ struct AfloatView: UIViewRepresentable {
         /// The drops it has last thrown up.
         private var splash: SplashDrops?
 
+        /// How high `clear` is while it floats, in half widths of it: past the top
+        /// of it, however it leans.
+        private static let headroom = 2.6
+
         /// When the waves started, by the clock that animations go by.
         private var beginning: CFTimeInterval = 0
         /// The course it's on.
@@ -868,6 +867,8 @@ struct AfloatView: UIViewRepresentable {
             ember.opacity = 0
             if vessel.isInWater {
                 clear.backgroundColor = CGColor(gray: 0, alpha: 1)
+                // It's only the top of it that goes up
+                clear.anchorPoint = CGPoint(x: 0.5, y: 1)
                 dry.addSublayer(clear)
                 dry.addSublayer(surface)
                 body.mask = dry
@@ -1052,12 +1053,14 @@ struct AfloatView: UIViewRepresentable {
             let vessel = floating.afloat.vessel, size = path.size
             let lines = vessel.isBall ? [BallInWater.waterline()] : floating.afloat.pictures.waterlines
             guard !lines.isEmpty else { return }
-            // Up past anywhere a hand can have it. Only what's near the water
-            // changes, and that's little
-            let low = -0.5, high = -8 * path.pane.y
+            let low = -0.5
             let regions = lines.map { VesselPictures.dryRegion(over: $0, from: low, size: size) }
             let sides = regions[0].boundingBox
-            clear.frame = CGRect(x: sides.minX, y: high, width: sides.width, height: (low + 0.1) * size - high)
+            // No higher than it needs to be, and `disturb` has it go up with what
+            // it's for: all of it counts as changed as that drifts, and behind the
+            // time it would have the system work out the glass again every frame
+            clear.bounds.size = CGSize(width: sides.width, height: Self.headroom * size)
+            clear.position = CGPoint(x: sides.midX, y: (low + 0.1) * size)
             surface.path = regions[vessel.heading(at: 0, of: regions.count)]
             guard floating.waterStart != nil, regions.count > 1 else { return }
             surface.add(turning("path", through: regions), forKey: "path")
@@ -1204,7 +1207,7 @@ struct AfloatView: UIViewRepresentable {
             let heaves = [heave, airHeave, ember]
             let duration = ends.max()?.timeIntervalSince(now) ?? 0
             guard duration > 0 else {
-                for layer in [sway, dry] + heaves {
+                for layer in [sway, dry, clear] + heaves {
                     layer.transform = CATransform3DIdentity
                     layer.removeAnimation(forKey: "disturbance")
                 }
@@ -1212,7 +1215,8 @@ struct AfloatView: UIViewRepresentable {
                 return
             }
             let count = Int((60 * duration).rounded(.up))
-            var swayed: [CATransform3D] = [], heaved: [CATransform3D] = [], opened: [CATransform3D] = []
+            var swayed: [CATransform3D] = [], heaved: [CATransform3D] = []
+            var opened: [CATransform3D] = [], stretched: [CATransform3D] = []
             var rolled: [BallRoll] = []
             for step in 0...count {
                 let date = now.addingTimeInterval(duration * Double(step) / Double(count))
@@ -1233,11 +1237,16 @@ struct AfloatView: UIViewRepresentable {
                     CATransform3DMakeTranslation(0, -risen, 0), isBall ? 0 : tipped, 0, 0, 1
                 ))
                 opened.append(CATransform3DMakeTranslation(0, shown.clearance * path.size, 0))
+                // That takes the top of the mask down, and it has to go up with it
+                let higher = max(risen, 0) / path.size + shown.clearance
+                stretched.append(CATransform3DMakeScale(1, 1 + higher / Self.headroom, 1))
                 if isBall {
                     rolled.append(BallRoll(lean: shown.lean, tipped: tipped, raised: risen / path.size))
                 }
             }
-            for (layers, transforms) in [([sway], swayed), (heaves, heaved), ([dry], opened)] {
+            for (layers, transforms) in [
+                ([sway], swayed), (heaves, heaved), ([dry], opened), ([clear], stretched),
+            ] {
                 let values = transforms.map { NSValue(caTransform3D: $0) }
                 for layer in layers {
                     // In a hand it stays like that until it's let go

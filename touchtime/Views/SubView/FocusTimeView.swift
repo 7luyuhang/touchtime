@@ -38,7 +38,6 @@ struct FocusTimeCity: Identifiable {
     }
 }
 
-#if !os(tvOS)
 struct FocusTimeView: View {
     /// The cities in the list, for the menu to change to.
     let worldClocks: [WorldClock]
@@ -427,7 +426,7 @@ struct FocusTimeView: View {
             // Over the top of the sky, gone by the time below them
             showClouds: true,
             cloudVariation: city.cloudVariation,
-            cloudScale: FocusTimeWater.cloudScale,
+            cloudScale: SunriseSunsetSheet.cloudScale,
             appliesCardChrome: false,
             drawsOverBlack: true,
             // Of which 75 are on the screen
@@ -440,8 +439,6 @@ struct FocusTimeView: View {
         .frame(width: pane.width, height: pane.height, alignment: .top)
     }
 }
-
-#endif
 
 /// The lower half of Focus Time: water that fills `pane`, from the horizon at
 /// its top edge, and mirrors a city's sky with the time in the middle of it.
@@ -457,19 +454,8 @@ struct FocusTimeWater: View {
     /// Whether only what's around that is shown of `pane`, and the time isn't
     /// mirrored.
     var isCloseUp = false
-    /// How large the clouds and the rain are, next to what they are on an iPhone.
-    var scale: CGFloat = 1
-    /// How many times as large as it's laid out it's shown.
-    var enlargement: CGFloat = 1
     /// What it's looked at with, where that can leave the water.
     var lens: WaterLens?
-
-    /// How big the clouds are in the sky, and in its mirror image.
-    #if os(tvOS)
-    static let cloudScale: CGFloat = 0.7
-    #else
-    static let cloudScale = SunriseSunsetSheet.cloudScale
-    #endif
 
     var body: some View {
         let gradient = SkyColorGradient(
@@ -491,7 +477,7 @@ struct FocusTimeWater: View {
                     gradient: gradient,
                     skyOpacity: SkyBackgroundView.skyOpacity,
                     variation: city.cloudVariation,
-                    scale: scale * Self.cloudScale
+                    scale: SunriseSunsetSheet.cloudScale
                 )
             }
             // Along with the sky above
@@ -520,8 +506,6 @@ struct FocusTimeWater: View {
                 rain: Double(weatherCondition?.rainIntensity ?? 0),
                 item: item,
                 isCloseUp: isCloseUp,
-                enlargement: enlargement,
-                rainScale: scale,
                 lens: lens
             )
             // And the water along with what it mirrors
@@ -543,7 +527,6 @@ struct FocusTimeWater: View {
     }
 }
 
-#if !os(tvOS)
 private extension View {
     /// Fades in over what it covers, where the system can: before iOS 27 it
     /// slides up.
@@ -630,20 +613,14 @@ struct ScreenArrival: UIViewControllerRepresentable {
     }
 }
 
-#endif
-
 /// The time in a city in Liquid Glass.
 struct FocusGlassTime: View {
     let city: FocusTimeCity
     /// The size of what it's in, which changes as the screen turns.
     let pane: CGSize
-    /// How much light there is in the glass besides what comes through it, in
-    /// white.
-    var glow = 0.0
 
     var body: some View {
-        // With all of the glow on top, a digit would light up as it changes
-        FocusDigits(city: city, light: 0.15 + glow * 2 / 3, pane: pane) { digit in
+        FocusDigits(city: city, light: 0.15, pane: pane) { digit in
             // Glass bends light by a share of its whole size: in a digit, up
             // to three times the width of a stroke. That would bring patches
             // of the next digit's edge into the strokes, or of what's beside
@@ -654,7 +631,7 @@ struct FocusGlassTime: View {
             GlassEffectContainer(spacing: 0) {
                 ZStack {
                     Color.clear
-                        .glassEffect(glow > 0 ? .clear.tint(.white.opacity(glow)) : .clear, in: digit)
+                        .glassEffect(.clear, in: digit)
                     Color.clear
                         .glassEffect(.clear, in: digit.hairline)
                 }

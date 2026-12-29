@@ -22,9 +22,6 @@ struct StarsView: View {
     }
 
     var starCount: Int = 25  // Number of stars (configurable)
-    /// How large the stars are, next to what they are on an iPhone. A TV is seen
-    /// from across the room, and most of them would be too small to see.
-    var starScale: CGFloat = 1
     var motion: Motion? = nil  // nil keeps the stars still
     // Unit-disc positions, laid out at the current size when drawn: the size
     // seen in onAppear can be a transient one.
@@ -53,14 +50,13 @@ struct StarsView: View {
                     StarFieldCanvas(
                         stars: stars,
                         starCount: starCount,
-                        starScale: starScale,
                         driftDegrees: driftDegrees(at: timeline.date),
                         offset: AnimatablePair(cos(offsetRadians), sin(offsetRadians)),
                         turnAnchor: turnAnchor
                     )
                 }
             } else {
-                StarFieldCanvas(stars: stars, starCount: starCount, starScale: starScale)
+                StarFieldCanvas(stars: stars, starCount: starCount)
             }
         }
         .drawingGroup()
@@ -156,7 +152,6 @@ private struct StarFieldCanvas: View, Animatable {
 
     let stars: [Star]
     let starCount: Int
-    let starScale: CGFloat
     // Real-time turn. Not animatable on purpose: its per-second updates must not
     // cut short an animated swing of `offset`.
     var driftDegrees: Double = 0
@@ -186,7 +181,7 @@ private struct StarFieldCanvas: View, Animatable {
             let sinAngle = sin(angle)
             let poleX = width / 2
             let poleY = height * Self.poleHeight
-            let bounds = CGRect(origin: .zero, size: size).insetBy(dx: -8 * starScale, dy: -8 * starScale)
+            let bounds = CGRect(origin: .zero, size: size).insetBy(dx: -8, dy: -8)
             let sprites = Self.spriteSizes.indices.map { context.resolveSymbol(id: $0) }
 
             for star in stars.prefix(count) {
@@ -200,8 +195,8 @@ private struct StarFieldCanvas: View, Animatable {
         } symbols: {
             ForEach(Self.spriteSizes.indices, id: \.self) { index in
                 // The padding keeps the glow inside the symbol
-                StarParticle(size: Self.spriteSizes[index], scale: starScale)
-                    .padding(6 * starScale)
+                StarParticle(size: Self.spriteSizes[index])
+                    .padding(6)
                     .tag(index)
             }
         }

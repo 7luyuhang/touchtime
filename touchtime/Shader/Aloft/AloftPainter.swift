@@ -269,6 +269,7 @@ nonisolated final class AloftPainter: @unchecked Sendable {
         count += 1
 
         func four(_ value: SIMD3<Float>, _ last: Float = 0) -> SIMD4<Float> { SIMD4(value, last) }
+        func root(_ color: SIMD3<Float>) -> SIMD4<Float> { four(color.squareRoot()) }
         let lens = moment.lens, reach = pane.reach, high = Float(pane.size.height / pane.screen.height)
         let isNext = last.map { $0.isOver == moment.isOver } ?? false
         // It may have started over in between
@@ -295,7 +296,7 @@ nonisolated final class AloftPainter: @unchecked Sendable {
             bank: SIMD4(moment.bank, moment.mist, moment.isOver ? 1 : 0, Self.open), gate: moment.gate,
             toSun: four(light.toSun, light.night), sun: four(light.sun, light.glow),
             zenith: four(light.zenith, Self.gleam), horizon: four(light.horizon),
-            sky: (four(light.sky[0]), four(light.sky[1]), four(light.sky[2]), four(light.sky[3]), four(light.sky[4])),
+            sky: (root(light.sky[0]), root(light.sky[1]), root(light.sky[2]), root(light.sky[3]), root(light.sky[4])),
             stars: SIMD4(Float((moment.time / 86164 * 2 * .pi).truncatingRemainder(dividingBy: 2 * .pi)), light.stars, moment.rows.lowerBound, moment.rows.upperBound),
             waves: SIMD4(whole(0.0011 * moment.time), whole(0.0026 * moment.time), whole(-0.0031 * moment.time), whole(0.0056 * moment.time)),
             near: SIMD4(Self.spread * Float(pane.focal) * moment.near, Self.lost * moment.near, high, Self.begins)

@@ -11,8 +11,6 @@ import SwiftUI
 
 struct StarParticle: View {
     let size: CGFloat
-    /// How many times as large it's drawn, its glow along with it.
-    var scale: CGFloat = 1
 
     var body: some View {
         Circle()
@@ -22,8 +20,8 @@ struct StarParticle: View {
                 Color(white: 1.0) :  // Bright stars are pure white
                 Color(white: 0.95, opacity: 1.0)  // Smaller stars slightly dimmer
             )
-            .frame(width: size * scale, height: size * scale)
-            .blur(radius: size > 1.5 ? 0.3 * scale : 0)
-            .shadow(color: Color(white: 0.9).opacity(0.9), radius: (size > 1.2 ? 3 : 1) * scale)
+            .frame(width: size, height: size)
+            .blur(radius: size > 1.5 ? 0.3 : 0)
+            .shadow(color: Color(white: 0.9).opacity(0.9), radius: size > 1.2 ? 3 : 1)
     }
 }
