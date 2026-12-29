@@ -34,8 +34,8 @@ struct SharePhotoFraming: Equatable {
 final class SharePhoto {
     let image: UIImage
     var framing = SharePhotoFraming()
-    /// True while the fingers are zooming the photo; the share screen's
-    /// title reads the zoom only then.
+    /// True while the fingers are zooming the photo; only then does the
+    /// share screen's title read the zoom and its crosshair show.
     var isZooming = false
 
     init(image: UIImage) {

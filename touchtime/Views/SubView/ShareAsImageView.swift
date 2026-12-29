@@ -156,6 +156,10 @@ struct ShareAsImageView<Card: View>: View {
                 // corners track the frame exactly while it animates.
                 card(aspectRatio, Self.previewCornerRadius / scale, photo)
                     .overlay {
+                        if let photo {
+                            SharePhotoCrosshair(photo: photo, lineWidth: Self.previewOutlineWidth / scale)
+                        }
+
                         previewShape(scale: scale)
                             .strokeBorder(
                                 .white.opacity(0.1),
@@ -573,6 +577,40 @@ private struct ShareAsImageTitle: View {
                     .animation(.spring(), value: zoomTitle)
             }
             .font(.headline)
+    }
+}
+
+/// Crosshair through the middle of the frame while the photo is pinched, as
+/// a guide for centring it, like the one on the cover photo's Crop page.
+///
+/// A view of its own for the same reason as the title: were the screen to
+/// read whether the photo is zooming, the card would redraw each time that
+/// changes.
+private struct SharePhotoCrosshair: View {
+    let photo: SharePhoto
+    /// In the card's points, which the preview scales down.
+    let lineWidth: CGFloat
+
+    var body: some View {
+        // The opacity sits inside the blend mode so the fade keeps
+        // blending with the photo.
+        Crosshair()
+            .stroke(.white.opacity(0.20), lineWidth: lineWidth)
+            .opacity(photo.isZooming ? 1 : 0)
+            .animation(.spring(duration: 0.10), value: photo.isZooming)
+            .blendMode(.plusLighter)
+    }
+}
+
+/// Two lines through the middle of a rectangle, from edge to edge.
+private struct Crosshair: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        return path
     }
 }
 
