@@ -255,7 +255,7 @@ struct FocusTimeView: View {
                 }
 
                 // As wide as the bar has room for, with or without a name, so
-                // one fades into the next in the middle of it. Only as wide as
+                // one blurs into the next in the middle of it. Only as wide as
                 // the name, the last one would jump to the next one's left edge
                 ToolbarItem(placement: .principal) {
                     ZStack {
@@ -266,7 +266,7 @@ struct FocusTimeView: View {
                         if let name = city.name {
                             Text(name)
                                 .id(city.id)
-                                .transition(.opacity)
+                                .transition(.blurReplace)
                         }
                     }
                     .font(.headline)
