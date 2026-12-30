@@ -22,7 +22,7 @@ struct CurrentWeatherCard: View {
     var body: some View {
         HStack {
             HStack(spacing: 12){
-                Image(systemName: weather.condition.icon)
+                Image(systemName: weather.condition.icon(isDaylight: weather.isDaylight))
                     .symbolRenderingMode(.monochrome)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.secondary)

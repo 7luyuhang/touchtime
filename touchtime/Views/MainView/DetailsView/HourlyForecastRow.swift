@@ -61,7 +61,7 @@ struct HourlyForecastRow: View {
         return ZStack {
             // Keep the icon centered, with precipitation below it in an
             // overlay so the label cannot move the icon or the time.
-            Image(systemName: hour.condition.icon)
+            Image(systemName: hour.condition.icon(isDaylight: hour.isDaylight))
                 .symbolRenderingMode(.monochrome)
                 .font(.title3)
                 .foregroundStyle(.secondary)
