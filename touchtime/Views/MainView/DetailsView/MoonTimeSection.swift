@@ -32,7 +32,7 @@ struct MoonTimeSection: View {
     var body: some View {
         VStack(alignment: .leading){
             Text("Moon Time")
-                .font(.subheadline.weight(.semibold))
+                .font(.headline)
                 .foregroundStyle(.secondary)
                 .blendMode(.plusLighter)
                 .padding(.horizontal, 32)

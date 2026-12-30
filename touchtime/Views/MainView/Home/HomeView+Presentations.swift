@@ -251,11 +251,6 @@ extension HomeView {
                     loadCollections() // Reload collections in case they were reset
                 }
             }
-            .fullScreenCover(isPresented: $showLifetimeStore) {
-                NavigationStack {
-                    LifetimeStoreView()
-                }
-            }
             .sheet(isPresented: $showLifetimePromo) {
                 LifetimePromoSheet()
             }

@@ -42,6 +42,9 @@ struct SkyBackgroundView: View {
     /// drawn short of it, thinning out toward it. Nil lets them run across
     /// the whole sky.
     var cloudsTrailing: CGFloat? = nil
+    /// How wide the clouds are drawn, if wider than the sky, for one about to
+    /// get that wide. Nil goes by the sky's width.
+    var cloudsWidth: CGFloat? = nil
     /// Set to false when the containing card already applies clipping and
     /// border chrome around the complete card.
     var appliesCardChrome: Bool = true
@@ -107,6 +110,7 @@ struct SkyBackgroundView: View {
                     scale: cloudScale,
                     bottom: cloudsBottom,
                     trailing: cloudsTrailing,
+                    minimumWidth: cloudsWidth,
                     staticElapsed: staticWeatherElapsed
                 )
                 .animation(.easeInOut(duration: 0.5), value: gradient.animationValue)
@@ -153,6 +157,9 @@ struct SkyCloudsView: View {
     /// drawn short of it, thinning out toward it. Nil lets them run across
     /// the whole sky.
     var trailing: CGFloat? = nil
+    /// How wide the clouds are drawn, if wider than the sky and nothing sets
+    /// `trailing`. Nil goes by the sky's width.
+    var minimumWidth: CGFloat? = nil
     /// When non-nil, the clouds hold still as they are this many seconds in.
     /// Used for `ImageRenderer` snapshots, where animations don't run.
     var staticElapsed: Float? = nil
@@ -208,7 +215,10 @@ struct SkyCloudsView: View {
     /// How wide the clouds are drawn over the sky at `frame`, in global
     /// coordinates: up to `trailing`, or nil for all the way across.
     private func width(across frame: CGRect) -> CGFloat? {
-        trailing.map { max($0 - frame.minX, 0) }
+        guard let trailing else {
+            return minimumWidth.map { max($0, frame.width) }
+        }
+        return max(trailing - frame.minX, 0)
     }
 }
 

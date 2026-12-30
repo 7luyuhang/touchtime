@@ -150,7 +150,7 @@ nonisolated final class AloftPainter: @unchecked Sendable {
     let queue: MTLCommandQueue
     private let clouds: MTLRenderPipelineState, gathers: MTLRenderPipelineState, shown: MTLRenderPipelineState
     private let near: MTLRenderPipelineState, across: MTLRenderPipelineState, along: MTLRenderPipelineState
-    private let shape: MTLTexture, fine: MTLTexture, lie: MTLTexture, waves: MTLTexture
+    private let shape: MTLTexture, fine: MTLTexture, lie: MTLTexture, waves: MTLTexture, wind: MTLTexture
     private var room: Room?
     private var last: Last?
     private var count = 0
@@ -232,19 +232,24 @@ nonisolated final class AloftPainter: @unchecked Sendable {
         encoder.dispatchThreadgroups(MTLSize(width: lie.width / 8, height: lie.height / 8, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
         encoder.endEncoding()
 
-        let rippled = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: 512, height: 512, mipmapped: true)
-        rippled.usage = [.shaderRead, .shaderWrite]
-        rippled.storageMode = .private
-        guard let function = library.makeFunction(name: "aloftWaves"), let pipeline = try? device.makeComputePipelineState(function: function),
-              let waves = device.makeTexture(descriptor: rippled), let encoder = commands.makeComputeCommandEncoder() else { return nil }
-        self.waves = waves
-        encoder.setComputePipelineState(pipeline)
-        encoder.setTexture(waves, index: 0)
-        encoder.dispatchThreadgroups(MTLSize(width: waves.width / 8, height: waves.height / 8, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
-        encoder.endEncoding()
-        guard let smaller = commands.makeBlitCommandEncoder() else { return nil }
-        smaller.generateMipmaps(for: waves)
-        smaller.endEncoding()
+        // What the sea under them is made of
+        func laidOut(by name: String, _ format: MTLPixelFormat) -> MTLTexture? {
+            let wanted = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: 512, height: 512, mipmapped: true)
+            wanted.usage = [.shaderRead, .shaderWrite]
+            wanted.storageMode = .private
+            guard let function = library.makeFunction(name: name), let pipeline = try? device.makeComputePipelineState(function: function),
+                  let texture = device.makeTexture(descriptor: wanted), let encoder = commands.makeComputeCommandEncoder() else { return nil }
+            encoder.setComputePipelineState(pipeline)
+            encoder.setTexture(texture, index: 0)
+            encoder.dispatchThreadgroups(MTLSize(width: texture.width / 8, height: texture.height / 8, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+            encoder.endEncoding()
+            guard let smaller = commands.makeBlitCommandEncoder() else { return nil }
+            smaller.generateMipmaps(for: texture)
+            smaller.endEncoding()
+            return texture
+        }
+        guard let waves = laidOut(by: "aloftWaves", .rgba16Float), let wind = laidOut(by: "aloftWind", .rgba8Unorm) else { return nil }
+        (self.waves, self.wind) = (waves, wind)
         commands.commit()
     }
 
@@ -302,7 +307,7 @@ nonisolated final class AloftPainter: @unchecked Sendable {
             zenith: four(light.zenith, Self.gleam), horizon: four(light.horizon),
             sky: (root(light.sky[0]), root(light.sky[1]), root(light.sky[2]), root(light.sky[3]), root(light.sky[4])),
             stars: SIMD4(Float((moment.time / 86164 * 2 * .pi).truncatingRemainder(dividingBy: 2 * .pi)), light.stars, moment.rows.lowerBound, moment.rows.upperBound),
-            waves: SIMD4(whole(0.0011 * moment.time), whole(0.0026 * moment.time), whole(-0.0031 * moment.time), whole(0.0056 * moment.time)),
+            waves: SIMD4(whole(-0.0013 * moment.time), whole(0.0026 * moment.time), whole(-0.0031 * moment.time), whole(0.0056 * moment.time)),
             near: SIMD4(Self.spread * Float(pane.focal) * moment.near, Self.lost * moment.near, high, Self.begins)
         )
         last = Last(lens: lens, reach: reach, isOver: moment.isOver, light: light)
@@ -326,7 +331,7 @@ nonisolated final class AloftPainter: @unchecked Sendable {
         }
         pass(clouds, into: [room.fresh.light, room.fresh.away], from: [shape, self.fine, lie], rows: moment.rows)
         pass(gathers, into: [room.gathered.light, room.gathered.away], from: [room.fresh.light, room.fresh.away, before.light, before.away], rows: moment.rows)
-        let all = [room.gathered.light, room.gathered.away, waves, shape]
+        let all = [room.gathered.light, room.gathered.away, waves, wind]
         if moment.near > 0 {
             let rows = 0.5 + 0.5 * Self.begins / high...1
             pass(near, into: [room.close.light], from: all, rows: rows)

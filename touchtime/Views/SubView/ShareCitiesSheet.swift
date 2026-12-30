@@ -420,11 +420,25 @@ struct ShareCitiesSheet: View {
         }
     }
     
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+    
     var body: some View {
         NavigationView {
             ScrollView {
                 VStack(spacing: 0) {
                     // Pinned countdowns, above the cities like on Home
+                    if !pinnedCountdowns.isEmpty {
+                        sectionHeader(String(localized: "Countdowns"))
+                    }
+
                     ForEach(pinnedCountdowns) { item in
                         let isSelected = selectedCountdowns.contains(item.id)
 
@@ -469,9 +483,9 @@ struct ShareCitiesSheet: View {
                         }
                     }
                     
-                    if !pinnedCountdowns.isEmpty && (showLocalTimeInHome || !worldClocks.isEmpty) {
-                        Divider()
-                            .padding(.vertical, 8)
+                    if showLocalTimeInHome || !worldClocks.isEmpty {
+                        sectionHeader(String(localized: "Cities"))
+                            .padding(.top, pinnedCountdowns.isEmpty ? 0 : 8)
                     }
 
                     // Local time card

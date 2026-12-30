@@ -125,8 +125,12 @@ private struct SolarCurveSkyBackground: View {
                 .frame(height: max(0, geometry.size.height - upperHeight))
                 .clipped()
             }
+            .animation(.easeInOut(duration: 0.5), value: sky.animationValue)
+            // Only for its colors and stars, never its size, as the other
+            // views' sky: laid out anew just as the time jumps, it would grow
+            // out of the top-left corner.
+            .transaction(value: geometry.size) { $0.disablesAnimations = true }
         }
-        .animation(.easeInOut(duration: 0.5), value: sky.animationValue)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         // Every quarter hour, in case the weather has gone stale.

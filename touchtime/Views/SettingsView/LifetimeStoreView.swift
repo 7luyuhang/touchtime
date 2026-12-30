@@ -29,12 +29,16 @@ struct LifetimeStoreView: View {
     @State private var currentDate = Date()
     /// Runs from 0 to 1 as the app icon emblem comes in.
     @State private var emblemEntrance: Double = 0
-    /// The top of the showcase in the store's scrolling content, which
-    /// scrolling doesn't change. Nil until the showcase is first laid out.
-    @State private var showcaseOffset: CGFloat?
+    /// The top of what the sky's clouds stop at, in the store's scrolling
+    /// content, which scrolling doesn't change: the showcase, or the emblem
+    /// over it on the open iPhone Duo in portrait. Nil until it's first laid
+    /// out.
+    @State private var cloudsStopOffset: CGFloat?
     /// The top of the store's scroll view, in global coordinates: below the
     /// navigation bar, where its content rests.
     @State private var scrollViewTop: CGFloat?
+    /// Whether the iPhone Duo has been turned with the store open.
+    @State private var hasTurned = false
 
     nonisolated private static let scrollContentCoordinateSpaceName = "lifetime-store-scroll-content"
 
@@ -64,10 +68,30 @@ struct LifetimeStoreView: View {
         var id: Int { rawValue }
     }
 
+    /// On the open iPhone Duo in landscape the emblem and the store sit side
+    /// by side, instead of the emblem heading the store.
+    ///
+    /// Goes by the store's own shape. The window's, from the app's
+    /// environment, gets here in a layout of its own, where the emblem would
+    /// jump from one place to the other rather than move.
+    private func usesSplitLayout(in geometry: GeometryProxy) -> Bool {
+        guard #available(iOS 27.1, *), horizontalSizeClass == .regular else { return false }
+        let insets = geometry.safeAreaInsets
+        return geometry.size.width + insets.leading + insets.trailing
+            > geometry.size.height + insets.top + insets.bottom
+    }
+
     /// On a wide screen (the unfolded iPhone Duo, either way up) the store
     /// keeps to a phone-wide column.
     private var usesPhoneColumn: Bool {
         horizontalSizeClass == .regular
+    }
+
+    /// For what only changes after the layout that comes with the iPhone
+    /// Duo's turn, and so isn't animated along with it. Nil until it's turned,
+    /// as the same things change while the store opens.
+    private var turnAnimation: Animation? {
+        hasTurned ? .smooth(duration: 0.35) : nil
     }
 
     var body: some View {
@@ -80,48 +104,22 @@ struct LifetimeStoreView: View {
                 .blendMode(.plusLighter)
 
             GeometryReader { geometry in
-                let columnWidth = usesPhoneColumn
-                    ? min(geometry.size.width, Self.maximumColumnWidth)
-                    : geometry.size.width
+                let isSplit = usesSplitLayout(in: geometry)
 
-                ScrollView {
-                    VStack(spacing: 24) {
-                        // Optically centered in the space between the navigation
-                        // bar and the showcase (see `Alignment.opticalCenter`)
-                        appIconEmblem
-                            .frame(maxHeight: .infinity, alignment: .opticalCenter)
-
-                        VStack(spacing: 24) {
-                            complicationShowcaseRow(cardWidth: columnWidth - 48)
-
-                            Text("And more features")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .blendMode(.plusLighter)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity)
-                        }
-                        .onGeometryChange(for: CGFloat.self) { proxy in
-                            proxy.frame(in: .named(Self.scrollContentCoordinateSpaceName)).minY
-                        } action: { offset in
-                            showcaseOffset = offset
-                        }
+                arrangedStore(isSplit: isSplit)
+                    .overlayPreferenceValue(EmblemPlaceKey.self) { place in
+                        emblem(over: place)
                     }
-                    .padding(24)
-                    .frame(maxWidth: usesPhoneColumn ? Self.maximumColumnWidth : nil)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: geometry.size.height, alignment: .bottom)
-                    .coordinateSpace(name: Self.scrollContentCoordinateSpaceName)
-                }
-                .scrollIndicators(.hidden)
-                .onGeometryChange(for: CGFloat.self) { proxy in
-                    proxy.frame(in: .global).minY
-                } action: { top in
-                    scrollViewTop = top
-                }
+                    // The bars only move over to the side, or back, once the
+                    // store has been laid out
+                    .animationIfStill(turnAnimation, value: geometry.safeAreaInsets)
+                    .onChange(of: isSplit) {
+                        hasTurned = true
+                    }
             }
 
-            // Square darkening gradient at the top of the screen
+            // Square darkening gradient at the top of the screen, in landscape
+            // no taller than the screen
             GeometryReader { geometry in
                 LinearGradient(
                     colors: [.black.opacity(0.10), .black.opacity(0)],
@@ -129,48 +127,29 @@ struct LifetimeStoreView: View {
                     endPoint: .bottom
                 )
                 .blendMode(.plusDarker)
-                .frame(height: geometry.size.width)
+                .frame(height: min(geometry.size.width, geometry.size.height))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
             }
-
-            // Progressive blur behind the bottom actions
-            GeometryReader { geometry in
-                VariableBlurView(maxRadius: 10, edge: .bottom)
-                    .frame(height: geometry.safeAreaInsets.bottom)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-            }
         }
         .background {
-            // Full-screen local-time sky, as in DetailsSheet's large detent
-            ZStack {
-                Color.black
-
-                SkyBackgroundView(
+            GeometryReader { geometry in
+                StoreSky(
                     date: skyBackgroundDate,
-                    timeZoneIdentifier: TimeZone.current.identifier,
                     weatherCondition: weatherConditionForSky,
-                    showClouds: cloudsBottom != nil,
-                    // Local's clouds, as over its details
-                    cloudVariation: String(localized: "Local"),
-                    cloudScale: SunriseSunsetSheet.cloudScale,
-                    // Over the top of the store, around the emblem, and clear
-                    // over the showcase below it
                     cloudsBottom: cloudsBottom,
-                    appliesCardChrome: false
+                    // As wide as in landscape either way up, so they still
+                    // reach across as the iPhone Duo is turned
+                    cloudsWidth: usesPhoneColumn ? max(geometry.size.width, geometry.size.height) : nil
                 )
+                .animationIfStill(turnAnimation, value: cloudsBottom)
             }
             .allowsHitTesting(false)
             .ignoresSafeArea()
         }
         .onReceive(timer) { _ in
             currentDate = Date()
-        }
-        .safeAreaInset(edge: .bottom) {
-            bottomActions
         }
         .navigationTitle("Lifetime")
         .navigationBarTitleDisplayMode(.inline)
@@ -207,9 +186,149 @@ struct LifetimeStoreView: View {
                 }
             }
         }
+        .turnsWithoutMainScreen()
+    }
+
+    // MARK: - Arrangement
+
+    /// The store, with the emblem beside it in the split layout.
+    ///
+    /// Where it doesn't split, the arrangement keeps only the first of its
+    /// views, so that's the store, and it's mirrored to still have the emblem
+    /// on the left. As one arrangement throughout, turning the iPhone moves
+    /// the store instead of building it anew, with the purchase button loading
+    /// all over again.
+    @ViewBuilder
+    private func arrangedStore(isSplit: Bool) -> some View {
+        if #available(iOS 27.1, *) {
+            ArrangementView {
+                storeColumn(isSplit: isSplit)
+                    .environment(\.layoutDirection, .leftToRight)
+            } secondary: {
+                emblemPane(isSplit: isSplit)
+                    .environment(\.layoutDirection, .leftToRight)
+            }
+            .arrangementViewStyle(.split.axes(isSplit ? .horizontal : Axis.Set()))
+            .environment(\.layoutDirection, .rightToLeft)
+        } else {
+            storeColumn(isSplit: isSplit)
+        }
+    }
+
+    /// The split layout's left pane: the emblem in the middle of the screen's
+    /// height.
+    private func emblemPane(isSplit: Bool) -> some View {
+        ZStack {
+            if isSplit {
+                emblemPlace
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(.container, edges: .vertical)
+    }
+
+    /// The showcase, under the emblem unless that's beside it, scrolling
+    /// behind the purchase button.
+    private func storeColumn(isSplit: Bool) -> some View {
+        // The open iPhone Duo is so tall and wide in portrait that clouds down
+        // to the showcase would be too many. There they stay above the emblem,
+        // about level with the List and Clock tabs'.
+        let stopsCloudsAtEmblem = usesPhoneColumn && !isSplit
+
+        return ZStack {
+            GeometryReader { geometry in
+                let columnWidth = usesPhoneColumn
+                    ? min(geometry.size.width, Self.maximumColumnWidth)
+                    : geometry.size.width
+
+                ScrollView {
+                    VStack(spacing: 24) {
+                        if !isSplit {
+                            // Optically centered in the space between the
+                            // navigation bar and the showcase (see
+                            // `Alignment.opticalCenter`)
+                            emblemPlace
+                                .onGeometryChange(for: CGFloat?.self) { proxy in
+                                    stopsCloudsAtEmblem ? Self.restingTop(of: proxy) : nil
+                                } action: { top in
+                                    if let top { cloudsStopOffset = top }
+                                }
+                                .frame(maxHeight: .infinity, alignment: .opticalCenter)
+                        }
+
+                        VStack(spacing: 24) {
+                            complicationShowcaseRow(cardWidth: columnWidth - 48)
+
+                            Text("And more features")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .blendMode(.plusLighter)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .onGeometryChange(for: CGFloat?.self) { proxy in
+                            stopsCloudsAtEmblem ? nil : Self.restingTop(of: proxy)
+                        } action: { top in
+                            if let top { cloudsStopOffset = top }
+                        }
+                    }
+                    .padding(24)
+                    .frame(maxWidth: usesPhoneColumn ? Self.maximumColumnWidth : nil)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: geometry.size.height, alignment: isSplit ? .center : .bottom)
+                    .coordinateSpace(name: Self.scrollContentCoordinateSpaceName)
+                }
+                .scrollIndicators(.hidden)
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.frame(in: .global).minY
+                } action: { top in
+                    scrollViewTop = top
+                }
+            }
+
+            // Progressive blur behind the bottom actions
+            GeometryReader { geometry in
+                VariableBlurView(maxRadius: 10, edge: .bottom)
+                    .frame(height: geometry.safeAreaInsets.bottom)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            bottomActions
+        }
     }
 
     // MARK: - App Icon Emblem
+
+    /// The emblem where it goes in the layout, or on the open iPhone Duo just
+    /// the room for it.
+    ///
+    /// There it has a place in either pane, and turning the iPhone would take
+    /// it out of one and put another in the other. So it's drawn over both of
+    /// them instead, to move from one place to the other.
+    @ViewBuilder
+    private var emblemPlace: some View {
+        if usesPhoneColumn {
+            Color.clear
+                .frame(width: AppIconEmblem.size, height: AppIconEmblem.size)
+                .anchorPreference(key: EmblemPlaceKey.self, value: .center) { $0 }
+        } else {
+            appIconEmblem
+        }
+    }
+
+    @ViewBuilder
+    private func emblem(over place: Anchor<CGPoint>?) -> some View {
+        if let place {
+            GeometryReader { geometry in
+                appIconEmblem
+                    .position(geometry[place])
+            }
+            .allowsHitTesting(false)
+        }
+    }
 
     /// Before purchase the emblem enters as the store opens. Lifetime owners
     /// get the continuous chromatic orbit used by AboutView instead.
@@ -330,14 +449,20 @@ struct LifetimeStoreView: View {
         return Date(timeIntervalSinceReferenceDate: (interval / 60).rounded(.down) * 60)
     }
 
-    /// Where the sky's clouds give out: the top of the showcase as it rests,
-    /// in global coordinates, from measurements that scrolling doesn't
+    /// The top of a view in the store's scrolling content, wherever that's
+    /// scrolled to.
+    nonisolated private static func restingTop(of proxy: GeometryProxy) -> CGFloat {
+        proxy.frame(in: .named(scrollContentCoordinateSpaceName)).minY
+    }
+
+    /// Where the sky's clouds give out: the top of what they stop at as it
+    /// rests, in global coordinates, from measurements that scrolling doesn't
     /// change. The clouds hold still as the store scrolls over them, as the
     /// sky does: moved, the edge would reshape them, as they break up toward
     /// it.
     private var cloudsBottom: CGFloat? {
-        guard let showcaseOffset, let scrollViewTop else { return nil }
-        return scrollViewTop + showcaseOffset
+        guard let cloudsStopOffset, let scrollViewTop else { return nil }
+        return scrollViewTop + cloudsStopOffset
     }
 
     private var weatherConditionForSky: WeatherCondition? {
@@ -521,6 +646,72 @@ struct LifetimeStoreView: View {
             try await AppStore.presentOfferCodeRedeemSheet(in: windowScene)
         } catch {
             print("Failed to present offer code redemption sheet: \(error)")
+        }
+    }
+}
+
+// MARK: - Emblem Place
+
+/// The middle of where the emblem goes, from whichever pane has it.
+private struct EmblemPlaceKey: PreferenceKey {
+    static let defaultValue: Anchor<CGPoint>? = nil
+
+    static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) {
+        value = value ?? nextValue()
+    }
+}
+
+// MARK: - Animation
+
+private extension View {
+    /// `animation(_:value:)` for what isn't being animated already.
+    func animationIfStill(_ animation: Animation?, value: some Equatable) -> some View {
+        transaction(value: value) { transaction in
+            if transaction.animation == nil {
+                transaction.animation = animation
+            }
+        }
+    }
+}
+
+// MARK: - Sky
+
+/// The local sky over the whole store, with clouds across its top that give
+/// out at `cloudsBottom`, in global coordinates. Animates that edge, which
+/// the clouds break up toward, so they gather and clear as the iPhone Duo is
+/// turned rather than be others at once.
+private struct StoreSky: View, Animatable {
+    let date: Date
+    let weatherCondition: WeatherCondition?
+    /// Nil leaves the clouds out until it's known.
+    var cloudsBottom: CGFloat?
+    /// How wide the clouds are drawn, if wider than the sky.
+    let cloudsWidth: CGFloat?
+
+    var animatableData: CGFloat {
+        get { cloudsBottom ?? 0 }
+        set {
+            guard cloudsBottom != nil else { return }
+            cloudsBottom = newValue
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black
+
+            SkyBackgroundView(
+                date: date,
+                timeZoneIdentifier: TimeZone.current.identifier,
+                weatherCondition: weatherCondition,
+                showClouds: cloudsBottom != nil,
+                // Local's clouds, as over its details
+                cloudVariation: String(localized: "Local"),
+                cloudScale: SunriseSunsetSheet.cloudScale,
+                cloudsBottom: cloudsBottom,
+                cloudsWidth: cloudsWidth,
+                appliesCardChrome: false
+            )
         }
     }
 }

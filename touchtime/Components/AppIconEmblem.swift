@@ -13,6 +13,8 @@ import SwiftUI
 /// layer at 0.95 scale in `TouchTimeApp.icon`), so the background shows
 /// through the cut-out.
 struct AppIconEmblem: View {
+    static let size: CGFloat = 100
+
     /// The plate's shape, for effects that follow its outline, like the
     /// store's chromatic entrance.
     static var plate: some Shape {
@@ -24,6 +26,6 @@ struct AppIconEmblem: View {
         Self.plate
             .fill(Color.white.opacity(0.05))
             .glassEffect(.clear, in: Self.plate)
-            .frame(width: 100, height: 100)
+            .frame(width: Self.size, height: Self.size)
     }
 }

@@ -47,6 +47,11 @@ struct MoonPhaseDetailsView: View {
     @State private var lastInertiaHapticOffset: TimeInterval = 0
     @State private var frameDriver = ScrollTimeFrameDriver()
 
+    // A reset plays the moon back through the phases between, and the tape
+    // with it. Counted, so only a reset animates them this way.
+    @State private var rewindCount = 0
+    @State private var rewindAnimation = Animation.smooth
+
     // Center of the day range already prefetched into MoonPhaseCache
     @State private var prefetchAnchor: Date? = nil
 
@@ -104,9 +109,13 @@ struct MoonPhaseDetailsView: View {
         return cal
     }
 
+    /// Seconds scrubbed from initialDate, with the live drag.
+    private var scrubOffset: TimeInterval {
+        accumulatedOffset + TimeInterval(dragOffset / Self.pointsPerDay) * 86400
+    }
+
     private var displayedDate: Date {
-        let dragSeconds = TimeInterval(dragOffset / Self.pointsPerDay) * 86400
-        return initialDate.addingTimeInterval(accumulatedOffset + dragSeconds)
+        initialDate.addingTimeInterval(scrubOffset)
     }
 
     /// Clamps a total scrub offset (seconds relative to initialDate) so the
@@ -166,8 +175,9 @@ struct MoonPhaseDetailsView: View {
     // daily moon_age images, the scrub set advances every quarter day —
     // the same spacing as the haptic ticks — so the moon changes
     // continuously while scrubbing.
-    private var moonImageName: String {
-        let steps = snapshot.ageDays / Self.synodicMonthDays * Double(Self.scrubFrameCount)
+    private func moonImageName(for date: Date) -> String {
+        let ageDays = MoonAstronomy.snapshot(for: date).ageDays
+        let steps = ageDays / Self.synodicMonthDays * Double(Self.scrubFrameCount)
         let index = Int(steps.rounded()) % Self.scrubFrameCount
         return String(format: "moon_scrub_%03d", index)
     }
@@ -255,13 +265,18 @@ struct MoonPhaseDetailsView: View {
     // MARK: Sub Views
 
     private var moonImage: some View {
-        Image(moonImageName)
-            .resizable()
-            .scaledToFill()
-            .scaleEffect(Self.discCropScale)
-            .frame(width: Self.moonSize, height: Self.moonSize)
-            .clipShape(Circle())
-            .grayscale(1)
+        ScrubPlayback(offset: scrubOffset) { offset in
+            Image(moonImageName(for: initialDate.addingTimeInterval(offset)))
+                .resizable()
+                .scaledToFill()
+                .scaleEffect(Self.discCropScale)
+                .frame(width: Self.moonSize, height: Self.moonSize)
+                .clipShape(Circle())
+                .grayscale(1)
+                // The playback picks the frames, which still swap in place
+                .transaction { $0.animation = nil }
+        }
+        .animation(rewindAnimation, value: rewindCount)
     }
 
     /// The moon, and in the compass the dial it shrinks onto: out from the
@@ -408,6 +423,8 @@ struct MoonPhaseDetailsView: View {
             ScrollTimeDotsIndicator(
                 scrollOffset: dragOffset + CGFloat(accumulatedOffset / 86400) * Self.pointsPerDay
             )
+            // In step with the moon as a reset plays it back
+            .animation(rewindAnimation, value: rewindCount)
             .opacity(isCompassMode ? 0.3 : 1)
 
             Spacer(minLength: 0)
@@ -620,6 +637,9 @@ struct MoonPhaseDetailsView: View {
         }
 
         withAnimation(.spring()) {
+            // Longer the further back, so weeks of phases don't flash past
+            rewindAnimation = .smooth(duration: min(0.5 + abs(scrubOffset) / 86400 * 0.03, 1.5))
+            rewindCount += 1
             accumulatedOffset = 0
             dragOffset = 0
             lastHapticOffset = 0
@@ -782,5 +802,24 @@ struct MoonPhaseDetailsView: View {
             // re-prefetch so the phase title doesn't fall back mid-scrub.
             prefetchIfNeeded(force: true)
         }
+    }
+}
+
+// MARK: - Scrub Playback
+
+/// Rebuilds its content at every offset on the way as an animation moves the
+/// scrub, so a reset takes the moon back through the phases between instead
+/// of swapping straight to the last one.
+private struct ScrubPlayback<Content: View>: View, Animatable {
+    var offset: TimeInterval
+    @ViewBuilder let content: (TimeInterval) -> Content
+
+    var animatableData: TimeInterval {
+        get { offset }
+        set { offset = newValue }
+    }
+
+    var body: some View {
+        content(offset)
     }
 }

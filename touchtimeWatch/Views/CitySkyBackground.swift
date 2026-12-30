@@ -29,17 +29,23 @@ struct CitySkyBackground: View {
             weatherCondition: weatherStore.weather[placeIdentifier]?.current.condition
         )
 
-        ZStack {
-            Rectangle()
-                .fill(sky.linearGradientOverBlack(opacity: 0.65))
-                .animation(.easeInOut(duration: 0.5), value: sky.animationValue)
+        GeometryReader { geometry in
+            ZStack {
+                Rectangle()
+                    .fill(sky.linearGradientOverBlack(opacity: 0.65))
+                    .animation(.easeInOut(duration: 0.5), value: sky.animationValue)
 
-            if sky.starOpacity > 0 {
-                StarsView(starCount: starCount)
-                    .opacity(sky.starOpacity)
-                    .blendMode(.plusLighter)
-                    .animation(.easeInOut(duration: 0.5), value: sky.starOpacity)
+                if sky.starOpacity > 0 {
+                    StarsView(starCount: starCount)
+                        .opacity(sky.starOpacity)
+                        .blendMode(.plusLighter)
+                        .animation(.easeInOut(duration: 0.5), value: sky.starOpacity)
+                }
             }
+            // Only for its colors and stars, never its size: opening the app
+            // after a while, the sky can be laid out anew just as the time
+            // jumps, and would grow out of the top-left corner.
+            .transaction(value: geometry.size) { $0.disablesAnimations = true }
         }
         // Every quarter hour, in case the weather has gone stale.
         .onChange(of: Int(date.timeIntervalSinceReferenceDate / 900), initial: true) {

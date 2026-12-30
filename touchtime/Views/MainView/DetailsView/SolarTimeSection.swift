@@ -29,7 +29,7 @@ struct SolarTimeSection: View {
         VStack(alignment: .leading){
 
             Text("Solar Time")
-                .font(.subheadline.weight(.semibold))
+                .font(.headline)
                 .foregroundStyle(.secondary)
                 .blendMode(.plusLighter)
                 .padding(.horizontal, 32)

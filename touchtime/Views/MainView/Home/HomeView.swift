@@ -337,6 +337,13 @@ struct HomeView: View {
             FocusTimeView(city: city, worldClocks: worldClocks)
                 .environmentObject(weatherManager)
         }
+        // Not with the list's sheets either, so it stays up as the iPhone Duo
+        // is turned
+        .fullScreenCover(isPresented: $showLifetimeStore) {
+            NavigationStack {
+                LifetimeStoreView()
+            }
+        }
         // Here as well, since Focus Time opens over them
         .sheet(isPresented: $showSunriseSunsetSheet) {
             detailsSheet

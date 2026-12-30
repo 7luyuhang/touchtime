@@ -35,19 +35,16 @@ struct WeatherInstrumentButton<Complication: View>: View {
 
 extension EnvironmentValues {
     /// Whether a complication puts glass under its dial. Without it, it
-    /// still draws the dark fill there, which glass around it needs to
-    /// answer a press: glass doesn't react to one on what draws nothing.
+    /// still draws the dark fill there.
     @Entry var complicationDrawsGlass = true
 }
 
-/// Glass around the whole complication in place of its own, so under a
-/// finger the dial and the border swell and light up with the glass, as on
-/// other glass buttons, rather than the glass swelling out from under them.
+/// Glass around the whole complication in place of its own.
 private struct WeatherInstrumentButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .environment(\.complicationDrawsGlass, false)
-            .glassEffect(.clear.interactive(), in: .circle)
+            .glassEffect(.clear, in: .circle)
             .contentShape(.circle)
     }
 }
