@@ -31,7 +31,8 @@ struct Scene {
     float4 frame;
     // Where the lens is, and how far the clouds have grown into others
     float4 lens;
-    // How far it has come since the picture before, and how much that one still counts
+    // How far it has come since the picture before, and for how many rays that one still counts
+    // at the most
     float4 moved;
     // How far from the middle of its pixel each ray goes. Then how far into its first step it
     // begins, and how much of a pixel there is to a kilometer that's one away

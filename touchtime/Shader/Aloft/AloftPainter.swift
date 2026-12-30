@@ -143,6 +143,7 @@ nonisolated final class AloftPainter: @unchecked Sendable {
         var lens: SIMD3<Float>
         var reach: SIMD2<Float>
         var isOver: Bool
+        var light: AloftLight
     }
 
     let device: MTLDevice
@@ -272,6 +273,9 @@ nonisolated final class AloftPainter: @unchecked Sendable {
         func root(_ color: SIMD3<Float>) -> SIMD4<Float> { four(color.squareRoot()) }
         let lens = moment.lens, reach = pane.reach, high = Float(pane.size.height / pane.screen.height)
         let isNext = last.map { $0.isOver == moment.isOver } ?? false
+        // What has come together until now was in the light of then: the more of that changes, the
+        // sooner it has to go
+        let lasts = 0.1 / max(last.map { light.difference(from: $0.light) } ?? 0, 0.0001)
         // It may have started over in between
         var moved = lens - (last?.lens ?? lens)
         for side in [0, 2] { moved[side] = remainder(moved[side], Float(AloftMoment.all)) }
@@ -291,7 +295,7 @@ nonisolated final class AloftPainter: @unchecked Sendable {
         var scene = Scene(
             frame: SIMD4(lowHalf: reach, highHalf: last?.reach ?? reach),
             lens: four(lens, whole(0.0011 * moment.time)),
-            moved: four(moved, isNext ? 1 : 0),
+            moved: four(moved, isNext ? lasts : 0),
             turn: SIMD4((part(2) - 0.5) * pixel.x, (part(3) - 0.5) * pixel.y, part(5), 2 * reach.y / Float(many.y)),
             bank: SIMD4(moment.bank, moment.mist, moment.isOver ? 1 : 0, Self.open), gate: moment.gate,
             toSun: four(light.toSun, light.night), sun: four(light.sun, light.glow),
@@ -301,7 +305,7 @@ nonisolated final class AloftPainter: @unchecked Sendable {
             waves: SIMD4(whole(0.0011 * moment.time), whole(0.0026 * moment.time), whole(-0.0031 * moment.time), whole(0.0056 * moment.time)),
             near: SIMD4(Self.spread * Float(pane.focal) * moment.near, Self.lost * moment.near, high, Self.begins)
         )
-        last = Last(lens: lens, reach: reach, isOver: moment.isOver)
+        last = Last(lens: lens, reach: reach, isOver: moment.isOver, light: light)
 
         func pass(_ pipeline: MTLRenderPipelineState, into targets: [MTLTexture], from sources: [MTLTexture], rows: ClosedRange<Float> = 0...1) {
             let pass = MTLRenderPassDescriptor()

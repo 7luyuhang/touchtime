@@ -51,6 +51,14 @@ nonisolated struct AloftLight: Equatable {
             stars: number(stars, other.stars)
         )
     }
+
+    /// How far it is from `other`: by what share there's more or less of it, and how far what it
+    /// comes from has moved.
+    func difference(from other: AloftLight) -> Float {
+        guard other != self else { return 0 }
+        let now = sun + zenith + horizon, then = other.sun + other.zenith + other.horizon
+        return (abs(now - then) / simd_max(simd_max(now, then), SIMD3(repeating: 0.0001))).max() + simd_distance(toSun, other.toSun)
+    }
 }
 
 /// The light on either side of the clouds. It can rain under them, but not on top.

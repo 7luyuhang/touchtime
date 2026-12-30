@@ -5,7 +5,8 @@
 //  The clouds, from below, from in them and from above: only where the lens is makes
 //  the difference. Each ray goes through them in steps, and finds at each how much of
 //  the sun and of the sky gets there. That's done for few pixels at a time, each time
-//  for others in between, and comes together over a few pictures.
+//  for others in between, and comes together over a few pictures: over more of them far
+//  off, where they hardly move.
 //
 
 #include "Aloft.h"
@@ -25,6 +26,8 @@ struct Bulk {
     float deep;
     // How much of them is left there, where they come to an end
     float left;
+    // How far it is from being closed enough for any: over 0 in a lane
+    float gap;
 };
 
 // How high they go there, and how closed that is: see `aloftLie`. Then how close it is to
@@ -56,6 +59,7 @@ static Bulk bulkAt(constant Scene &scene, texture2d<float> lie, texture3d<float>
     // Toward a lane they're torn: thinner and thinner, from above and from below
     float close = top.y + 0.50 * (ball.r - 0.5) + 0.36 * (ball.g - 0.66) + 0.24 * (ball.b - 0.66) + 0.17 * (ball.a - 0.66);
     float full = smoothstep(scene.bank.w - 0.13, scene.bank.w + 0.15, close);
+    bulk.gap = scene.bank.w - 0.13 - close;
     // They get thin before they come to an end, but for where that's over the horizon
     float past = scene.bank.z > 0.5 ? 0.0 : length(place.xz - scene.lens.xz) / scene.bank.x;
     bulk.left = full * (1.0 - smoothstep(0.45, 0.85, past + 1.5 * (ball.r - 0.5) + 0.7 * (ball.g - 0.66) + 0.3 * (ball.b - 0.66)));
@@ -134,7 +138,7 @@ static float3 litAt(constant Scene &scene, texture2d<float> lie, texture3d<float
 
 // How much of the sun gets past the clouds to that place on the sea
 static float sunAt(constant Scene &scene, texture2d<float> lie, texture3d<float> shape, texture3d<float> fine, float3 place, float away, float turn) {
-    const int many = 14;
+    const int many = 8;
     // It's no point, and there's haze around it: from that far up a shadow has no sharp edge. It
     // comes from somewhere else in it each time
     float3 way = scene.toSun.xyz + 0.028 * float3(cos(40.0 * turn), 0.0, sin(40.0 * turn)) * sqrt(fract(17.0 * turn));
@@ -187,43 +191,70 @@ fragment Seen aloftClouds(AloftScreen in [[stage_in]], constant Scene &scene [[b
     float3 air = airAt(scene, way);
     // The mist that the lens is in is brighter toward where the light comes from, and the
     // further up it is. It's in shreds that go by
-    float drift = 1.5 * (shape.sample(tiles, (scene.lens.xyz + 0.34 * way).xzy / 1.6, level(0.0)).r - 0.5)
-                + 0.9 * (shape.sample(tiles, (scene.lens.xyz + 0.20 * way).zyx / float3(0.8, 1.2, 0.8), level(0.0)).g - 0.66)
-                + 0.7 * (shape.sample(tiles, (scene.lens.xyz + 0.11 * way).yzx / float3(0.8, 0.5, 0.5), level(0.5)).b - 0.66);
-    float3 mist = soakedAt(scene, 0.46 - scene.lens.y) * (1.10 + 0.44 * way.y + 0.16 * cosine + 0.8 * drift + 0.34 * smoothstep(0.34, 0.66, scene.lens.y));
     float within = smoothstep(-0.10, 0.10, scene.lens.y) * (1.0 - smoothstep(0.70, 1.0, scene.lens.y));
+    float3 mist = float3(0.0);
+    if (within > 0.0 || scene.bank.y > 0.0) {
+        float drift = 1.5 * (shape.sample(tiles, (scene.lens.xyz + 0.34 * way).xzy / 1.6, level(0.0)).r - 0.5)
+                    + 0.9 * (shape.sample(tiles, (scene.lens.xyz + 0.20 * way).zyx / float3(0.8, 1.2, 0.8), level(0.0)).g - 0.66)
+                    + 0.7 * (shape.sample(tiles, (scene.lens.xyz + 0.11 * way).yzx / float3(0.8, 0.5, 0.5), level(0.5)).b - 0.66);
+        mist = soakedAt(scene, 0.46 - scene.lens.y) * (1.10 + 0.44 * way.y + 0.16 * cosine + 0.8 * drift + 0.34 * smoothstep(0.34, 0.66, scene.lens.y));
+    }
     float3 light = float3(0.0);
     float left = 1.0, t = from, sum = 0.0;
-    for (int i = 0; i < 150; i++) {
-        float step = max(0.0085 * t + 0.00022 * t * t, 0.008), at = t + turn * step;
-        if (at > to || left < 0.015) break;
-        float3 place = scene.lens.xyz + way * at;
-        Bulk bulk = bulkAt(scene, lie, shape, fine, place, at, true);
-        bool isOut = bulk.in <= 0.0;
-        if (isOut) step = max(-0.6 * bulk.in, step);
-        if (scene.bank.y > 0.0) {
-            // It's as high as they are, fills the hollows, and there's none of it far off
-            float there = max(smoothstep(-0.10, 0.14, bulk.deep), 1.0 - smoothstep(0.45, 1.0, place.y)) * (1.0 - smoothstep(0.7, 1.7, at * length(way.xz)));
-            float open = exp(-18.0 * scene.bank.y * there * step);
-            light += left * (1.0 - open) * mist;
-            sum += left * (1.0 - open) * at;
-            left *= open;
-        }
-        if (isOut) {
+    for (int i = 0; i < 150;) {
+        // It's on its way until it's through one of them, or until that has taken most of it. All it
+        // has come through by then is lit as one place: from step to step there's hardly a difference
+        float share = 0.0, at = 0.0, open = 0.0, deep = 0.0, least = mix(0.6, 0.2, smoothstep(4.0, 12.0, t)) * left;
+        for (bool isThrough = false; i < 150 && !isThrough; i++) {
+            // Far off they'd be smaller than a step. It'd be up to chance which of them it finds and
+            // how deep in, and another each time: they'd never come to rest. It takes shorter ones there
+            float step = max(0.0085 * t + 0.00022 * t * t, 0.008) / (1.0 + 2.0 * smoothstep(12.0, 24.0, t)), next = t + turn * step;
+            if (next > to || left < 0.015) {
+                i = 150;
+                break;
+            }
+            float3 place = scene.lens.xyz + way * next;
+            Bulk bulk = bulkAt(scene, lie, shape, fine, place, next, true);
+            bool isOut = bulk.in <= 0.0 || bulk.left <= 0.0;
+            // Where there are none it's on to where there can be some
+            if (bulk.in <= 0.0) step = max(-clamp(0.055 * t, 0.6, 1.4) * bulk.in, step);
+            if (scene.bank.y > 0.0) {
+                // It's as high as they are, fills the hollows, and there's none of it far off
+                float there = max(smoothstep(-0.10, 0.14, bulk.deep), 1.0 - smoothstep(0.45, 1.0, place.y)) * (1.0 - smoothstep(0.7, 1.7, next * length(way.xz)));
+                float clear = exp(-18.0 * scene.bank.y * there * step);
+                light += left * (1.0 - clear) * mist;
+                sum += left * (1.0 - clear) * next;
+                left *= clear;
+            } else {
+                step = max(step, min(0.125 * t, 1.5) * bulk.gap);
+            }
             t += step;
-            continue;
+            if (isOut) {
+                isThrough = share > 0.0;
+                continue;
+            }
+            // Right around the lens there's only the mist, or it'd be out of them all at once
+            float part = left * (1.0 - exp(-thickness * fullAt(bulk, next) * smoothstep(0.04, 0.34, next) * step));
+            share += part;
+            at += part * next;
+            open += part * bulk.open;
+            deep += part * bulk.deep;
+            left -= part;
+            isThrough = left < least;
         }
-        // Right around the lens there's only the mist, or it'd be out of them all at once
-        float through = exp(-thickness * fullAt(bulk, at) * smoothstep(0.04, 0.34, at) * step);
-        float share = left * (1.0 - through);
+        // It's not worth it for next to nothing
+        if (share < 0.0005) continue;
+        at /= share;
+        Bulk bulk = Bulk();
+        bulk.open = open / share;
+        bulk.deep = deep / share;
+        float3 place = scene.lens.xyz + way * at;
         float3 lit = litAt(scene, lie, shape, fine, place, at, cosine, bulk);
         // It gets lost in the haze far off, before they come to an end there. What's all around the
         // lens is as bright as the mist
         lit = mix(mix(air, lit, clearAt(scene, place.y, at) * (1.0 - smoothstep(60.0, 150.0, at))), mist, within * exp(-7.0 * at));
         light += share * lit;
         sum += share * at;
-        left *= through;
-        t += step;
     }
     // What's nearly covered is
     left = left < 0.015 ? 0.0 : left;
@@ -231,7 +262,10 @@ fragment Seen aloftClouds(AloftScreen in [[stage_in]], constant Scene &scene [[b
     float down = scene.bank.z > 0.5 ? downTo(sea, scene.lens.xyz, way) : -1.0;
     Seen seen;
     seen.light = float4(light, 1.0 - left);
-    seen.away = float4(down > 0.0 ? sum + left * down : left < 0.999 ? sum / max(1.0 - left, 1e-4) : 120.0, 1.0, 1.0, 0.0);
+    // Where there are none it's as far as their tops would be. The sea goes by more slowly: with that
+    // in it, their edges would be looked for where they weren't
+    float there = scene.bank.z > 0.5 ? downTo(0.42, scene.lens.xyz, way) : -1.0;
+    seen.away = float4(left < 0.999 ? sum / (1.0 - left) : there > 0.0 ? there : 120.0, 1.0, 1.0, 0.0);
     if (down > 0.0 && left > 0.0) seen.away.zw = float2(sunAt(scene, lie, shape, fine, scene.lens.xyz + way * down, down, turn), 1.0);
     return seen;
 }
@@ -289,14 +323,15 @@ fragment Seen aloftGathered(AloftScreen in [[stage_in]], constant Scene &scene [
     float3 way = normalize(wayAt(scene.frame.xy, in.at));
     float2 old = beforeAt(scene, way * away);
     if (scene.moved.w > 0.0 && all(old > 0.0) && all(old < 1.0)) {
-        // It lasts as long as it stays in place
-        float pace = length((old - 0.5) * others - (in.at - 0.5) * many);
+        // It lasts as long as it stays in place: that's longest far off, where they're so small that
+        // it takes the most rays for them to come to rest
+        float pace = length((old - 0.5) * others - (in.at - 0.5) * many), still = 1.0 - saturate(pace / 0.2);
         float4 kept = enlarged(before, old);
         // By night there's so little light that it's a matter of how much there is
-        float4 room = mix(2.2, 1.2, saturate(0.4 * pace)) * sqrt(max(square / 9.0 - mean * mean, 0.0)) + 0.0002 + 0.012 * mean;
+        float4 room = mix(2.2 + 3.8 * still, 1.2, saturate(0.4 * pace)) * sqrt(max(square / 9.0 - mean * mean, 0.0)) + 0.0002 + 0.012 * mean;
         kept = clamp(kept, mean - room, mean + room);
         float2 last = beforeAway.sample(smooth, old).xy;
-        float count = min(last.y, mix(7.0, 0.7, saturate(0.16 * pace)));
+        float count = min(min(last.y, scene.moved.w), mix(7.0 + 21.0 * still, 0.7, saturate(0.16 * pace)));
         seen.light = mix(kept, seen.light, seen.away.y / (count + seen.away.y));
         seen.away.xy = float2(mix(last.x, away, 0.2), count + seen.away.y);
     }
