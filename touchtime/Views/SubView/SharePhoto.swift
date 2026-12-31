@@ -24,7 +24,8 @@ struct SharePhotoFraming: Equatable {
 }
 
 /// A photo from the library that a share card sits on in place of its own
-/// backdrop, and how it is framed there.
+/// backdrop, how it is framed there, and the camera filter it is seen
+/// through.
 ///
 /// Observed rather than passed around as a value, so that moving the photo
 /// redraws little more than the photo: the share screen and the card hand
@@ -34,6 +35,7 @@ struct SharePhotoFraming: Equatable {
 final class SharePhoto {
     let image: UIImage
     var framing = SharePhotoFraming()
+    var filter: CameraPreviewFilter = .standard
     /// True while the fingers are zooming the photo; only then does the
     /// share screen's title read the zoom and its crosshair show.
     var isZooming = false
@@ -141,10 +143,15 @@ struct SharePhotoLayout {
     }
 }
 
-/// The photo behind a share card, filling the card's frame as framed. It
-/// is drawn past the frame wherever the photo is larger; the card's own
-/// crop to its frame cuts that off.
+/// The photo behind a share card, filling the card's frame as framed and
+/// seen through its filter, drawn as the camera draws it. Clipped to the
+/// frame, so the filter works on no more of the photo than shows, however
+/// far it is zoomed.
+///
+/// The crosshair for centring the photo lies on the photo itself, so the
+/// card covers it.
 struct SharePhotoBackdrop: View {
+    @Environment(\.sharePhotoCrosshairLineWidth) private var crosshairLineWidth
     let photo: SharePhoto
     /// The card's frame, in its points.
     let frame: CGSize
@@ -160,5 +167,55 @@ struct SharePhotoBackdrop: View {
             .frame(width: size.width, height: size.height)
             .position(layout.position(for: framing))
             .frame(width: frame.width, height: frame.height)
+            .clipped()
+            .saturation(photo.filter.saturation)
+            .contrast(photo.filter.contrast)
+            .overlay {
+                if photo.filter == .blur {
+                    Rectangle()
+                        .fill(CameraPreviewFilter.blurMaterial)
+                }
+            }
+            .overlay {
+                if let crosshairLineWidth {
+                    SharePhotoCrosshair(photo: photo, lineWidth: crosshairLineWidth)
+                }
+            }
+    }
+}
+
+extension EnvironmentValues {
+    /// Line width of the crosshair on a share card's photo, in the card's
+    /// points. Nil, as in the saved image, leaves the crosshair out.
+    @Entry var sharePhotoCrosshairLineWidth: CGFloat? = nil
+}
+
+/// Crosshair through the middle of the frame while the photo is pinched, as
+/// a guide for centring it, like the one on the cover photo's Crop page.
+private struct SharePhotoCrosshair: View {
+    let photo: SharePhoto
+    /// In the card's points, which the preview scales down.
+    let lineWidth: CGFloat
+
+    var body: some View {
+        // The opacity sits inside the blend mode so the fade keeps
+        // blending with the photo.
+        Crosshair()
+            .stroke(.white.opacity(0.20), lineWidth: lineWidth)
+            .opacity(photo.isZooming ? 1 : 0)
+            .animation(.spring(duration: 0.10), value: photo.isZooming)
+            .blendMode(.plusLighter)
+    }
+}
+
+/// Two lines through the middle of a rectangle, from edge to edge.
+private struct Crosshair: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        return path
     }
 }

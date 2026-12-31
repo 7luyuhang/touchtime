@@ -1611,6 +1611,34 @@
         }
       }
     },
+    "A city's time, with a complication you choose." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "都市の時刻に、お好みのコンプリケーションを。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원하는 컴플리케이션과 함께 도시의 시간을 확인하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一座城市的时间，搭配自选的复杂功能。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一座城市的時間，搭配自選的複雜功能。"
+          }
+        }
+      }
+    },
     "Aarhus" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8253,35 +8281,6 @@
         }
       }
     },
-    "Check the time in your favourite cities at a glance on the Home Screen." : {
-      "comment" : "A description of the functionality of the City Widget.",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "お気に入りの都市の時刻を、ホーム画面でひと目で確認できます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "즐겨 찾는 도시의 시간을 홈 화면에서 한눈에 확인하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在主屏幕上快速查看您喜爱的城市时间。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在主畫面上快速查看您喜愛的城市時間。"
-          }
-        }
-      }
-    },
     "Chengdu" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14901,6 +14900,34 @@
         }
       }
     },
+    "Follow the sun around a city's 24-hour sky." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "太陽を追って、都市の24時間の空をひと巡り。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "태양을 따라 도시의 24시간 하늘을 한 바퀴 돌아보세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟随太阳，环游城市的 24 小时天空。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟隨太陽，環遊城市的 24 小時天空。"
+          }
+        }
+      }
+    },
     "Food & Drink" : {
       "localizations" : {
         "ja" : {
@@ -15070,6 +15097,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "福斯特市"
+          }
+        }
+      }
+    },
+    "Four cities side by side. Tap one to see its sky." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4つの都市を並べて。タップでその都市の空に。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "네 도시를 나란히. 탭하면 그 도시의 하늘로 바뀝니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "四座城市并排一览，轻点即可看到当地天空。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "四座城市並排一覽，輕點即可看到當地天空。"
           }
         }
       }
@@ -38515,6 +38570,34 @@
         }
       }
     },
+    "This month's moons, with today marked." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今月の月の満ち欠けを、今日の印とともに。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이번 달의 달 위상을 보여 주고, 오늘을 표시합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月每晚的月亮，并标出今天。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月每晚的月亮，並標出今天。"
+          }
+        }
+      }
+    },
     "This will delete all your collections. Your cities and countdowns won't be affected." : {
       "localizations" : {
         "ja" : {
@@ -39367,6 +39450,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "湯加塔布"
+          }
+        }
+      }
+    },
+    "Tonight's moon, right on your Home Screen." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今夜の月を、ホーム画面に。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오늘 밤의 달을 홈 화면에서 만나 보세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今晚的月亮，就在主屏幕上。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今晚的月亮，就在主畫面上。"
           }
         }
       }
@@ -42095,6 +42206,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新功能"
+          }
+        }
+      }
+    },
+    "Where day meets night, and where your city is." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "昼と夜の境目と、都市の場所をひと目で。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "낮과 밤이 만나는 곳, 그리고 도시가 있는 곳."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "看昼夜在哪里交界，城市又在哪里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "看晝夜在哪裡交界，城市又在哪裡。"
           }
         }
       }

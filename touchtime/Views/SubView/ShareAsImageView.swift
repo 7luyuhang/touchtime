@@ -61,7 +61,9 @@ enum ShareAspectRatio: String, CaseIterable {
 /// toolbar, which picks one from the library to take the place of the
 /// card's own backdrop. The photo is framed right in the preview, dragged
 /// to move it and pinched to zoom it, and the button deletes it for as
-/// long as there is one.
+/// long as there is one. Meanwhile the camera's filter button joins the
+/// buttons underneath, to see the photo through one of the camera's
+/// filters.
 struct ShareAsImageView<Card: View>: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("hapticEnabled") private var hapticEnabled = true
@@ -155,11 +157,8 @@ struct ShareAsImageView<Card: View>: View {
                 // Rounded by the card's own crop, before scaling, so the
                 // corners track the frame exactly while it animates.
                 card(aspectRatio, Self.previewCornerRadius / scale, photo)
+                    .environment(\.sharePhotoCrosshairLineWidth, Self.previewOutlineWidth / scale)
                     .overlay {
-                        if let photo {
-                            SharePhotoCrosshair(photo: photo, lineWidth: Self.previewOutlineWidth / scale)
-                        }
-
                         previewShape(scale: scale)
                             .strokeBorder(
                                 .white.opacity(0.1),
@@ -261,7 +260,8 @@ struct ShareAsImageView<Card: View>: View {
 
     /// Aspect ratio (a capsule showing the current ratio, the way a
     /// camera zoom button shows its factor, and like one moving on to the
-    /// next with each tap), share, then save as the tinted primary action.
+    /// next with each tap), the photo's filter while there is a photo,
+    /// share, then save as the tinted primary action.
     ///
     /// No GlassEffectContainer here: the buttons never merge.
     private var actionButtons: some View {
@@ -292,6 +292,20 @@ struct ShareAsImageView<Card: View>: View {
             .buttonStyle(GlassActionButtonStyle(shape: Capsule(style: .continuous)))
             .accessibilityLabel(String(localized: "Aspect Ratio"))
             .accessibilityValue(aspectRatio.rawValue)
+
+            if let photo {
+                Menu {
+                    SharePhotoFilterButtons(photo: photo, onSelectFilter: selectFilter)
+                } label: {
+                    Image(systemName: "camera.filters")
+                        .frame(width: Self.buttonSize, height: Self.buttonSize)
+                }
+                // In the camera menu's order, rather than flipped to put
+                // the first filter nearest the button.
+                .menuOrder(.fixed)
+                .buttonStyle(GlassActionButtonStyle(shape: Circle()))
+                .transition(.scale.combined(with: .opacity))
+            }
 
             ShareLink(
                 item: LazyCardImage { render(aspectRatio, photo) },
@@ -367,6 +381,14 @@ struct ShareAsImageView<Card: View>: View {
         triggerHaptic()
         withAnimation(.spring()) {
             photo = nil
+        }
+    }
+
+    private func selectFilter(_ filter: CameraPreviewFilter) {
+        guard let photo, photo.filter != filter else { return }
+        triggerHaptic()
+        withAnimation(.spring()) {
+            photo.filter = filter
         }
     }
 
@@ -580,37 +602,16 @@ private struct ShareAsImageTitle: View {
     }
 }
 
-/// Crosshair through the middle of the frame while the photo is pinched, as
-/// a guide for centring it, like the one on the cover photo's Crop page.
+/// The camera's filters for the photo, the one it is seen through checked.
 ///
-/// A view of its own for the same reason as the title: were the screen to
-/// read whether the photo is zooming, the card would redraw each time that
-/// changes.
-private struct SharePhotoCrosshair: View {
+/// A view of its own, as the title is: were the screen to read the filter,
+/// picking one would redraw all of the card rather than just the photo.
+private struct SharePhotoFilterButtons: View {
     let photo: SharePhoto
-    /// In the card's points, which the preview scales down.
-    let lineWidth: CGFloat
+    let onSelectFilter: (CameraPreviewFilter) -> Void
 
     var body: some View {
-        // The opacity sits inside the blend mode so the fade keeps
-        // blending with the photo.
-        Crosshair()
-            .stroke(.white.opacity(0.20), lineWidth: lineWidth)
-            .opacity(photo.isZooming ? 1 : 0)
-            .animation(.spring(duration: 0.10), value: photo.isZooming)
-            .blendMode(.plusLighter)
-    }
-}
-
-/// Two lines through the middle of a rectangle, from edge to edge.
-private struct Crosshair: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
-        return path
+        CameraFilterButtons(filter: photo.filter, onSelectFilter: onSelectFilter)
     }
 }
 

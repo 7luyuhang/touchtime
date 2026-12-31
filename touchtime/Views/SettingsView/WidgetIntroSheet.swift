@@ -43,6 +43,17 @@ private enum WidgetPreviewPage: CaseIterable {
         case .dayNight: String(localized: "Day & Night")
         }
     }
+
+    var widgetDescription: String {
+        switch self {
+        case .small: String(localized: "A city's time, with a complication you choose.")
+        case .medium: String(localized: "Four cities side by side. Tap one to see its sky.")
+        case .daylight: String(localized: "Follow the sun around a city's 24-hour sky.")
+        case .moonPhase: String(localized: "Tonight's moon, right on your Home Screen.")
+        case .moonCalendar: String(localized: "This month's moons, with today marked.")
+        case .dayNight: String(localized: "Where day meets night, and where your city is.")
+        }
+    }
 }
 
 // Shared by both previews: matches the height of a real home screen widget
@@ -227,20 +238,33 @@ struct WidgetIntroSheet: View {
                     }
                 }
 
-                Text("Check the time in your favourite cities at a glance on the Home Screen.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .blendMode(.plusLighter)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 24)
-                    .padding(.horizontal, 24)
-                    // Entrance animation, same as the description in OnboardingView
-                    .blur(radius: animateText ? 0 : 10)
-                    .opacity(animateText ? 1.0 : 0.0)
-                    .offset(y: animateText ? 0 : 75)
-                    .animation(
-                        .smooth(duration: 1.0), value: animateText
-                    )
+                // Current widget's description, swapping with a blur like the
+                // name below. The hidden copies hold the tallest one's height,
+                // so the carousel and the dots don't shift as the pages turn.
+                ZStack {
+                    ForEach(WidgetPreviewPage.allCases, id: \.self) { page in
+                        Text(page.widgetDescription)
+                            .hidden()
+                    }
+
+                    Text((currentPage ?? .small).widgetDescription)
+                        .transition(.blurReplace)
+                        .id(currentPage)
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .blendMode(.plusLighter)
+                .multilineTextAlignment(.center)
+                .padding(.top, 24)
+                .padding(.horizontal, 24)
+                // Entrance animation, same as the description in OnboardingView
+                .blur(radius: animateText ? 0 : 10)
+                .opacity(animateText ? 1.0 : 0.0)
+                .offset(y: animateText ? 0 : 75)
+                .animation(
+                    .smooth(duration: 1.0), value: animateText
+                )
+                .animation(.smooth(duration: 0.5), value: currentPage)
 
                 // Page dots, revealed together with the later pages
                 HStack(spacing: 8) {

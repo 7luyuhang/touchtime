@@ -1210,6 +1210,14 @@ struct AnalogClockFullView: View {
         disableCameraBackground()
     }
 
+    /// Closes the camera behind the clock as the details sheet over it turns
+    /// into one itself, including a toggle that is still preparing: only one
+    /// camera runs at a time.
+    private func handleDetailsCameraOpened() {
+        guard isCameraBackgroundEnabled || isCameraPreparing else { return }
+        disableCameraBackground()
+    }
+
     private func handleCameraFlip() {
         triggerLightHaptic()
         cameraSessionController.flipCamera()
@@ -1650,6 +1658,7 @@ struct AnalogClockFullView: View {
                 cityIdentifier: city?.cityIdentifier,
                 initialDate: currentDate,
                 timeOffset: timeOffset,
+                onCameraOpened: handleDetailsCameraOpened,
                 onTimeCardTap: { showFocusTime = true }
             )
         }

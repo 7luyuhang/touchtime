@@ -39,6 +39,9 @@ struct SunriseSunsetSheet: View {
     /// whenever it moves. The sky HomeView draws behind the detail pane stops
     /// its clouds there.
     let onTimeCardBottomChanged: (CGFloat) -> Void
+    /// Called as the sheet turns into a camera. Only one camera runs at a
+    /// time, so a presenter with one of its own on closes it.
+    let onCameraOpened: () -> Void
     /// Called at a tap on the sticky time card, to open Focus Time with the
     /// city. That's up to the presenter: over the sheet, or over both panes,
     /// where it outlasts this one.
@@ -83,6 +86,9 @@ struct SunriseSunsetSheet: View {
     /// put at the medium detent, which drops the card, as the sky is hidden
     /// there.
     @State private var timeCardBottom: CGFloat?
+    /// The camera the sheet turns into at a tap on the camera button in its
+    /// bottom bar. The sticky time card then moves to the middle of the sheet.
+    @State private var camera = DetailsCamera()
 
     init(
         cityName: String,
@@ -94,6 +100,7 @@ struct SunriseSunsetSheet: View {
         columnWidth: CGFloat? = nil,
         largeDetentOnly: Bool = false,
         onTimeCardBottomChanged: @escaping (CGFloat) -> Void = { _ in },
+        onCameraOpened: @escaping () -> Void = { },
         onTimeCardTap: @escaping () -> Void
     ) {
         self.cityName = cityName
@@ -105,6 +112,7 @@ struct SunriseSunsetSheet: View {
         self.columnWidth = columnWidth
         self.largeDetentOnly = largeDetentOnly
         self.onTimeCardBottomChanged = onTimeCardBottomChanged
+        self.onCameraOpened = onCameraOpened
         self.onTimeCardTap = onTimeCardTap
         _currentDetent = State(initialValue: largeDetentOnly ? .large : .medium)
         _showsResetButton = State(initialValue: timeOffset != 0)
@@ -112,6 +120,12 @@ struct SunriseSunsetSheet: View {
 
     private var isEmbedded: Bool {
         splitAxis != nil
+    }
+
+    /// Only the Local time's sheet turns into a camera: what the camera sees
+    /// is where the phone is. The detail pane on iPhone Duo never does.
+    private var hasCamera: Bool {
+        !isEmbedded && cityName == String(localized: "Local")
     }
 
     private static let dstZoomSourceID = "dst"
@@ -368,7 +382,21 @@ struct SunriseSunsetSheet: View {
         .menuOrder(.fixed)
     }
 
-    /// The sticky time card. A tap on it opens Focus Time with the city.
+    /// Turns the sheet into a camera.
+    private var cameraButton: some View {
+        Button {
+            if hapticEnabled {
+                UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+            }
+            camera.open()
+        } label: {
+            Image(systemName: "camera.aperture")
+        }
+        .accessibilityLabel("Open Camera")
+    }
+
+    /// The sticky time card. A tap on it opens Focus Time with the city,
+    /// other than over the camera.
     private var timeCard: some View {
         Button {
             if hapticEnabled {
@@ -385,11 +413,13 @@ struct SunriseSunsetSheet: View {
                 timeOffset: timeOffset,
                 weather: currentWeather,
                 skyWeatherCondition: weatherConditionForSky,
-                dateFormat: dateFormat
+                dateFormat: dateFormat,
+                isOverCamera: camera.isOn
             )
         }
         .buttonStyle(TimeCardButtonStyle())
         .accessibilityHint(Text("Focus Time"))
+        .disabled(camera.isOn)
     }
 
     /// A sheet or the Sun Compass, any of those `body` presents, is up over
@@ -499,16 +529,21 @@ struct SunriseSunsetSheet: View {
                 // ending at the column's sides in hard edges over the sky
                 .frame(maxWidth: columnWidth)
                 .frame(maxWidth: .infinity)
+                // The camera has the sheet to itself, but for the time card
+                .opacity(camera.isOn ? 0 : 1)
+                .allowsHitTesting(!camera.isOn)
+                .accessibilityHidden(camera.isOn)
             }
             .scrollIndicators(.hidden)
-            // While the sheet presents, iOS 27 lays the page out short of the
-            // bottom safe area, which would cut the cards off above bare glass
-            // until it lands. The sheet still clips them at its own edge.
-            .scrollClipDisabled(!isEmbedded)
+            .scrollDisabled(camera.isOn)
+            // Over the details, under the time card
+            .detailsCameraFeed(camera)
             .safeAreaInset(edge: .top, spacing: 0) {
                 Group {
                     if isExpanded {
                         timeCard
+                            // To the middle of the sheet over the camera
+                            .detailsCameraTimeCard(camera)
                             .padding(.horizontal, 16)
                             .frame(maxWidth: columnWidth)
                             // Beside the list, level with its first card
@@ -528,6 +563,8 @@ struct SunriseSunsetSheet: View {
                 }
                 .animation(.bouncy(), value: currentDetent)
             }
+            // The time card's way to the middle of the sheet is measured here
+            .detailsCameraPage(camera)
             .background {
                 sheetSkyBackground
             }
@@ -579,69 +616,92 @@ struct SunriseSunsetSheet: View {
                 }
             }
             .onChange(of: currentDetent) { oldValue, newValue in
-                if newValue == .large && hapticEnabled {
+                // The camera button has had its own
+                if newValue == .large && hapticEnabled && !camera.isOn {
                     UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+                }
+                // The camera is the large sheet's alone
+                if newValue != .large {
+                    camera.close()
                 }
             }
             .toolbar {
                 
                 if !isEmbedded {
-                    ToolbarItem(placement: .principal) {
-                        VStack(spacing: 2) {
-                            Text(cityName)
-                                .font(.headline)
-                                .foregroundStyle(.primary)
-                            
-                            let adjustedDate = currentDate.addingTimeInterval(timeOffset)
-                            Text(adjustedDate.formattedDate(
-                                style: dateStyle,
-                                timeZone: TimeZone(identifier: timeZoneIdentifier) ?? TimeZone.current
-                            ))
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button(action: {
-                            if hapticEnabled {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    // The camera leaves only its own menu up here, under the
+                    // sheet's grabber
+                    if !camera.isOn {
+                        ToolbarItem(placement: .principal) {
+                            VStack(spacing: 2) {
+                                Text(cityName)
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                
+                                let adjustedDate = currentDate.addingTimeInterval(timeOffset)
+                                Text(adjustedDate.formattedDate(
+                                    style: dateStyle,
+                                    timeZone: TimeZone(identifier: timeZoneIdentifier) ?? TimeZone.current
+                                ))
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.secondary)
                             }
-                            dismiss()
-                        }) {
-                            Image(systemName: "xmark")
                         }
-                    }
 
-                    // Reset scroll time. The detail pane leaves this to the
-                    // list's Slide to Adjust bar.
-                    if showsResetButton {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button(action: {
                                 if hapticEnabled {
-                                    UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                 }
-                                NotificationCenter.default.post(name: NSNotification.Name("ResetScrollTime"), object: nil)
-                            } label: {
-                                Image(systemName: "arrow.counterclockwise")
-                                    .fontWeight(.semibold)
-                                    .foregroundStyle(.black)
+                                dismiss()
+                            }) {
+                                Image(systemName: "xmark")
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.white)
+                        }
+
+                        // Reset scroll time. The detail pane leaves this to the
+                        // list's Slide to Adjust bar.
+                        if showsResetButton {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button {
+                                    if hapticEnabled {
+                                        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                                    }
+                                    NotificationCenter.default.post(name: NSNotification.Name("ResetScrollTime"), object: nil)
+                                } label: {
+                                    Image(systemName: "arrow.counterclockwise")
+                                        .fontWeight(.semibold)
+                                        .foregroundStyle(.black)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(.white)
+                            }
                         }
                     }
 
                     ToolbarItem(placement: .topBarTrailing) {
-                        sunCompassButton
+                        if camera.isOn {
+                            // Where the Clock tab's camera has its own
+                            DetailsCameraMenu(camera: camera)
+                        } else {
+                            sunCompassButton
+                        }
                     }
 
-                    // The detail pane has the list's context menus beside it
-                    ToolbarItem(placement: .bottomBar) {
-                        shareMenu
-                    }
+                    // The camera has its controls down here instead
+                    if !camera.isOn {
+                        // The detail pane has the list's context menus beside it
+                        ToolbarItem(placement: .bottomBar) {
+                            shareMenu
+                        }
 
-                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                        ToolbarSpacer(.flexible, placement: .bottomBar)
+
+                        if hasCamera {
+                            ToolbarItem(placement: .bottomBar) {
+                                cameraButton
+                            }
+                        }
+                    }
                 } else if splitAxis == .vertical {
                     // Beside the list it opens from the list's vertical bar
                     ToolbarItem(placement: .topBarLeading) {
@@ -649,10 +709,10 @@ struct SunriseSunsetSheet: View {
                     }
                 }
             }
-            .presentationDetents(largeDetentOnly ? [.large] : [.medium, .large], selection: $currentDetent)
             .presentationDragIndicator(.visible)
-            // Before the sheets and the covers, whose own weather keeps moving
-            .weatherPaused(isCoveredByPresentation)
+            // Before the sheets and the covers, whose own weather keeps moving.
+            // The camera hides the details' own.
+            .weatherPaused(isCoveredByPresentation || camera.isOn)
             .sheet(isPresented: $showMoonPhaseView) {
                 MoonPhaseView(
                     cityName: cityName,
@@ -710,6 +770,21 @@ struct SunriseSunsetSheet: View {
             .fullScreenCover(item: $cityShareData) { share in
                 CityShareAsImageView(share: share)
             }
+        }
+        // The camera is the large detent's alone, and holds the sheet there.
+        // Set outside the stack: from inside it, the sheet sets off at its
+        // large size and shrinks to the medium one on its way up. Until it
+        // lands, iOS 27 then lays the page out short of the sheet's bottom,
+        // and the blur behind the bottom bar floats up with the page's end.
+        .presentationDetents(largeDetentOnly || camera.isOn ? [.large] : [.medium, .large], selection: $currentDetent)
+        .detailsCameraSheet(camera) {
+            // From the medium detent, it has taken the sheet to the large one.
+            // Unanimated, the place the time card takes at the top would push
+            // the details down at once, still on their way out.
+            withAnimation(.bouncy()) {
+                currentDetent = .large
+            }
+            onCameraOpened()
         }
     }
 }

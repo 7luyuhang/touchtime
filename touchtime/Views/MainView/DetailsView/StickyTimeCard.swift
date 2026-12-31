@@ -19,6 +19,10 @@ struct StickyTimeCard: View {
     let weather: CurrentWeather?
     let skyWeatherCondition: WeatherCondition?
     let dateFormat: DetailsDateFormat
+    /// Over the camera the card is clear glass alone, whether or not the sky
+    /// is on in Settings, and without its hint: a tap doesn't open Focus Time
+    /// there, and captures have the card in them.
+    var isOverCamera = false
 
     @AppStorage("showWeather") private var showWeather = false
     @AppStorage("useCelsius") private var useCelsius = true
@@ -31,7 +35,10 @@ struct StickyTimeCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     // Top row: Weather and Date
                     HStack {
-                        StickyTimeCorner(isLocal: cityName == String(localized: "Local"))
+                        StickyTimeCorner(
+                            isLocal: cityName == String(localized: "Local"),
+                            allowsHint: !isOverCamera
+                        )
 
                         Spacer()
 
@@ -80,7 +87,7 @@ struct StickyTimeCard: View {
                 .padding(.bottom, -4)
             }
             .background(
-                showSkyDot ?
+                showSkyDot && !isOverCamera ?
                 StickyTimeSky(
                     date: currentDate.addingTimeInterval(timeOffset),
                     timeZoneIdentifier: cityIdentifier,
@@ -103,13 +110,18 @@ struct StickyTimeCard: View {
 /// icon.
 private struct StickyTimeCorner: View {
     let isLocal: Bool
+    let allowsHint: Bool
 
     /// Set at a tap on the card
     @AppStorage("hasDiscoveredTimeCardTap") private var hasDiscoveredTimeCardTap = false
 
+    private var showsHint: Bool {
+        allowsHint && !hasDiscoveredTimeCardTap
+    }
+
     var body: some View {
         ZStack(alignment: .leading) {
-            if !hasDiscoveredTimeCardTap {
+            if showsHint {
                 HStack(spacing: 4) {
                     Image(systemName: "hand.point.up.left.fill")
 
@@ -128,7 +140,7 @@ private struct StickyTimeCorner: View {
         .font(.subheadline)
         .foregroundStyle(.secondary)
         .blendMode(.plusLighter)
-        .animation(.spring(), value: hasDiscoveredTimeCardTap)
+        .animation(.spring(), value: showsHint)
     }
 }
 
