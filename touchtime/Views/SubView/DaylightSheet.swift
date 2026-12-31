@@ -19,6 +19,9 @@ struct DaylightSheet: View {
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @State private var currentDate: Date = Date()
     @State private var currentDetent = Self.todayDetent
+    /// Whether the line under the year tells of the shortest day rather than
+    /// the longest. A tap on the line switches them.
+    @State private var showsShortestDay = false
 
     /// Just tall enough for today's bar. Pulled up from there, the sheet opens
     /// up to the whole year.
@@ -113,22 +116,26 @@ struct DaylightSheet: View {
         return String(format: String(localized: "Day starts in %@"), Self.formatCountdown(tomorrowEvents.sunrise.timeIntervalSince(now)))
     }
 
-    /// The longest day of the city's year and how long the sun is up on it.
-    private var longestDaylightText: String? {
+    /// The longest day of the city's year, or its shortest, and how long the
+    /// sun is up on it.
+    private var solsticeDaylightText: String? {
         guard let coords = TimeZoneCoordinates.getCoordinate(for: cityIdentifier) else {
             return nil
         }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
 
-        // The first day of summer, which starts in June or, south of the
-        // equator, in December
-        let summerDay = DateComponents(
+        // The first day of summer or, for the shortest day, of winter. Summer
+        // starts in June and winter in December, the other way round south of
+        // the equator
+        let summerMonth = coords.latitude < 0 ? 12 : 6
+        let winterMonth = coords.latitude < 0 ? 6 : 12
+        let seasonDay = DateComponents(
             year: calendar.component(.year, from: adjustedDate),
-            month: coords.latitude < 0 ? 12 : 6,
+            month: showsShortestDay ? winterMonth : summerMonth,
             day: 30
         )
-        guard let date = calendar.date(from: summerDay) else {
+        guard let date = calendar.date(from: seasonDay) else {
             return nil
         }
         let solstice = SeasonPeriod(containing: date, latitude: coords.latitude, timeZone: timeZone).start
@@ -147,7 +154,9 @@ struct DaylightSheet: View {
         let duration = isCutOff ? min(max(morning, afternoon) * 2, 86400) : morning + afternoon
 
         return String(
-            format: String(localized: "Longest daylight: %@ · %@"),
+            format: showsShortestDay
+                ? String(localized: "Shortest daylight: %@ · %@")
+                : String(localized: "Longest daylight: %@ · %@"),
             DaylightCard.formatDuration(duration),
             dateFormat.monthDay(solstice)
         )
@@ -175,7 +184,8 @@ struct DaylightSheet: View {
         // Here and not in the GeometryReader, which runs for every frame the
         // sheet is pulled
         let months = self.months
-        let caption = currentDetent == .large ? longestDaylightText : countdownText
+        let isYearOpen = currentDetent == .large
+        let caption = isYearOpen ? solsticeDaylightText : countdownText
 
         NavigationStack {
             GeometryReader { geometry in
@@ -190,13 +200,33 @@ struct DaylightSheet: View {
 
                     if let caption {
                         ZStack {
-                            Text(caption)
-                                .font(.subheadline.weight(.medium))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                                .foregroundStyle(.secondary)
-                                .id(caption)
-                                .transition(.blurReplace)
+                            Group {
+                                if isYearOpen {
+                                    Button {
+                                        if hapticEnabled {
+                                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        }
+                                        showsShortestDay.toggle()
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Text(caption)
+                                            Image(systemName: "chevron.up.chevron.down")
+                                                .font(.footnote.weight(.semibold))
+                                                .accessibilityHidden(true)
+                                        }
+                                        .contentShape(.rect)
+                                    }
+                                    .buttonStyle(.plain)
+                                } else {
+                                    Text(caption)
+                                }
+                            }
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .foregroundStyle(.secondary)
+                            .id(caption)
+                            .transition(.blurReplace)
                         }
                         .blendMode(.plusLighter)
                         // As wide as the sheet, or the line that goes would

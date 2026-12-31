@@ -34856,6 +34856,35 @@
         }
       }
     },
+    "Shortest daylight: %@ · %@" : {
+      "comment" : "Under the year in the Daylight sheet, in place of the longest daylight once tapped: how long the sun is up on the shortest day, and its date, e.g. “Shortest daylight: 8h 49m · Dec 21”.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最短の日照時間：%@ · %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최단 일광 시간: %@ · %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最短日照：%@ · %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最短日照：%@ · %@"
+          }
+        }
+      }
+    },
     "Show as Preview" : {
       "localizations" : {
         "ja" : {
