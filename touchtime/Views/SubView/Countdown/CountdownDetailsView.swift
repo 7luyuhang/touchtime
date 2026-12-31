@@ -1584,6 +1584,11 @@ struct CountdownPreviewCard: View {
     /// Shows a pin after the date, top-right, where the countdown sheet's
     /// compact rows have theirs. Off on Home, where every card is pinned.
     var isPinned: Bool = false
+    /// Marks the day itself, while the card reads "Today": the colours of the
+    /// blurred photo behind it flow slowly around each other, or a grid of the
+    /// emoji slides up the emoji's colour, both moving by this clock. Only set
+    /// for the pinned cards on Home.
+    var driftClock: DriftClock? = nil
     /// Bumped by the editor whenever an emoji is picked in the cover
     /// sheet; each change spawns one particle burst in the card background.
     var emojiParticleBurst: Int = 0
@@ -1630,6 +1635,10 @@ struct CountdownPreviewCard: View {
 
     private var hasHappened: Bool {
         dayDifference < 0
+    }
+
+    private var isToday: Bool {
+        dayDifference == 0
     }
 
     /// Top-left symbol: repeat for repeating countdowns, pause while
@@ -1755,16 +1764,20 @@ struct CountdownPreviewCard: View {
                     if let photoImage {
                         // Blurred copy of the badge photo instead of the flat
                         // emoji colour; darkened a touch for text contrast.
-                        Image(uiImage: photoImage)
-                            .resizable()
-                            .scaledToFill()
-                            .blur(radius: 24, opaque: true)
+                        BlurredPhotoView(photo: photoImage, clock: driftClock, isToday: isToday)
                             .overlay(Color.black.opacity(0.25))
                             // Filled, the photo's frame runs far past the
                             // card's top and bottom, over whatever sits there.
                             .accessibilityHidden(true)
                     } else if let emojiColor {
+                        // The grid goes in an overlay: the stack would put it
+                        // behind the colour to fade it out, out of sight.
                         emojiColor
+                            .overlay {
+                                if isToday, let driftClock, let emoji {
+                                    EmojiGridView(emoji: emoji, clock: driftClock)
+                                }
+                            }
                     }
 
                     // Editor-only: cover-emoji particles float up the card

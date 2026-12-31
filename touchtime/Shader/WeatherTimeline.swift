@@ -20,10 +20,13 @@ nonisolated struct WeatherFrameSchedule: TimelineSchedule {
 
     /// Stops at the frame it starts on.
     let paused: Bool
+    /// How many frames there are to each of the rain's and the clouds', for
+    /// what takes more of them to move smoothly.
+    var rate = 1.0
 
     func entries(from startDate: Date, mode: TimelineScheduleMode) -> LazyMapSequence<UnfoldFirstSequence<Double>, Date> {
-        sequence(first: Self.frame(at: startDate)) { [paused] frame in
-            paused ? nil : frame + 1
+        sequence(first: Self.frame(at: startDate)) { [paused, rate] frame in
+            paused ? nil : frame + 1 / rate
         }
         .lazy
         .map(Self.date(ofFrame:))

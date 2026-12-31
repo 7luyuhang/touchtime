@@ -147,6 +147,7 @@
 		E300000000000000000000B1 /* Exceptions for "Shared" folder in "touchtimeWatch" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				AnalogueDial.swift,
 				CountdownItem.swift,
 				CountdownPhotoCrop.swift,
 				CountdownUnit.swift,

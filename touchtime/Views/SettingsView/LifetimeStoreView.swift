@@ -37,6 +37,8 @@ struct LifetimeStoreView: View {
     /// The top of the store's scroll view, in global coordinates: below the
     /// navigation bar, where its content rests.
     @State private var scrollViewTop: CGFloat?
+    /// Whether the store has been scrolled up under the navigation bar.
+    @State private var isScrolledUnderBar = false
     /// Whether the iPhone Duo has been turned with the store open.
     @State private var hasTurned = false
 
@@ -109,6 +111,11 @@ struct LifetimeStoreView: View {
                 arrangedStore(isSplit: isSplit)
                     .overlayPreferenceValue(EmblemPlaceKey.self) { place in
                         emblem(over: place)
+                    }
+                    .overlay {
+                        if isSplit {
+                            barBlur(height: geometry.safeAreaInsets.top)
+                        }
                     }
                     // The bars only move over to the side, or back, once the
                     // store has been laid out
@@ -279,6 +286,15 @@ struct LifetimeStoreView: View {
                     .coordinateSpace(name: Self.scrollContentCoordinateSpaceName)
                 }
                 .scrollIndicators(.hidden)
+                // Beside the emblem its top edge effect would stop at the
+                // store's pane, leaving the bar over the emblem clear:
+                // `barBlur(height:)` takes over
+                .scrollEdgeEffectHidden(isSplit, for: .top)
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top > 0
+                } action: { _, isScrolled in
+                    isScrolledUnderBar = isScrolled
+                }
                 .onGeometryChange(for: CGFloat.self) { proxy in
                     proxy.frame(in: .global).minY
                 } action: { top in
@@ -298,6 +314,18 @@ struct LifetimeStoreView: View {
         .safeAreaInset(edge: .bottom) {
             bottomActions
         }
+    }
+
+    /// In the split layout, a progressive blur behind the navigation bar
+    /// across both panes, in place of the store's own top edge effect, while
+    /// the store is scrolled up under the bar.
+    private func barBlur(height: CGFloat) -> some View {
+        VariableBlurView(maxRadius: isScrolledUnderBar ? 10 : 0, edge: .top)
+            .frame(height: height)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .animation(.smooth(duration: 0.25), value: isScrolledUnderBar)
     }
 
     // MARK: - App Icon Emblem

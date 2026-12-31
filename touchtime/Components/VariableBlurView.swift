@@ -13,19 +13,38 @@ import SwiftUI
 /// variable blur filter on a backdrop layer. Neither is public API, so both
 /// are looked up by name, and where either is missing the view is simply
 /// clear.
-struct VariableBlurView: UIViewRepresentable {
+///
+/// Fade it in or out by animating `maxRadius` from or to zero: while the view
+/// is partly transparent, the backdrop isn't drawn at all.
+struct VariableBlurView: View, Animatable {
     /// The filter's radius at `edge`, in points. The filter blurs about as
     /// much as `blur(radius:)` does at twice the radius.
-    let maxRadius: CGFloat
+    var maxRadius: CGFloat
     /// The edge the blur is strongest at.
     let edge: VerticalEdge
 
-    func makeUIView(context: Context) -> BackdropView {
-        BackdropView()
+    var animatableData: CGFloat {
+        get { maxRadius }
+        set { maxRadius = newValue }
     }
 
-    func updateUIView(_ view: BackdropView, context: Context) {
-        view.setBlur(maxRadius: maxRadius, edge: edge)
+    // SwiftUI steps a view through an animation, but hands a representable
+    // only where the animation ends
+    var body: some View {
+        Backdrop(maxRadius: maxRadius, edge: edge)
+    }
+
+    private struct Backdrop: UIViewRepresentable {
+        let maxRadius: CGFloat
+        let edge: VerticalEdge
+
+        func makeUIView(context: Context) -> BackdropView {
+            BackdropView()
+        }
+
+        func updateUIView(_ view: BackdropView, context: Context) {
+            view.setBlur(maxRadius: maxRadius, edge: edge)
+        }
     }
 
     final class BackdropView: UIView {
@@ -61,6 +80,8 @@ struct VariableBlurView: UIViewRepresentable {
         func setBlur(maxRadius: CGFloat, edge: VerticalEdge) {
             if let blur, blur == (maxRadius, edge) { return }
             blur = (maxRadius, edge)
+            // With nothing to blur, the backdrop would still be drawn
+            isHidden = maxRadius <= 0
             layer.filters = Self.makeFilter(maxRadius: maxRadius, edge: edge).map { [$0] }
         }
 

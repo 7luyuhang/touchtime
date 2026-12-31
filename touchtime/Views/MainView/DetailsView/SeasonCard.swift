@@ -13,6 +13,8 @@ struct SeasonCard: View {
     let period: SeasonPeriod
     let dateFormat: DetailsDateFormat
     @Binding var isExpanded: Bool
+    /// Called as a tap shows all four seasons.
+    var onExpand: () -> Void = {}
 
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("showAllSeasons") private var storedIsExpanded = false
@@ -70,6 +72,9 @@ struct SeasonCard: View {
                 isExpanded = newValue
             }
             storedIsExpanded = newValue
+            if newValue {
+                onExpand()
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)

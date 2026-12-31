@@ -57,6 +57,11 @@ struct HomeCountdownSection: View {
     /// folded.
     @State private var collapsedFromMenu = false
 
+    /// What moves behind the cards that have reached their day goes by this,
+    /// in their own rows and in the stack alike, so that it doesn't jump when
+    /// one takes the other's place.
+    @State private var driftClock = DriftClock()
+
     /// How long the context menu takes to settle back onto the card after
     /// Collapse; the cards must not fold before then.
     private static let contextMenuDismissDuration: TimeInterval = 0.35
@@ -73,7 +78,7 @@ struct HomeCountdownSection: View {
     var body: some View {
         if isStacked {
             Section {
-                CountdownStack(countdowns: pinnedCountdowns, now: now, foldsOnAppear: collapsedFromMenu, onExpand: onExpand)
+                CountdownStack(countdowns: pinnedCountdowns, now: now, driftClock: driftClock, foldsOnAppear: collapsedFromMenu, onExpand: onExpand)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -81,7 +86,7 @@ struct HomeCountdownSection: View {
         } else {
             ForEach(pinnedCountdowns) { item in
                 Section {
-                    CountdownPreviewCard(item: item, now: now)
+                    CountdownPreviewCard(item: item, now: now, driftClock: driftClock)
                         .contentShape(Rectangle())
                         .onTapGesture {
                             onTap(item)
@@ -193,7 +198,7 @@ struct HomeCountdownSection: View {
 
 private extension CountdownPreviewCard {
     /// The Home card for a pinned countdown, counting from `now`.
-    init(item: CountdownItem, now: Date) {
+    init(item: CountdownItem, now: Date, driftClock: DriftClock) {
         self.init(
             title: item.title,
             targetDate: item.effectiveTargetDate(at: now),
@@ -202,7 +207,8 @@ private extension CountdownPreviewCard {
             photoCrop: item.photoCrop,
             now: now,
             isRepeating: item.repeatFrequency != .never,
-            pausedAt: item.pausedAt
+            pausedAt: item.pausedAt,
+            driftClock: driftClock
         )
     }
 }
@@ -248,6 +254,7 @@ private struct HomeCountdownDayContent<Content: View>: View {
 private struct CountdownStack: View {
     let countdowns: [CountdownItem]
     let now: Date
+    let driftClock: DriftClock
     let onExpand: () -> Void
 
     @AppStorage("hapticEnabled") private var hapticEnabled = true
@@ -256,9 +263,10 @@ private struct CountdownStack: View {
     /// unfolded cards to match, so it starts folded.
     @State private var isFolded: Bool
 
-    init(countdowns: [CountdownItem], now: Date, foldsOnAppear: Bool, onExpand: @escaping () -> Void) {
+    init(countdowns: [CountdownItem], now: Date, driftClock: DriftClock, foldsOnAppear: Bool, onExpand: @escaping () -> Void) {
         self.countdowns = countdowns
         self.now = now
+        self.driftClock = driftClock
         self.onExpand = onExpand
         _isFolded = State(initialValue: !foldsOnAppear)
     }
@@ -266,7 +274,7 @@ private struct CountdownStack: View {
     var body: some View {
         CountdownStackLayout(progress: isFolded ? 1 : 0) {
             ForEach(Array(countdowns.enumerated()), id: \.element.id) { index, item in
-                CountdownPreviewCard(item: item, now: now)
+                CountdownPreviewCard(item: item, now: now, driftClock: driftClock)
                     .modifier(CountdownStackFold(index: index, progress: isFolded ? 1 : 0))
                     // The first card in front, each one after it further back
                     .zIndex(-Double(index))

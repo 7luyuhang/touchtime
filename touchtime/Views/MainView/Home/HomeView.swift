@@ -246,8 +246,7 @@ struct HomeView: View {
     /// list instead of opening as a sheet: side by side in landscape, and
     /// stacked in portrait, flat or partially open, the details above the
     /// fold and the list below it. Only at regular width: the keyboard can
-    /// leave the folded iPhone Duo's window wider than it is tall, and
-    /// switching layouts rebuilds the list along with every sheet it presents.
+    /// leave the folded iPhone Duo's window wider than it is tall.
     /// And only at regular height: the largest iPhones are as wide in
     /// landscape, which they turn to under Focus Time.
     var splitAxis: Axis? {
@@ -301,18 +300,34 @@ struct HomeView: View {
 
     var body: some View {
         Group {
-            if #available(iOS 27.1, *), let splitAxis {
+            // One arrangement whether or not the details are beside the list:
+            // without them their pane takes no room, and folding the iPhone
+            // Duo takes the pane away instead of building the list anew
+            if #available(iOS 27.1, *) {
                 ArrangementView {
-                    cityDetailPane
+                    if usesSplitLayout {
+                        cityDetailPane
+                    } else {
+                        Color.clear
+                            .splitArrangementLayoutRatio(0)
+                    }
                 } secondary: {
                     homeContent
                 }
                 .arrangementViewStyle(.split.axes(splitAxis == .horizontal ? .horizontal : .vertical))
+                // Stacked even at compact height, as in landscape under Focus
+                // Time: where it can't stack the panes, the split keeps only
+                // the first, and the list would go
+                .environment(\.verticalSizeClass, .regular)
                 // Not shortened by the keyboard: stacked above it the panes
                 // don't fit, and the split drops the list, along with the
                 // alert whose text field brought the keyboard up
-                .ignoresSafeArea(.keyboard, edges: .bottom)
-                .background { splitSkyBackground(showsClouds: true) }
+                .ignoresSafeArea(.keyboard, edges: usesSplitLayout ? .bottom : [])
+                .background {
+                    if usesSplitLayout {
+                        splitSkyBackground(showsClouds: true)
+                    }
+                }
                 .overlay { skyOverFold }
                 // The clouds behind both panes, too
                 .weatherPaused(focusTimeCity != nil || showFocusTimeOnboarding)

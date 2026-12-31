@@ -77,6 +77,7 @@ struct SunriseSunsetSheet: View {
     @State private var eveningGoldenHour: (start: Date?, end: Date?)?
     @State private var seasonPeriods: [SeasonPeriod] = []
     @State private var isSeasonsExpanded = false // Track seasons expansion
+    @State private var revealsAllSeasons = false // Track a tap showing all four seasons, until they're scrolled into view
     @State private var moonInfo: (moonrise: Date?, moonset: Date?, phase: String, phaseIcon: String)?
     @State private var upcomingMoonPhases: [UpcomingMoonPhase] = []
     @State private var isMoonPhasesExpanded = false // Track upcoming phases expansion
@@ -129,6 +130,7 @@ struct SunriseSunsetSheet: View {
     }
 
     private static let dstZoomSourceID = "dst"
+    private static let seasonsScrollID = "seasons"
 
     /// The clouds over the top of the details are smaller than their sky's
     /// height alone would make them, so a few more show across it.
@@ -485,15 +487,13 @@ struct SunriseSunsetSheet: View {
                             sunset: times.sunset,
                             goldenHourStart: eveningGoldenHour?.start,
                             goldenHourEnd: eveningGoldenHour?.end,
-                            seasonPeriods: seasonPeriods,
                             isWeatherClear: isWeatherClear,
                             headerTopPadding: (showWeather && (currentWeather != nil || weatherLoadAttempted)) || dstInfo != nil || isExpanded ? 24 : 8,
                             currentDate: currentDate,
                             timeOffset: timeOffset,
                             dateFormat: dateFormat,
                             showsDaylightSheet: $showDaylightSheet,
-                            showsGoldenHourSheet: $showGoldenHourSheet,
-                            isSeasonsExpanded: $isSeasonsExpanded
+                            showsGoldenHourSheet: $showGoldenHourSheet
                         )
 
                         if let moon = moonInfo {
@@ -511,6 +511,41 @@ struct SunriseSunsetSheet: View {
                                 isPhasesExpanded: $isMoonPhasesExpanded
                             )
                         }
+                    }
+
+                    // The city's season, and all four at a tap, set apart
+                    // from the moon's cards
+                    if let currentSeason = seasonPeriods.first {
+                        ScrollViewReader { scrollProxy in
+                            VStack {
+                                SeasonCard(
+                                    period: currentSeason,
+                                    dateFormat: dateFormat,
+                                    isExpanded: $isSeasonsExpanded,
+                                    onExpand: { revealsAllSeasons = true }
+                                )
+
+                                if isSeasonsExpanded {
+                                    SeasonsRow(periods: seasonPeriods, dateFormat: dateFormat)
+                                        .transition(.blurReplace())
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .id(Self.seasonsScrollID)
+                            // Low on the screen, all four would open below the
+                            // fold. Scrolled to, only as far as it takes to
+                            // show them, once they're laid out.
+                            .onGeometryChange(for: CGFloat.self) { proxy in
+                                proxy.size.height
+                            } action: { _ in
+                                guard revealsAllSeasons else { return }
+                                revealsAllSeasons = false
+                                withAnimation(.snappy(duration: 0.50)) {
+                                    scrollProxy.scrollTo(Self.seasonsScrollID)
+                                }
+                            }
+                        }
+                        .padding(.top, 24)
                     }
 
                     // Dots world map with the current city highlighted
