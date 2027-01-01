@@ -49,6 +49,18 @@
             "state" : "translated",
             "value" : "%d시간"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d小时"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d 小時"
+          }
         }
       }
     },
@@ -102,6 +114,18 @@
             "state" : "translated",
             "value" : "+%d시간"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%d小时"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%d 小時"
+          }
         }
       }
     },
@@ -119,6 +143,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "알람"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "闹钟"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "鬧鐘"
           }
         }
       }
@@ -166,6 +202,18 @@
             "state" : "translated",
             "value" : "매년"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每年"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每年"
+          }
         }
       }
     },
@@ -183,6 +231,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "눈보라"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暴雪"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暴雪"
           }
         }
       }
@@ -202,6 +262,18 @@
             "state" : "translated",
             "value" : "흙먼지"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扬沙"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "揚沙"
+          }
         }
       }
     },
@@ -220,6 +292,18 @@
             "state" : "translated",
             "value" : "날림 눈"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "吹雪"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "吹雪"
+          }
         }
       }
     },
@@ -237,6 +321,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "미풍"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "微风"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "微風"
           }
         }
       }
@@ -312,6 +408,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "타이머 취소"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消计时器"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消計時器"
           }
         }
       }
@@ -501,6 +609,18 @@
             "state" : "translated",
             "value" : "청명함"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "晴朗"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "晴朗"
+          }
         }
       }
     },
@@ -518,6 +638,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "흐림"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "多云"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "多雲"
           }
         }
       }
@@ -721,6 +853,35 @@
         }
       }
     },
+    "Days" : {
+      "comment" : "Option in the Countdown widget's Time Display picker: count in days.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日"
+          }
+        }
+      }
+    },
     "Drizzle" : {
       "comment" : "Weather condition name for \"Drizzle\".",
       "isCommentAutoGenerated" : true,
@@ -735,6 +896,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "이슬비"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "细雨"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "細雨"
           }
         }
       }
@@ -754,6 +927,18 @@
             "state" : "translated",
             "value" : "%d개월마다"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每%d个月"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每%d個月"
+          }
         }
       }
     },
@@ -769,6 +954,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%d주마다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每%d周"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每%d週"
           }
         }
       }
@@ -787,6 +984,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%d년마다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每%d年"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每%d年"
           }
         }
       }
@@ -834,6 +1043,18 @@
             "state" : "translated",
             "value" : "눈발"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "零星小雪"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "零星小雪"
+          }
         }
       }
     },
@@ -851,6 +1072,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "안개"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浓雾"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "濃霧"
           }
         }
       }
@@ -870,6 +1103,18 @@
             "state" : "translated",
             "value" : "어는 이슬비"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冻细雨"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "凍細雨"
+          }
         }
       }
     },
@@ -888,6 +1133,18 @@
             "state" : "translated",
             "value" : "어는 비"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冻雨"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "凍雨"
+          }
         }
       }
     },
@@ -905,6 +1162,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "혹한"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "极寒"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "極寒"
           }
         }
       }
@@ -951,6 +1220,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "우박"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冰雹"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冰雹"
           }
         }
       }
@@ -1028,6 +1309,18 @@
             "state" : "translated",
             "value" : "연무"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "霾"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "霾"
+          }
         }
       }
     },
@@ -1045,6 +1338,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "호우"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大雨"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大雨"
           }
         }
       }
@@ -1064,6 +1369,18 @@
             "state" : "translated",
             "value" : "폭설"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大雪"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大雪"
+          }
         }
       }
     },
@@ -1082,6 +1399,18 @@
             "state" : "translated",
             "value" : "더움"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "炎热"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "炎熱"
+          }
         }
       }
     },
@@ -1099,6 +1428,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "태풍"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "飓风"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "颶風"
           }
         }
       }
@@ -1147,6 +1488,18 @@
             "state" : "translated",
             "value" : "국지성 뇌우"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "局部雷暴"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "局部雷暴"
+          }
         }
       }
     },
@@ -1193,6 +1546,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "스톱워치 랩 또는 재설정"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "秒表计次或重置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "秒錶計次或重置"
           }
         }
       }
@@ -1297,6 +1662,18 @@
             "state" : "translated",
             "value" : "매월"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月"
+          }
         }
       }
     },
@@ -1324,6 +1701,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "個月"
+          }
+        }
+      }
+    },
+    "Months" : {
+      "comment" : "Option in the Countdown widget's Time Display picker: count in months.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "개월"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月"
           }
         }
       }
@@ -1399,6 +1805,18 @@
             "state" : "translated",
             "value" : "대체로 청명함"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大部晴朗"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大部晴朗"
+          }
         }
       }
     },
@@ -1417,6 +1835,18 @@
             "state" : "translated",
             "value" : "대체로 흐림"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大部多云"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大部多雲"
+          }
         }
       }
     },
@@ -1432,6 +1862,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "안 함"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "永不"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "永不"
           }
         }
       }
@@ -1536,6 +1978,18 @@
             "state" : "translated",
             "value" : "알림"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知"
+          }
         }
       }
     },
@@ -1610,6 +2064,18 @@
             "state" : "translated",
             "value" : "부분적으로 흐림"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "局部多云"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "局部多雲"
+          }
         }
       }
     },
@@ -1657,6 +2123,18 @@
             "state" : "translated",
             "value" : "타이머 일시 정지 또는 재개"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂停或继续计时器"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暫停或繼續計時器"
+          }
         }
       }
     },
@@ -1703,6 +2181,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "비"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小雨"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小雨"
           }
         }
       }
@@ -1808,6 +2298,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "산발적인 뇌우"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分散雷暴"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分散雷暴"
           }
         }
       }
@@ -2096,30 +2598,31 @@
         }
       }
     },
-    "Shows the time to an event with its cover in the center." : {
+    "Shows the time to an event." : {
+      "comment" : "Description of the Countdown widget in the widget gallery and Edit Widget.",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "中央のカバーとともに、イベントまでの期間を表示します。"
+            "value" : "イベントまでの期間を表示します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "가운데의 커버와 함께 이벤트까지 남은 기간을 표시합니다."
+            "value" : "이벤트까지 남은 기간을 표시합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "显示距离事件的时间，中央配有封面。"
+            "value" : "显示距离事件的时间。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "顯示距離事件的時間，中央配有封面。"
+            "value" : "顯示距離事件的時間。"
           }
         }
       }
@@ -2167,6 +2670,18 @@
             "state" : "translated",
             "value" : "진눈깨비"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "雨夹雪"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "雨夾雪"
+          }
         }
       }
     },
@@ -2185,6 +2700,18 @@
             "state" : "translated",
             "value" : "연기"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "烟霾"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "煙霾"
+          }
         }
       }
     },
@@ -2202,6 +2729,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "눈"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小雪"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小雪"
           }
         }
       }
@@ -2276,6 +2815,18 @@
             "state" : "translated",
             "value" : "스톱워치 시작 또는 중단"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始或停止秒表"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開始或停止秒錶"
+          }
         }
       }
     },
@@ -2322,6 +2873,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "강한 뇌우"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "强雷暴"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "強雷暴"
           }
         }
       }
@@ -2397,6 +2960,18 @@
             "state" : "translated",
             "value" : "여우눈"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阳光小雪"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "陽光小雪"
+          }
         }
       }
     },
@@ -2414,6 +2989,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "여우비"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阵雨伴阳光"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "陣雨伴陽光"
           }
         }
       }
@@ -2490,6 +3077,47 @@
             "state" : "translated",
             "value" : "뇌우"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "雷暴"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "雷暴"
+          }
+        }
+      }
+    },
+    "Time Display" : {
+      "comment" : "Edit-widget picker in the Countdown widget: the unit the count is in, of those the app's Time Display offers.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示単位"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "표시 단위"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "时间显示"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "時間顯示"
+          }
         }
       }
     },
@@ -2537,6 +3165,18 @@
             "state" : "translated",
             "value" : "내일"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "明日"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "明日"
+          }
         }
       }
     },
@@ -2555,6 +3195,18 @@
             "state" : "translated",
             "value" : "열대 폭풍"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "热带风暴"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "熱帶風暴"
+          }
         }
       }
     },
@@ -2572,6 +3224,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "알 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未知天气"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未知天氣"
           }
         }
       }
@@ -2701,6 +3365,18 @@
             "state" : "translated",
             "value" : "매주"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每周"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每週"
+          }
         }
       }
     },
@@ -2719,6 +3395,18 @@
             "state" : "translated",
             "value" : "바람"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大风"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大風"
+          }
         }
       }
     },
@@ -2736,6 +3424,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "진눈깨비"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "混合降水"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "混合降水"
           }
         }
       }
@@ -2853,6 +3553,35 @@
         }
       }
     },
+    "Years" : {
+      "comment" : "Option in the Countdown widget's Time Display picker: count in years.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "년"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年"
+          }
+        }
+      }
+    },
     "Yesterday" : {
       "comment" : "Text for the day \"Yesterday\" in the world clock.",
       "isCommentAutoGenerated" : true,
@@ -2867,6 +3596,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "어제"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "昨日"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "昨日"
           }
         }
       }

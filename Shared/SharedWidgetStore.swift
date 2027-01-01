@@ -10,7 +10,7 @@ import Foundation
 import WeatherKit
 
 enum SharedWidgetStore {
-    static let appGroupIdentifier = "group.com.time.touchtime"
+    nonisolated static let appGroupIdentifier = "group.com.time.touchtime"
     static let worldClocksKey = "savedWorldClocks"
     static let use24HourKey = "use24HourFormat"
     static let showWeatherKey = "showWeather"
@@ -31,10 +31,9 @@ enum SharedWidgetStore {
     static let countdownsKey = "savedCountdowns"
     // The Countdown widget's kind, for targeted timeline reloads from the app.
     static let countdownWidgetKind = "CountdownWidget"
-    // The countdown sheet's Time Display, mirrored so the Countdown widget
-    // counts in the same unit as the app's countdown cards.
-    static let countdownShowYearsKey = "countdownShowYears"
-    static let countdownShowMonthsKey = "countdownShowMonths"
+    // The languages picked for the app, in its About or in Settings, for the
+    // widgets to show too; absent while the app follows the system's.
+    nonisolated static let appLanguagesKey = "appLanguages"
 
     // Conditions older than this are ignored by the widget: the app may not
     // have been opened for a long time, and stale "rain" is worse than none.
@@ -103,15 +102,6 @@ enum SharedWidgetStore {
         sharedDefaults?.set(data, forKey: countdownsKey)
     }
 
-    // Widget side: the unit the app's countdown cards count in; days until
-    // the app has synced its Time Display.
-    static func countdownUnit() -> CountdownUnit {
-        CountdownUnit(
-            showYears: sharedDefaults?.bool(forKey: countdownShowYearsKey) ?? false,
-            showMonths: sharedDefaults?.bool(forKey: countdownShowMonthsKey) ?? false
-        )
-    }
-
     // Widget side: complication customisations chosen in the app, so widgets
     // always render the same Analog Clock / Solar Curve as the app itself.
     static func analogClockShowScale() -> Bool {
@@ -141,6 +131,12 @@ enum SharedWidgetStore {
 
     static func setWorldCitiesSelectedCityId(_ id: String) {
         sharedDefaults?.set(id, forKey: worldCitiesSelectedCityKey)
+    }
+
+    // Widget side: the languages picked for the app, nil while it follows
+    // the system's. Read wherever a string is, not just on the main actor.
+    nonisolated static func appLanguages() -> [String]? {
+        UserDefaults(suiteName: appGroupIdentifier)?.stringArray(forKey: appLanguagesKey)
     }
 
     // Widget side: whether the user has weather enabled in the app. Widgets
@@ -227,8 +223,11 @@ enum SharedWidgetStore {
         shared.set(standard.bool(forKey: analogClockShowUTCHandKey), forKey: analogClockShowUTCHandKey)
         shared.set(standard.bool(forKey: solarCurveShowSunKey), forKey: solarCurveShowSunKey)
         shared.set(standard.object(forKey: firstWeekdayKey) as? Int ?? defaultFirstWeekday, forKey: firstWeekdayKey)
-        shared.set(standard.bool(forKey: countdownShowYearsKey), forKey: countdownShowYearsKey)
-        shared.set(standard.bool(forKey: countdownShowMonthsKey), forKey: countdownShowMonthsKey)
+        // The app's own, which About and Settings set, and not the system's
+        // that standard defaults fall back on
+        let appLanguages = Bundle.main.bundleIdentifier
+            .flatMap { standard.persistentDomain(forName: $0)?["AppleLanguages"] }
+        shared.set(appLanguages, forKey: appLanguagesKey)
     }
 
     // App side, once: which city each "<cityName>|<timeZoneIdentifier>" stands

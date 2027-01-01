@@ -205,6 +205,7 @@ struct CityComplicationWidget: Widget {
         ) { entry in
             CityComplicationWidgetView(entry: entry)
                 .widgetURL(.widgetTap)
+                .widgetLanguage()
         }
         .configurationDisplayName("City Time")
         .description("Shows a city's time with a complication in the center.")

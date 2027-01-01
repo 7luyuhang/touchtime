@@ -109,10 +109,11 @@ struct DaylightWidgetView: View {
     }
 
     // City-local "Sat 25": abbreviated weekday + day number, ordered
-    // per locale (e.g. zh renders "25 周六").
+    // per locale (e.g. zh renders "25 周六"). In the widgets' language,
+    // which the style's default locale isn't.
     private var dateString: String {
         entry.date.formatted(
-            Date.FormatStyle(timeZone: timeZone)
+            Date.FormatStyle(locale: .current, timeZone: timeZone)
                 .weekday(.abbreviated)
                 .day()
         )
@@ -175,6 +176,7 @@ struct DaylightWidget: Widget {
         ) { entry in
             DaylightWidgetView(entry: entry)
                 .widgetURL(.widgetTap)
+                .widgetLanguage()
         }
         .configurationDisplayName("Daylight")
         .description("Shows a city's time at the center of its 24-hour sky ring.")

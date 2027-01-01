@@ -177,6 +177,7 @@ struct MoonCalendarWidget: Widget {
         ) { entry in
             MoonCalendarWidgetView(entry: entry)
                 .widgetURL(.widgetTap)
+                .widgetLanguage()
         }
         .configurationDisplayName("Moon Calendar")
         .description("Shows this month's moon phases with today marked.")

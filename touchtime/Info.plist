@@ -24,6 +24,8 @@
 	</array>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Allow alarm access to let you set local alarms.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Allow Face ID to lock the notes and photos saved for your countdowns.</string>
 	<key>UIApplicationShortcutItems</key>
 	<array>
 		<dict>

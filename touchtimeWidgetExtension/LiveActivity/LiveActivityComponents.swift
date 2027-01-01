@@ -199,6 +199,7 @@ struct LockScreenCard<Intent: LiveActivityIntent, Content: View>: View {
                 .glassEffect(.clear, in: Self.cardShape)
         }
         .environment(\.colorScheme, .dark)
+        .widgetLanguage()
     }
 }
 
@@ -284,6 +285,7 @@ struct IslandTitleAndDigits<Digits: View>: View {
                 .minimumScaleFactor(0.50)
         }
         .foregroundStyle(.white)
+        .widgetLanguage()
     }
 }
 

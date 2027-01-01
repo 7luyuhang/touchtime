@@ -4,8 +4,8 @@
 //
 //  Small widget, laid out like City Time: event name on top, the
 //  countdown's cover (emoji or photo) in the centre circle (80x80), the
-//  time to the event at the bottom, counted in the same unit as the app's
-//  countdown cards. Every countdown has a cover, and the background
+//  time to the event at the bottom, counted in the unit picked in the
+//  widget's settings. Every countdown has a cover, and the background
 //  follows it the way the app's countdown card does — the emoji's
 //  dominant colour, or the photo blurred. In the Clear and Tinted Home
 //  Screen modes the cover is desaturated with the rest of the widget, over
@@ -43,7 +43,7 @@ struct CountdownWidgetEntry: TimelineEntry {
     let date: Date
     /// Nil when the app has no countdowns yet: the widget shows its empty state.
     let countdown: Countdown?
-    /// The largest unit switched on in the app's Time Display.
+    /// Edit-widget picker: the unit the count is in.
     let unit: CountdownUnit
     /// Edit-widget toggle: keep the cover in colour in the Clear and Tinted
     /// Home Screen modes instead of desaturating it with the rest of the widget.
@@ -85,14 +85,14 @@ struct CountdownWidgetProvider: AppIntentTimelineProvider {
         return CountdownWidgetEntry(
             date: date,
             countdown: countdown,
-            unit: SharedWidgetStore.countdownUnit(),
+            unit: configuration.unit,
             showCoverInFullColor: configuration.showCoverInFullColor,
             showCoverFullScreen: configuration.showCoverFullScreen
         )
     }
 
     /// Gallery sample: a countdown to the next New Year's Day.
-    private func sampleEntry(date: Date) -> CountdownWidgetEntry {
+    private func sampleEntry(date: Date, unit: CountdownUnit) -> CountdownWidgetEntry {
         let calendar = Calendar.current
         let year = calendar.component(.year, from: date)
         let newYear = calendar.date(from: DateComponents(year: year + 1, month: 1, day: 1)) ?? date
@@ -107,14 +107,14 @@ struct CountdownWidgetProvider: AppIntentTimelineProvider {
                 photoData: nil,
                 photoCrop: nil
             ),
-            unit: SharedWidgetStore.countdownUnit(),
+            unit: unit,
             showCoverInFullColor: false,
             showCoverFullScreen: false
         )
     }
 
     func placeholder(in context: Context) -> CountdownWidgetEntry {
-        sampleEntry(date: Date())
+        sampleEntry(date: Date(), unit: CountdownWidgetIntent().unit)
     }
 
     func snapshot(for configuration: CountdownWidgetIntent, in context: Context) async -> CountdownWidgetEntry {
@@ -123,7 +123,7 @@ struct CountdownWidgetProvider: AppIntentTimelineProvider {
         // No countdowns yet: the gallery shows the sample, the Home Screen
         // the empty state.
         if item == nil, context.isPreview {
-            return sampleEntry(date: now)
+            return sampleEntry(date: now, unit: configuration.unit)
         }
         return makeEntry(for: item, date: now, configuration: configuration)
     }
@@ -763,7 +763,13 @@ private struct CountdownFullScreenView: View {
         case .months: components.month = abs(count.value)
         case .days: components.day = abs(count.value)
         }
-        return DateComponentsFormatter.localizedString(from: components, unitsStyle: .full) ?? ""
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .full
+        // Its words are in its calendar's language
+        var calendar = Calendar.current
+        calendar.locale = .current
+        formatter.calendar = calendar
+        return formatter.string(from: components) ?? ""
     }
 }
 
@@ -789,9 +795,10 @@ struct CountdownWidget: Widget {
         ) { entry in
             CountdownWidgetView(entry: entry)
                 .widgetURL(.widgetTap)
+                .widgetLanguage()
         }
         .configurationDisplayName("Countdown")
-        .description("Shows the time to an event with its cover in the center.")
+        .description("Shows the time to an event.")
         .supportedFamilies([.systemSmall])
         .contentMarginsDisabled()
     }

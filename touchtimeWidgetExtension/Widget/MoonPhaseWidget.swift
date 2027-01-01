@@ -135,6 +135,7 @@ struct MoonPhaseWidget: Widget {
         ) { entry in
             MoonPhaseWidgetView(entry: entry)
                 .widgetURL(.widgetTap)
+                .widgetLanguage()
         }
         .configurationDisplayName("Moon Phase")
         .description("Shows the current moon phase.")

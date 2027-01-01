@@ -14,6 +14,11 @@ import UIKit
 /// open in landscape.
 struct CountdownSpaceView: View {
     let countdownID: UUID
+    /// Locked with Face ID and not unlocked since the countdown was opened,
+    /// or since the app was last left: nothing saved in it shows.
+    var isLocked = false
+    /// Asks for Face ID again, from the locked page's Unlock button.
+    var unlock: () -> Void = {}
 
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @Environment(\.isWindowLandscape) private var isWindowLandscape
@@ -59,7 +64,10 @@ struct CountdownSpaceView: View {
 
     var body: some View {
         Group {
-            if attachments.isEmpty {
+            if isLocked {
+                lockedState
+                    .transition(.blurReplace)
+            } else if attachments.isEmpty {
                 // Blank State
                 ContentUnavailableView {
                     Label(String(localized: "Empty Space"), systemImage: "sparkles.rectangle.stack")
@@ -79,6 +87,7 @@ struct CountdownSpaceView: View {
                     .padding(.bottom, 24)
                 }
                 .scrollIndicators(.hidden)
+                .transition(.blurReplace)
             }
         }
         // No background of its own: the editor's pager lays one behind both
@@ -101,6 +110,45 @@ struct CountdownSpaceView: View {
                 updateNote(note, text: newText)
             }
             .navigationTransition(.zoom(sourceID: note.id, in: zoomNamespace))
+        }
+        // A photo or note left open would stay up in front of the lock.
+        // The note editor saves its changes as it closes.
+        .onChange(of: isLocked) { _, isLocked in
+            guard isLocked else { return }
+            viewedImage = nil
+            editedNote = nil
+        }
+    }
+
+    /// In place of the grid while the space is locked. Face ID comes up on
+    /// its own when the page is reached; the button asks again after that
+    /// was cancelled.
+    private var lockedState: some View {
+        ContentUnavailableView {
+            Label(String(localized: "Space Locked"), systemImage: "lock.fill")
+        } description: {
+            if let biometry = SpaceLock.biometry {
+                Text(String(format: String(localized: "Use %@ to see the notes and photos saved for this countdown."), biometry.name))
+            }
+        } actions: {
+            Button {
+                triggerHaptic()
+                unlock()
+            } label: {
+                HStack(spacing: 8) {
+                    if let biometry = SpaceLock.biometry {
+                        Image(systemName: biometry.systemImage)
+                            .imageScale(.large)
+                    }
+                    Text(String(localized: "Unlock"))
+                }
+                .font(.headline)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .glassEffect(.regular.interactive())
+            }
+            .buttonStyle(.plain)
         }
     }
 

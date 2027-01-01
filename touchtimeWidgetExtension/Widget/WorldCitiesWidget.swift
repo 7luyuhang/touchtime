@@ -236,6 +236,9 @@ private struct WorldCityColumn: View {
                 Text(city.cityName)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
+                    // A quarter of the widget is narrower than some names,
+                    // Los Angeles among the default cities
+                    .minimumScaleFactor(0.8)
                     .truncationMode(.tail)
                 
                 Text(timeString)
@@ -289,6 +292,7 @@ struct WorldCitiesWidget: Widget {
         ) { entry in
             WorldCitiesWidgetView(entry: entry)
                 .widgetURL(.widgetTap)
+                .widgetLanguage()
         }
         .configurationDisplayName("World Cities")
         .description("Shows four cities at a glance. Tap one to switch the sky background.")

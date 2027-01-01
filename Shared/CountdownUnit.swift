@@ -10,7 +10,7 @@ import Foundation
 /// The units a countdown's card counts in, from the largest. The card
 /// counts in the largest one switched on in the countdown sheet's Time
 /// Display.
-enum CountdownUnit: String {
+enum CountdownUnit: String, CaseIterable {
     case years
     case months
     case days

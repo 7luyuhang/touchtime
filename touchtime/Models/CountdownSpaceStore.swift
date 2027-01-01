@@ -49,13 +49,15 @@ struct SpaceAttachment: Identifiable, Codable, Equatable {
     }
 }
 
-/// Single source of truth for space attachments, keyed by countdown id and
-/// persisted to UserDefaults automatically, mirroring `CountdownStore`.
+/// Single source of truth for space attachments and which spaces are
+/// locked, keyed by countdown id and persisted to UserDefaults
+/// automatically, mirroring `CountdownStore`.
 @Observable
 final class CountdownSpaceStore {
     static let shared = CountdownSpaceStore()
 
     private static let storageKey = "countdownSpaceAttachments"
+    private static let lockedStorageKey = "countdownSpaceLockedIDs"
 
     /// Attachments per countdown id (as uuidString), newest first.
     private(set) var attachmentsByCountdown: [String: [SpaceAttachment]] {
@@ -64,12 +66,33 @@ final class CountdownSpaceStore {
         }
     }
 
+    /// Countdown ids (as uuidString) whose space opens only with Face ID
+    /// (see `SpaceLock`).
+    private(set) var lockedCountdownIDs: Set<String> {
+        didSet {
+            UserDefaults.standard.set(lockedCountdownIDs.sorted(), forKey: Self.lockedStorageKey)
+        }
+    }
+
     private init() {
         attachmentsByCountdown = Self.load()
+        lockedCountdownIDs = Set(UserDefaults.standard.stringArray(forKey: Self.lockedStorageKey) ?? [])
     }
 
     func attachments(for countdownID: UUID) -> [SpaceAttachment] {
         attachmentsByCountdown[countdownID.uuidString] ?? []
+    }
+
+    func isLocked(_ countdownID: UUID) -> Bool {
+        lockedCountdownIDs.contains(countdownID.uuidString)
+    }
+
+    func setLocked(_ isLocked: Bool, for countdownID: UUID) {
+        if isLocked {
+            lockedCountdownIDs.insert(countdownID.uuidString)
+        } else {
+            lockedCountdownIDs.remove(countdownID.uuidString)
+        }
     }
 
     /// Inserts a new attachment at the front (the grid shows newest first).
@@ -93,13 +116,19 @@ final class CountdownSpaceStore {
         attachmentsByCountdown[countdownID.uuidString] = items.isEmpty ? nil : items
     }
 
-    /// Drops the attachments of countdowns that no longer exist, called on
-    /// every countdown mutation so deleted events take their space along.
+    /// Drops the attachments and locks of countdowns that no longer exist,
+    /// called on every countdown mutation so deleted events take their
+    /// space along.
     func prune(keeping countdownIDs: [UUID]) {
         let keptKeys = Set(countdownIDs.map(\.uuidString))
         let pruned = attachmentsByCountdown.filter { keptKeys.contains($0.key) }
-        guard pruned.count != attachmentsByCountdown.count else { return }
-        attachmentsByCountdown = pruned
+        if pruned.count != attachmentsByCountdown.count {
+            attachmentsByCountdown = pruned
+        }
+        let keptLocks = lockedCountdownIDs.intersection(keptKeys)
+        if keptLocks != lockedCountdownIDs {
+            lockedCountdownIDs = keptLocks
+        }
     }
 
     private static func load() -> [String: [SpaceAttachment]] {

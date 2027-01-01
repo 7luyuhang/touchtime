@@ -3,8 +3,9 @@
 //  touchtimeWidgetExtension
 //
 //  Widget configuration: pick one of the app's saved countdowns to display,
-//  whether its cover and background keep their colours in the Clear and
-//  Tinted Home Screen modes, and whether its cover fills the widget.
+//  the unit it counts in, whether its cover fills the widget, and whether
+//  its cover and background keep their colours in the Clear and Tinted Home
+//  Screen modes.
 //
 
 import AppIntents
@@ -71,6 +72,17 @@ struct CountdownQuery: EntityQuery {
     }
 }
 
+/// The units the app's Time Display offers, named and ordered as there.
+nonisolated extension CountdownUnit: AppEnum {
+    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Time Display")
+
+    static let caseDisplayRepresentations: [CountdownUnit: DisplayRepresentation] = [
+        .years: "Years",
+        .months: "Months",
+        .days: "Days"
+    ]
+}
+
 struct CountdownWidgetIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Countdown"
     static let description = IntentDescription("Choose a countdown to display.")
@@ -78,15 +90,20 @@ struct CountdownWidgetIntent: WidgetConfigurationIntent {
     @Parameter(title: "Countdown")
     var countdown: CountdownEntity?
 
-    /// In the Clear and Tinted Home Screen modes the cover photo or emoji
-    /// is desaturated with the rest of the widget, over the system's
-    /// background; this keeps it in colour, over its own background.
-    @Parameter(title: "Show in Full Color", default: false)
-    var showCoverInFullColor: Bool
+    /// The unit the count is in, picked for each widget on its own rather
+    /// than following the app's Time Display.
+    @Parameter(title: "Time Display", default: .days)
+    var unit: CountdownUnit
 
     /// Fills the widget with the cover photo, or an emoji cover's colour
     /// with the emoji top-left, laid out like the countdown's details on
     /// Apple Watch.
     @Parameter(title: "Show as Full Screen", default: false)
     var showCoverFullScreen: Bool
+
+    /// In the Clear and Tinted Home Screen modes the cover photo or emoji
+    /// is desaturated with the rest of the widget, over the system's
+    /// background; this keeps it in colour, over its own background.
+    @Parameter(title: "Show in Full Color", default: false)
+    var showCoverInFullColor: Bool
 }

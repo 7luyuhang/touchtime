@@ -16,6 +16,7 @@ struct CountdownDetailsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(CountdownStore.self) private var countdownStore
     @AppStorage("hapticEnabled") private var hapticEnabled = true
     @AppStorage("use24HourFormat") private var use24HourFormat = false
@@ -97,6 +98,14 @@ struct CountdownDetailsView: View {
     @State private var showAddNoteSheet = false
     @State private var showSpacePhotoPicker = false
     @State private var spacePhotoItems: [PhotosPickerItem] = []
+    /// Set once Face ID lets the user into a locked Space, and kept while the
+    /// editor stays open, through swipes to the Detail page and back. Going
+    /// out of the app clears it; closing the editor drops it.
+    @State private var isSpaceUnlocked = false
+    /// Face ID is up for the Space; another request waits it out.
+    @State private var isUnlockingSpace = false
+    /// Why Face ID couldn't be set up for the Space, shown in an alert.
+    @State private var spaceLockIssue: SpaceLock.SetupIssue?
 
     /// Pages of the editor for an existing countdown.
     private enum EditorTab: CaseIterable {
@@ -106,6 +115,17 @@ struct CountdownDetailsView: View {
 
     private var isEditing: Bool {
         original != nil
+    }
+
+    /// This countdown's Space opens only with Face ID.
+    private var isSpaceLockEnabled: Bool {
+        guard let original else { return false }
+        return CountdownSpaceStore.shared.isLocked(original.id)
+    }
+
+    /// The Space page is behind its lock right now.
+    private var isSpaceLocked: Bool {
+        isSpaceLockEnabled && !isSpaceUnlocked
     }
 
     /// A new countdown past the free limit, without Lifetime: the add
@@ -1024,7 +1044,7 @@ struct CountdownDetailsView: View {
                                     .frame(width: pageWidth, height: pageHeight)
                                     .id(EditorTab.detail)
 
-                                CountdownSpaceView(countdownID: original.id)
+                                CountdownSpaceView(countdownID: original.id, isLocked: isSpaceLocked, unlock: unlockSpace)
                                     .safeAreaPadding(insets)
                                     .frame(width: pageWidth, height: pageHeight)
                                     .id(EditorTab.space)
@@ -1041,6 +1061,13 @@ struct CountdownDetailsView: View {
                         .scrollIndicators(.hidden)
                         .defaultScrollAnchor(.topLeading)
                         .scrollPosition(id: $scrolledTab, anchor: .topLeading)
+                        // Only once the pager has come to rest on the Space,
+                        // so a swipe that turns back halfway doesn't ask for
+                        // Face ID.
+                        .onScrollPhaseChange { _, phase in
+                            guard phase == .idle, selectedTab == .space else { return }
+                            unlockSpace()
+                        }
                         // Under the bars and the keyboard alike: with the keyboard
                         // in the bottom inset, the form keeps the focused field
                         // above it the same way it does as the root.
@@ -1166,6 +1193,39 @@ struct CountdownDetailsView: View {
             } message: {
                 Text(String(localized: "Allow alarm access in Settings to get countdown reminders as alarms."))
             }
+            .alert(
+                spaceLockIssue?.title ?? "",
+                isPresented: Binding(
+                    get: { spaceLockIssue != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            spaceLockIssue = nil
+                        }
+                    }
+                ),
+                presenting: spaceLockIssue
+            ) { issue in
+                switch issue {
+                case .notAllowed:
+                    Button(String(localized: "Open Settings")) {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    Button(String(localized: "Cancel"), role: .cancel) {}
+                case .notEnrolled:
+                    Button(String(localized: "OK"), role: .cancel) {}
+                }
+            } message: { issue in
+                Text(issue.message)
+            }
+            // Out of the app, the Space locks again: the app switcher and
+            // whoever opens the app next find it shut.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background {
+                    isSpaceUnlocked = false
+                }
+            }
             .navigationTitle(isEditing ? "" : String(localized: "New Countdown"))
             .navigationBarTitleDisplayMode(.inline)
             .onDisappear {
@@ -1207,48 +1267,51 @@ struct CountdownDetailsView: View {
                     .sharedBackgroundVisibility(.hidden)
                 }
 
-                ToolbarItem(placement: .topBarTrailing) {
-                    if isShowingSpace {
-                        spaceAddMenu
-                    } else if isEditing {
-                        Menu {
-                            if let original {
-                                // "Created on ..." as the section header so it
-                                // renders in the small secondary menu style.
-                                Section(String(format: String(localized: "Created on %@"), original.createdAt.formatted(.dateTime.year().month().day().locale(locale)))) {
-                                    Menu {
-                                        Button(role: .destructive) {
-                                            onDelete?()
-                                            dismiss()
+                // Nothing to add to a locked Space until it is unlocked.
+                if !(isShowingSpace && isSpaceLocked) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        if isShowingSpace {
+                            spaceAddMenu
+                        } else if isEditing {
+                            Menu {
+                                if let original {
+                                    // "Created on ..." as the section header so it
+                                    // renders in the small secondary menu style.
+                                    Section(String(format: String(localized: "Created on %@"), original.createdAt.formatted(.dateTime.year().month().day().locale(locale)))) {
+                                        Menu {
+                                            Button(role: .destructive) {
+                                                onDelete?()
+                                                dismiss()
+                                            } label: {
+                                                Label(String(localized: "Confirm Remove"), systemImage: "checkmark.circle.badge.xmark")
+                                            }
                                         } label: {
-                                            Label(String(localized: "Confirm Remove"), systemImage: "checkmark.circle.badge.xmark")
+                                            Label(String(localized: "Remove"), systemImage: "minus.circle")
                                         }
-                                    } label: {
-                                        Label(String(localized: "Remove"), systemImage: "minus.circle")
                                     }
                                 }
+                            } label: {
+                                Image(systemName: "ellipsis")
                             }
-                        } label: {
-                            Image(systemName: "ellipsis")
+                        } else if hasReachedFreeLimit {
+                            Button {
+                                presentLifetimeStore()
+                            } label: {
+                                Image(systemName: "lock.fill")
+                                    .foregroundStyle(.black)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.yellow)
+                            .accessibilityLabel(String(localized: "Upgrade to add more countdowns"))
+                        } else {
+                            Button(role: .confirm) {
+                                saveAndDismiss()
+                            } label: {
+                                Image(systemName: "plus")
+                                    .foregroundStyle(.white)
+                            }
+                            .disabled(trimmedTitle.isEmpty)
                         }
-                    } else if hasReachedFreeLimit {
-                        Button {
-                            presentLifetimeStore()
-                        } label: {
-                            Image(systemName: "lock.fill")
-                                .foregroundStyle(.black)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.yellow)
-                        .accessibilityLabel(String(localized: "Upgrade to add more countdowns"))
-                    } else {
-                        Button(role: .confirm) {
-                            saveAndDismiss()
-                        } label: {
-                            Image(systemName: "plus")
-                                .foregroundStyle(.white)
-                        }
-                        .disabled(trimmedTitle.isEmpty)
                     }
                 }
 
@@ -1318,7 +1381,9 @@ struct CountdownDetailsView: View {
     }
 
     /// Add button shown in place of the more menu on the Space page:
-    /// saves a note or photos into the space.
+    /// saves a note or photos into the space. At the bottom, Face ID for
+    /// the space: set up the first time, then a toggle that turns it off
+    /// once Face ID confirms.
     private var spaceAddMenu: some View {
         Menu {
             Section(String(localized: "Add New")) {
@@ -1336,8 +1401,82 @@ struct CountdownDetailsView: View {
                     Label(String(localized: "Images"), systemImage: "photo")
                 }
             }
+
+            if let biometry = SpaceLock.biometry {
+                Divider()
+
+                if isSpaceLockEnabled {
+                    Toggle(isOn: spaceLockBinding) {
+                        Label(biometry.name, systemImage: biometry.systemImage)
+                    }
+                } else {
+                    Button {
+                        setUpSpaceLock()
+                    } label: {
+                        Label(String(format: String(localized: "Set Up %@"), biometry.name), systemImage: biometry.systemImage)
+                    }
+                }
+            }
         } label: {
             Image(systemName: "plus")
+        }
+    }
+
+    /// The Face ID toggle in the add menu once the Space is locked. It
+    /// stays on until `turnOffSpaceLock()` gets past Face ID; turning it on
+    /// goes through `setUpSpaceLock()`.
+    private var spaceLockBinding: Binding<Bool> {
+        Binding(
+            get: {
+                isSpaceLockEnabled
+            },
+            set: { isOn in
+                guard !isOn else { return }
+                turnOffSpaceLock()
+            }
+        )
+    }
+
+    /// Takes the Face ID lock off the Space, from the add menu's toggle.
+    private func turnOffSpaceLock() {
+        guard let original else { return }
+        triggerHaptic()
+        Task {
+            guard await SpaceLock.turnOff() else { return }
+            CountdownSpaceStore.shared.setLocked(false, for: original.id)
+        }
+    }
+
+    /// Locks the Space with Face ID, from the add menu. It stays open until
+    /// it is next left, since Face ID has just recognised the user.
+    private func setUpSpaceLock() {
+        guard let original else { return }
+        triggerHaptic()
+        Task {
+            switch await SpaceLock.setUp() {
+            case .locked:
+                isSpaceUnlocked = true
+                CountdownSpaceStore.shared.setLocked(true, for: original.id)
+            case .cancelled:
+                break
+            case .unavailable(let issue):
+                spaceLockIssue = issue
+            }
+        }
+    }
+
+    /// Asks for Face ID to open the locked Space: when the pager comes to
+    /// rest on it, and from the Unlock button on its locked page.
+    private func unlockSpace() {
+        guard isSpaceLocked, !isUnlockingSpace else { return }
+        isUnlockingSpace = true
+        Task {
+            let isUnlocked = await SpaceLock.unlock()
+            isUnlockingSpace = false
+            guard isUnlocked else { return }
+            withAnimation(.spring()) {
+                isSpaceUnlocked = true
+            }
         }
     }
 
