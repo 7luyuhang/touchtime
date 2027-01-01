@@ -33,8 +33,6 @@ struct SunriseSunsetSheet: View {
     /// The details keep to a column this wide, centered, while their bar
     /// spans the pane, as the list's does.
     var columnWidth: CGFloat? = nil
-    /// Opens at the large detent, with no medium detent to shrink to.
-    let largeDetentOnly: Bool
     /// Called with the sticky time card's bottom, in global coordinates,
     /// whenever it moves. The sky HomeView draws behind the detail pane stops
     /// its clouds there.
@@ -69,7 +67,6 @@ struct SunriseSunsetSheet: View {
     @State private var showSunCompass = false // Track sun compass presentation
     @State private var shownWeatherInstrument: WeatherInstrument? // Track wind, UV index and pressure sheets
     @State private var cityShareData: CityShareData? // Track share as image presentation
-    @State private var currentDetent: PresentationDetent // Track current sheet size
     @State private var showsResetButton: Bool // Track scrolled time, for the reset button
     @State private var showMoonPhaseView = false // Track moon phase view navigation
     @State private var showWidgetIntroSheet = false // Track widget intro sheet
@@ -83,9 +80,7 @@ struct SunriseSunsetSheet: View {
     @State private var isMoonPhasesExpanded = false // Track upcoming phases expansion
     @State private var astronomyDayCacheKey: String = ""
     /// The bottom of the sticky time card, in global coordinates, which the
-    /// sky's clouds stop at. Nil until the card is first laid out; it stays
-    /// put at the medium detent, which drops the card, as the sky is hidden
-    /// there.
+    /// sky's clouds stop at. Nil until the card is first laid out.
     @State private var timeCardBottom: CGFloat?
     /// The camera the sheet turns into at a tap on the camera button in its
     /// bottom bar. The sticky time card then moves to the middle of the sheet.
@@ -99,7 +94,6 @@ struct SunriseSunsetSheet: View {
         timeOffset: TimeInterval,
         splitAxis: Axis? = nil,
         columnWidth: CGFloat? = nil,
-        largeDetentOnly: Bool = false,
         onTimeCardBottomChanged: @escaping (CGFloat) -> Void = { _ in },
         onCameraOpened: @escaping () -> Void = { },
         onTimeCardTap: @escaping () -> Void
@@ -111,11 +105,9 @@ struct SunriseSunsetSheet: View {
         self.timeOffset = timeOffset
         self.splitAxis = splitAxis
         self.columnWidth = columnWidth
-        self.largeDetentOnly = largeDetentOnly
         self.onTimeCardBottomChanged = onTimeCardBottomChanged
         self.onCameraOpened = onCameraOpened
         self.onTimeCardTap = onTimeCardTap
-        _currentDetent = State(initialValue: largeDetentOnly ? .large : .medium)
         _showsResetButton = State(initialValue: timeOffset != 0)
     }
 
@@ -136,11 +128,6 @@ struct SunriseSunsetSheet: View {
     /// height alone would make them, so a few more show across it.
     static let cloudScale: CGFloat = 0.7
 
-    // Large detent layout: sticky time section and full-sheet sky
-    private var isExpanded: Bool {
-        isEmbedded || currentDetent == .large
-    }
-    
     // Computed properties to get weather data directly from weatherManager
     private var currentWeather: CurrentWeather? {
         weatherManager.weatherData[cityIdentifier]
@@ -300,9 +287,7 @@ struct SunriseSunsetSheet: View {
         return (nextTransition, isStart, offsetHours)
     }
     
-    // At medium the sheet floats as an inset card, and switching to large drops
-    // its bottom edge to the screen's. The sky stays in place, transparent, and
-    // fades in once that's mostly done, so the drop happens on the glass.
+    /// The city's sky, behind the whole sheet.
     @ViewBuilder
     private var sheetSkyBackground: some View {
         if showSkyDot && !isEmbedded {
@@ -318,21 +303,26 @@ struct SunriseSunsetSheet: View {
                 cloudsBottom: timeCardBottom,
                 appliesCardChrome: false
             )
-            // Its clouds needn't drift while it's transparent
-            .weatherPaused(currentDetent != .large)
-            .animation(skyFadeAnimation) { sky in
-                sky.opacity(currentDetent == .large ? 1 : 0)
-            }
             .allowsHitTesting(false)
             .ignoresSafeArea()
         }
     }
 
-    // Fades out quickly on the way back, before the sheet floats again
-    private var skyFadeAnimation: Animation {
-        currentDetent == .large
-            ? .easeInOut(duration: 0.35).delay(0.15)
-            : .easeOut(duration: 0.15)
+    /// Snow out of the sky, over the top half of the screen, in flakes as near
+    /// as `nearness`.
+    @ViewBuilder
+    private func snow(nearness: ClosedRange<Double>) -> some View {
+        if showSkyDot && !camera.isOn {
+            SnowFallView(
+                sky: SkyColorGradient(
+                    date: currentDate.addingTimeInterval(timeOffset),
+                    timeZoneIdentifier: cityIdentifier,
+                    weatherCondition: weatherConditionForSky
+                ),
+                nearness: nearness
+            )
+            .ignoresSafeArea()
+        }
     }
 
     private var sunCompassButton: some View {
@@ -446,24 +436,6 @@ struct SunriseSunsetSheet: View {
                             .transition(.blurReplace())
                     }
 
-                    // Next DST change, for cities that observe DST
-                    if let dst = dstInfo, let transitionDate = dst.transitionDate {
-                        DSTCard(
-                            isStart: dst.isStart,
-                            transitionDate: transitionDate,
-                            offsetHours: dst.offsetHours,
-                            dateFormat: dateFormat,
-                            showsDSTSheet: $showDSTSheet
-                        )
-                        // Zoom sources only clip to rounded rectangles; this
-                        // one rounds like the card
-                        .matchedTransitionSource(id: Self.dstZoomSourceID, in: dstZoomNamespace) { source in
-                            source.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 16)
-                    }
-
                     // Weather section - only show if weather is enabled in settings
                     if showWeather {
                         WeatherSection(
@@ -488,7 +460,6 @@ struct SunriseSunsetSheet: View {
                             goldenHourStart: eveningGoldenHour?.start,
                             goldenHourEnd: eveningGoldenHour?.end,
                             isWeatherClear: isWeatherClear,
-                            headerTopPadding: (showWeather && (currentWeather != nil || weatherLoadAttempted)) || dstInfo != nil || isExpanded ? 24 : 8,
                             currentDate: currentDate,
                             timeOffset: timeOffset,
                             dateFormat: dateFormat,
@@ -513,40 +484,58 @@ struct SunriseSunsetSheet: View {
                         }
                     }
 
-                    // The city's season, and all four at a tap, set apart
-                    // from the moon's cards
-                    if let currentSeason = seasonPeriods.first {
-                        ScrollViewReader { scrollProxy in
-                            VStack {
-                                SeasonCard(
-                                    period: currentSeason,
-                                    dateFormat: dateFormat,
-                                    isExpanded: $isSeasonsExpanded,
-                                    onExpand: { revealsAllSeasons = true }
-                                )
-
-                                if isSeasonsExpanded {
-                                    SeasonsRow(periods: seasonPeriods, dateFormat: dateFormat)
-                                        .transition(.blurReplace())
-                                }
+                    // The next DST change, for cities that observe DST, over
+                    // the city's season, and all four at a tap: one section,
+                    // set apart from the moon's cards
+                    VStack {
+                        if let dst = dstInfo, let transitionDate = dst.transitionDate {
+                            DSTCard(
+                                isStart: dst.isStart,
+                                transitionDate: transitionDate,
+                                offsetHours: dst.offsetHours,
+                                dateFormat: dateFormat,
+                                showsDSTSheet: $showDSTSheet
+                            )
+                            // Zoom sources only clip to rounded rectangles;
+                            // this one rounds like the card
+                            .matchedTransitionSource(id: Self.dstZoomSourceID, in: dstZoomNamespace) { source in
+                                source.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                             }
-                            .padding(.horizontal, 16)
-                            .id(Self.seasonsScrollID)
-                            // Low on the screen, all four would open below the
-                            // fold. Scrolled to, only as far as it takes to
-                            // show them, once they're laid out.
-                            .onGeometryChange(for: CGFloat.self) { proxy in
-                                proxy.size.height
-                            } action: { _ in
-                                guard revealsAllSeasons else { return }
-                                revealsAllSeasons = false
-                                withAnimation(.snappy(duration: 0.50)) {
-                                    scrollProxy.scrollTo(Self.seasonsScrollID)
+                        }
+
+                        if let currentSeason = seasonPeriods.first {
+                            ScrollViewReader { scrollProxy in
+                                VStack {
+                                    SeasonCard(
+                                        period: currentSeason,
+                                        dateFormat: dateFormat,
+                                        isExpanded: $isSeasonsExpanded,
+                                        onExpand: { revealsAllSeasons = true }
+                                    )
+
+                                    if isSeasonsExpanded {
+                                        SeasonsRow(periods: seasonPeriods, dateFormat: dateFormat)
+                                            .transition(.blurReplace())
+                                    }
+                                }
+                                .id(Self.seasonsScrollID)
+                                // Low on the screen, all four would open below
+                                // the fold. Scrolled to, only as far as it
+                                // takes to show them, once they're laid out.
+                                .onGeometryChange(for: CGFloat.self) { proxy in
+                                    proxy.size.height
+                                } action: { _ in
+                                    guard revealsAllSeasons else { return }
+                                    revealsAllSeasons = false
+                                    withAnimation(.snappy(duration: 0.50)) {
+                                        scrollProxy.scrollTo(Self.seasonsScrollID)
+                                    }
                                 }
                             }
                         }
-                        .padding(.top, 24)
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 24)
 
                     // Dots world map with the current city highlighted
                     // and the solar terminator curve for the shown time
@@ -558,7 +547,6 @@ struct SunriseSunsetSheet: View {
                         .padding(.top)
                         .padding(.bottom)
                 }
-                .animation(.bouncy(), value: currentDetent)
                 // The column is laid out inside the scroll view, which spans
                 // the pane so its top edge effect does too, rather than
                 // ending at the column's sides in hard edges over the sky
@@ -574,34 +562,34 @@ struct SunriseSunsetSheet: View {
             // Over the details, under the time card
             .detailsCameraFeed(camera)
             .safeAreaInset(edge: .top, spacing: 0) {
-                Group {
-                    if isExpanded {
-                        timeCard
-                            // To the middle of the sheet over the camera
-                            .detailsCameraTimeCard(camera)
-                            .padding(.horizontal, 16)
-                            .frame(maxWidth: columnWidth)
-                            // Beside the list, level with its first card
-                            // (the list starts 24pt down)
-                            .padding(.top, isEmbedded ? 24 : 8)
-                            // Kept while the card is out of sight, behind
-                            // another tab: back on screen in the same place,
-                            // it isn't reported again
-                            .onGeometryChange(for: CGFloat.self) { proxy in
-                                proxy.frame(in: .global).maxY
-                            } action: { bottom in
-                                timeCardBottom = bottom
-                                onTimeCardBottomChanged(bottom)
-                            }
-                            .transition(.blurReplace())
+                timeCard
+                    // To the middle of the sheet over the camera
+                    .detailsCameraTimeCard(camera)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: columnWidth)
+                    // Beside the list, level with its first card
+                    // (the list starts 24pt down)
+                    .padding(.top, isEmbedded ? 24 : 8)
+                    // Kept while the card is out of sight, behind another tab:
+                    // back on screen in the same place, it isn't reported again
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.frame(in: .global).maxY
+                    } action: { bottom in
+                        timeCardBottom = bottom
+                        onTimeCardBottomChanged(bottom)
                     }
-                }
-                .animation(.bouncy(), value: currentDetent)
             }
             // The time card's way to the middle of the sheet is measured here
             .detailsCameraPage(camera)
             .background {
                 sheetSkyBackground
+                // Most of the flakes fall behind the details, and behind the
+                // time card they settle on
+                snow(nearness: 0...0.6)
+            }
+            // The nearest few fall in front
+            .overlay {
+                snow(nearness: 0.6...1)
             }
             // Beside the list the stack still reserves a vertical bar's width
             // at its trailing edge, though the system draws that bar at the
@@ -648,16 +636,6 @@ struct SunriseSunsetSheet: View {
                 update.disablesAnimations = true
                 withTransaction(update) {
                     showsResetButton = newValue != 0
-                }
-            }
-            .onChange(of: currentDetent) { oldValue, newValue in
-                // The camera button has had its own
-                if newValue == .large && hapticEnabled && !camera.isOn {
-                    UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
-                }
-                // The camera is the large sheet's alone
-                if newValue != .large {
-                    camera.close()
                 }
             }
             .toolbar {
@@ -806,29 +784,18 @@ struct SunriseSunsetSheet: View {
                 CityShareAsImageView(share: share)
             }
         }
-        // The camera is the large detent's alone, and holds the sheet there.
-        // Set outside the stack: from inside it, the sheet sets off at its
-        // large size and shrinks to the medium one on its way up. Until it
-        // lands, iOS 27 then lays the page out short of the sheet's bottom,
-        // and the blur behind the bottom bar floats up with the page's end.
-        .presentationDetents(largeDetentOnly || camera.isOn ? [.large] : [.medium, .large], selection: $currentDetent)
-        .detailsCameraSheet(camera) {
-            // From the medium detent, it has taken the sheet to the large one.
-            // Unanimated, the place the time card takes at the top would push
-            // the details down at once, still on their way out.
-            withAnimation(.bouncy()) {
-                currentDetent = .large
-            }
-            onCameraOpened()
-        }
+        .presentationDetents([.large])
+        .detailsCameraSheet(camera, onOpen: onCameraOpened)
     }
 }
 
 /// The sticky time card as a button. Its glass already answers a press, so
-/// the style adds nothing of its own, where the plain one would dim the card.
+/// the style adds nothing of its own, where the plain one would dim the card,
+/// and only tells the card.
 private struct TimeCardButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .environment(\.isTimeCardPressed, configuration.isPressed)
     }
 }
 

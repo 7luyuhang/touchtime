@@ -148,10 +148,16 @@ struct DotsWorldMapLayout {
         )
     }
 
+    /// The largest a plain land dot gets: on a map as wide as the details
+    /// sheet on the open iPhone Duo, about 600pt, 55% of a cell would be
+    /// over 4.5pt. A phone's map, or a widget's, has smaller dots anyway.
+    static let maximumDotDiameter: CGFloat = 3.6
+
     /// Diameter of a plain land dot: 55% of the cell's shorter side, so dots
-    /// stay round and never touch when the cells aren't square.
+    /// stay round and never touch when the cells aren't square, up to
+    /// `maximumDotDiameter`.
     var dotDiameter: CGFloat {
-        min(cellSize.width, cellSize.height) * 0.55
+        min(min(cellSize.width, cellSize.height) * 0.55, Self.maximumDotDiameter)
     }
 
     func cellRect(column: Int, row: Int) -> CGRect {

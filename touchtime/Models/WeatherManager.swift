@@ -81,8 +81,11 @@ class WeatherManager: ObservableObject {
         return Array(forecast.filter { $0.date >= currentHourStart }.prefix(24))
     }
     
-    // Track in-flight fetches to avoid duplicate network requests
-    private var inFlightFetches: Set<String> = []
+    // Track in-flight fetches to avoid duplicate network requests: whoever
+    // asks for a city already on its way waits for that fetch
+    private var inFlightFetches: [String: Task<Void, Never>] = [:]
+    // Whether weather came in that the widgets don't have yet
+    private var hasUnsyncedConditions = false
     private var inFlightForecastHoursFetches: Set<String> = []
     private var isFetchingLiveWind = false
     
@@ -116,47 +119,62 @@ class WeatherManager: ObservableObject {
             return
         }
         
-        // Skip if already fetching this city
-        guard !inFlightFetches.contains(timeZoneIdentifier) else { return }
-        inFlightFetches.insert(timeZoneIdentifier)
-        defer { inFlightFetches.remove(timeZoneIdentifier) }
+        await fetchWeather(for: timeZoneIdentifier, at: location).value
+    }
+
+    // Fetches a city's weather, unless it's already on its way, and shows it
+    // as soon as it's in. Not the caller's task, so a view that goes away, or
+    // moves on to other cities, doesn't cancel the fetch.
+    private func fetchWeather(for timeZoneIdentifier: String, at location: CLLocation) -> Task<Void, Never> {
+        if let fetch = inFlightFetches[timeZoneIdentifier] { return fetch }
         
         isLoading = true
         weatherError = nil
         
-        do {
-            let weather = try await weatherService.weather(for: location)
-            self.weatherData[timeZoneIdentifier] = weather.currentWeather
-            
-            // Get today's daily weather
-            if let todayWeather = weather.dailyForecast.first {
-                self.dailyWeatherData[timeZoneIdentifier] = todayWeather
+        let fetch = Task {
+            do {
+                let weather = try await weatherService.weather(for: location)
+                weatherData[timeZoneIdentifier] = weather.currentWeather
+                
+                // Get today's daily weather
+                let dailyWeather = weather.dailyForecast.first
+                if let dailyWeather {
+                    dailyWeatherData[timeZoneIdentifier] = dailyWeather
+                }
+                
+                // Get weekly forecast (up to 10 days)
+                let weeklyForecast = Array(weather.dailyForecast.prefix(10))
+                weeklyWeatherData[timeZoneIdentifier] = weeklyForecast
+                
+                // Get hourly forecast (next 24 hours)
+                let hourlyForecast = upcomingHours(from: weather.hourlyForecast)
+                hourlyWeatherData[timeZoneIdentifier] = hourlyForecast
+                
+                // Also set currentWeather if it's the system timezone
+                if timeZoneIdentifier == TimeZone.current.identifier {
+                    currentWeather = weather.currentWeather
+                }
+                
+                // Update cache
+                weatherCache[timeZoneIdentifier] = (weather.currentWeather, dailyWeather, weeklyForecast, hourlyForecast, Date())
+                hasUnsyncedConditions = true
+                
+            } catch {
+                weatherError = error
+                print("Failed to fetch weather for \(timeZoneIdentifier): \(error)")
             }
             
-            // Get weekly forecast (up to 10 days)
-            let weeklyForecast = Array(weather.dailyForecast.prefix(10))
-            self.weeklyWeatherData[timeZoneIdentifier] = weeklyForecast
+            inFlightFetches[timeZoneIdentifier] = nil
+            isLoading = !inFlightFetches.isEmpty
             
-            // Get hourly forecast (next 24 hours)
-            let hourlyForecast = upcomingHours(from: weather.hourlyForecast)
-            self.hourlyWeatherData[timeZoneIdentifier] = hourlyForecast
-            
-            // Also set currentWeather if it's the system timezone
-            if timeZoneIdentifier == TimeZone.current.identifier {
-                self.currentWeather = weather.currentWeather
+            // One write for all the cities fetched side by side
+            if !isLoading, hasUnsyncedConditions {
+                hasUnsyncedConditions = false
+                syncConditionsToWidget()
             }
-            
-            // Update cache
-            let dailyWeather = weather.dailyForecast.first
-            weatherCache[cacheKey] = (weather.currentWeather, dailyWeather, weeklyForecast, hourlyForecast, Date())
-            syncConditionsToWidget()
-            
-        } catch {
-            self.weatherError = error
-            print("Failed to fetch weather for \(timeZoneIdentifier): \(error)")
         }
-        
-        isLoading = false
+        inFlightFetches[timeZoneIdentifier] = fetch
+        return fetch
     }
 
     // Every hour of the forecast's days, from the city's midnight today, for
@@ -219,11 +237,13 @@ class WeatherManager: ObservableObject {
         }
     }
     
-    // Batch fetch weather for multiple cities - reduces @Published update notifications
+    // Get weather for multiple cities: all that's cached in one @Published
+    // update, and the rest fetched side by side, each city showing as soon as
+    // its own weather is in
     func getWeatherForCities(_ identifiers: [String]) async {
         // Separate cached vs needs-fetch
         var cachedResults: [(id: String, weather: CurrentWeather, daily: DayWeather?, weekly: [DayWeather], hourly: [HourWeather])] = []
-        var toFetch: [(id: String, location: CLLocation)] = []
+        var fetches: [Task<Void, Never>] = []
         
         for id in identifiers {
             if let cached = weatherCache[id],
@@ -231,9 +251,8 @@ class WeatherManager: ObservableObject {
                 // Already have fresh data in @Published - skip entirely
                 if weatherData[id] != nil { continue }
                 cachedResults.append((id, cached.weather, cached.daily, cached.weekly, cached.hourly))
-            } else if !inFlightFetches.contains(id),
-                      let location = getLocation(for: id) {
-                toFetch.append((id, location))
+            } else if let location = getLocation(for: id) {
+                fetches.append(fetchWeather(for: id, at: location))
             }
         }
         
@@ -255,53 +274,9 @@ class WeatherManager: ObservableObject {
             hourlyWeatherData = newHourlyData
         }
         
-        guard !toFetch.isEmpty else { return }
-        
-        // Mark all as in-flight
-        for item in toFetch { inFlightFetches.insert(item.id) }
-        defer { for item in toFetch { inFlightFetches.remove(item.id) } }
-        
-        isLoading = true
-        
-        // Fetch all in sequence, collect results, then apply at once
-        var fetchedResults: [(id: String, current: CurrentWeather, daily: DayWeather?, weekly: [DayWeather], hourly: [HourWeather])] = []
-        
-        for item in toFetch {
-            do {
-                let weather = try await weatherService.weather(for: item.location)
-                let daily = weather.dailyForecast.first
-                let weekly = Array(weather.dailyForecast.prefix(10))
-                let hourly = upcomingHours(from: weather.hourlyForecast)
-                weatherCache[item.id] = (weather.currentWeather, daily, weekly, hourly, Date())
-                fetchedResults.append((item.id, weather.currentWeather, daily, weekly, hourly))
-            } catch {
-                print("Failed to fetch weather for \(item.id): \(error)")
-            }
+        for fetch in fetches {
+            await fetch.value
         }
-        
-        // Apply all fetched results at once to minimize @Published notifications
-        if !fetchedResults.isEmpty {
-            var newWeatherData = weatherData
-            var newDailyData = dailyWeatherData
-            var newWeeklyData = weeklyWeatherData
-            var newHourlyData = hourlyWeatherData
-            for item in fetchedResults {
-                newWeatherData[item.id] = item.current
-                if let daily = item.daily { newDailyData[item.id] = daily }
-                newWeeklyData[item.id] = item.weekly
-                newHourlyData[item.id] = item.hourly
-                if item.id == TimeZone.current.identifier {
-                    currentWeather = item.current
-                }
-            }
-            weatherData = newWeatherData
-            dailyWeatherData = newDailyData
-            weeklyWeatherData = newWeeklyData
-            hourlyWeatherData = newHourlyData
-            syncConditionsToWidget()
-        }
-        
-        isLoading = false
     }
 
     // Re-fetch every city shown so far whose weather has outlived the cache

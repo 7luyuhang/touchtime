@@ -43,7 +43,9 @@ nonisolated enum AppleWatchPreviewScreen: CaseIterable {
 struct AppleWatchMockupView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("hapticEnabled") private var hapticEnabled = true
-    @State private var scene: SCNScene?
+    // Loaded as the sheet opens and let go of as it closes: the model and its
+    // textures take up tens of megabytes, too much to hold on to for one page.
+    @State private var watch: PreparedWatch?
     @State private var loadFailed = false
     @State private var entranceHasStarted = false
     private let onScreenChange: (AppleWatchPreviewScreen) -> Void
@@ -52,15 +54,11 @@ struct AppleWatchMockupView: View {
         self.onScreenChange = onScreenChange
     }
 
-    static func preload() async {
-        await AppleWatchSceneCache.shared.preload()
-    }
-
     var body: some View {
         ZStack {
-            if let scene {
+            if let watch {
                 AppleWatchSceneView(
-                    scene: scene,
+                    scene: watch.scene,
                     reduceMotion: reduceMotion,
                     hapticEnabled: hapticEnabled,
                     onScreenChange: onScreenChange
@@ -82,9 +80,9 @@ struct AppleWatchMockupView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Apple Watch showing TouchTime world clocks and time adjustment"))
         .task {
-            guard scene == nil else { return }
+            guard watch == nil else { return }
             do {
-                scene = try await AppleWatchSceneCache.shared.makeScene()
+                watch = try await PreparedWatch.load()
             } catch is CancellationError {
                 // Dismissal can cancel the task while the USDZ is decoding.
             } catch {
@@ -94,65 +92,33 @@ struct AppleWatchMockupView: View {
     }
 }
 
-/// One preparation job shared by both entry points. Geometry and materials
-/// stay cached; each sheet gets its own nodes for entrance and drag animations.
-@MainActor
-private final class AppleWatchSceneCache {
-    static let shared = AppleWatchSceneCache()
-    private var preparationTask: Task<PreparedScene, Error>?
+/// The watch's scene, already drawn once, so its entrance starts smoothly.
+private struct PreparedWatch {
+    let scene: SCNScene
+    // Retain the warm renderer and its GPU resources with the scene.
+    let renderer: SCNRenderer
 
-    private struct PreparedScene {
-        let scene: SCNScene
-        // Retain the warm renderer and its GPU resources with the template.
-        let renderer: SCNRenderer
-    }
-
-    func preload() async {
-        _ = try? await preparedScene()
-    }
-
-    func makeScene() async throws -> SCNScene {
-        let prepared = try await preparedScene()
+    /// Decodes and warms up off the main thread, while the sheet comes up.
+    @concurrent static func load() async throws -> PreparedWatch {
+        #if DEBUG
+        let start = CFAbsoluteTimeGetCurrent()
+        #endif
+        guard let url = Bundle.main.url(forResource: "apple-watch-series-10-titanium-gold", withExtension: "usdz") else {
+            throw WatchSceneError.missingAsset
+        }
+        let scene = try AppleWatchSceneView.configure(SCNScene(url: url))
         try Task.checkCancellation()
-        let scene = SCNScene()
-        for child in prepared.scene.rootNode.childNodes {
-            scene.rootNode.addChildNode(child.clone())
-        }
-        scene.background.contents = UIColor.clear
-        return scene
-    }
-
-    private func preparedScene() async throws -> PreparedScene {
-        if let preparationTask {
-            return try await preparationTask.value
-        }
-        let task = Task.detached(priority: .utility) {
-            #if DEBUG
-            let start = CFAbsoluteTimeGetCurrent()
-            #endif
-            guard let url = Bundle.main.url(forResource: "apple-watch-series-10-titanium-gold", withExtension: "usdz") else {
-                throw WatchSceneError.missingAsset
-            }
-            let scene = try AppleWatchSceneView.configure(SCNScene(url: url))
-            #if DEBUG
-            let decoded = CFAbsoluteTimeGetCurrent()
-            #endif
-            let renderer = AppleWatchSceneView.warmUp(scene)
-            #if DEBUG
-            let warm = CFAbsoluteTimeGetCurrent()
-            Logger(subsystem: "com.time.touchtime", category: "AppleWatchPreview").info(
-                "Preview prepared: decode/configure \(decoded - start, privacy: .public)s, GPU warm-up \(warm - decoded, privacy: .public)s"
-            )
-            #endif
-            return PreparedScene(scene: scene, renderer: renderer)
-        }
-        preparationTask = task
-        do {
-            return try await task.value
-        } catch {
-            preparationTask = nil
-            throw error
-        }
+        #if DEBUG
+        let decoded = CFAbsoluteTimeGetCurrent()
+        #endif
+        let renderer = AppleWatchSceneView.warmUp(scene)
+        #if DEBUG
+        let warm = CFAbsoluteTimeGetCurrent()
+        Logger(subsystem: "com.time.touchtime", category: "AppleWatchPreview").info(
+            "Preview prepared: decode/configure \(decoded - start, privacy: .public)s, GPU warm-up \(warm - decoded, privacy: .public)s"
+        )
+        #endif
+        return PreparedWatch(scene: scene, renderer: renderer)
     }
 }
 
@@ -209,9 +175,7 @@ private struct AppleWatchSceneView: UIViewRepresentable {
         coordinator.hapticEnabled = hapticEnabled
         coordinator.onScreenChange = onScreenChange
         coordinator.rotationNode = scene.rootNode.childNode(withName: Self.rotationNodeName, recursively: true)
-        if let display = scene.rootNode.childNode(withName: Self.displayNodeName, recursively: true) {
-            coordinator.attachScreen(display)
-        }
+        coordinator.displayNode = scene.rootNode.childNode(withName: Self.displayNodeName, recursively: true)
         let pan = UIPanGestureRecognizer(target: coordinator, action: #selector(Coordinator.handlePan(_:)))
         pan.maximumNumberOfTouches = 1
         pan.delegate = coordinator
@@ -228,8 +192,8 @@ private struct AppleWatchSceneView: UIViewRepresentable {
             watch.scale = SCNVector3(0.85, 0.85, 0.85)
         }
 
-        // The shared cache has already drawn resting and entrance poses. Prepare
-        // this view's resources before starting its independent entrance.
+        // Loading has already drawn the resting and entrance poses. Prepare this
+        // view's resources before starting its entrance.
         view.prepare([scene]) { [weak view, weak coordinator] _ in
             DispatchQueue.main.async {
                 guard let view, view.scene != nil, let coordinator else { return }
@@ -315,16 +279,6 @@ private struct AppleWatchSceneView: UIViewRepresentable {
         // Whether the incoming slot, rather than the diffuse one, holds the
         // screenshot on screen; each change of view fades the hidden slot in.
         private var showsIncomingScreen = false
-
-        func attachScreen(_ display: SCNNode) {
-            // Clones share geometry and materials with the cached template, so
-            // switching screenshots needs this view's own copies.
-            guard let geometry = display.geometry?.copy() as? SCNGeometry,
-                  let material = geometry.firstMaterial?.copy() as? SCNMaterial else { return }
-            geometry.materials = [material]
-            display.geometry = geometry
-            displayNode = display
-        }
 
         /// Rendering stops only once the entrance, any drag and its reset, and
         /// any screen fade have all finished, so none of them freezes another.

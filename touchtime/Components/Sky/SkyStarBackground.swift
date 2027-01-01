@@ -23,6 +23,10 @@ struct SkyBackgroundView: View {
     /// them; cards, Home's rows and the details' time card among them, stay
     /// clear.
     var showClouds: Bool = false
+    /// When true, snow falls through the sky, as through a card, whenever
+    /// `weatherCondition` is a snowy one. Only Home's rows show it: in a city's
+    /// details, snow falls around the time card instead.
+    var showSnow: Bool = false
     /// When non-nil, the weather shaders are rendered as a single static frame
     /// at the given elapsed time. Used by `ImageRenderer` snapshots since
     /// `TimelineView` animations don't run during rendering.
@@ -118,6 +122,12 @@ struct SkyBackgroundView: View {
             }
         }
         .rainFallEffect(intensity: rainIntensity, staticElapsed: staticWeatherElapsed)
+        // Over the rain's shader, which can't draw the flakes' layers
+        .overlay {
+            if showSnow {
+                SnowFallView(sky: gradient, isInFrame: true)
+            }
+        }
     }
 
     @ViewBuilder

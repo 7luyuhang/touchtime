@@ -482,10 +482,9 @@ struct EarthView: View {
         // Fetch weather for sky gradient (rain-aware)
         .task(id: "\(showSkyDot)-\(showWeather)") {
             if showSkyDot && showWeather {
-                await weatherManager.getWeather(for: TimeZone.current.identifier)
-                for clock in worldClocks {
-                    await weatherManager.getWeather(for: clock.cityIdentifier)
-                }
+                await weatherManager.getWeatherForCities(
+                    [TimeZone.current.identifier] + worldClocks.map(\.cityIdentifier)
+                )
             }
         }
         .onDisappear {
@@ -559,7 +558,6 @@ struct EarthView: View {
                     cityIdentifier: city.cityIdentifier,
                     initialDate: currentDate,
                     timeOffset: timeOffset,
-                    largeDetentOnly: true,
                     onTimeCardTap: { showFocusTime = true }
                 )
                 // Before Focus Time, whose own weather keeps moving

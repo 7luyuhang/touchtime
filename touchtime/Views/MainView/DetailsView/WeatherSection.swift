@@ -8,8 +8,9 @@
 import SwiftUI
 import WeatherKit
 
-/// Current conditions, the coming days' forecast, precipitation, wind, UV
-/// index and pressure, or a note when the weather couldn't be loaded.
+/// Current conditions, the coming days' forecast, precipitation, the
+/// feels-like temperature, wind, UV index and pressure, or a note when the
+/// weather couldn't be loaded.
 struct WeatherSection: View {
     let weather: CurrentWeather?
     let dailyWeather: DayWeather?
@@ -30,6 +31,11 @@ struct WeatherSection: View {
     // Today's precipitation chance, rounded to whole percent
     private var precipitationChancePercent: Int {
         Int(((dailyWeather?.precipitationChance ?? 0) * 100).rounded())
+    }
+
+    // The next 12 hours, which the precipitation card charts
+    private var precipitationHours: [HourWeather] {
+        Array(hourlyWeather.prefix(12))
     }
 
     private var showsHourlyForecast: Bool {
@@ -76,12 +82,24 @@ struct WeatherSection: View {
                     .transition(.blurReplace())
                 }
 
-                // Precipitation section (expandable), hidden when chance is 0%
-                if isExpanded && !hourlyWeather.isEmpty && precipitationChancePercent > 0 {
-                    PrecipitationCard(hourlyWeather: hourlyWeather, chancePercent: precipitationChancePercent)
+                // Precipitation section (expandable), hidden when none is forecast
+                // over its hours
+                if isExpanded && precipitationHours.contains(where: { $0.precipitationAmount.value > 0 }) {
+                    PrecipitationCard(
+                        hours: precipitationHours,
+                        dailyChancePercent: precipitationChancePercent,
+                        currentDate: currentDate
+                    )
                         .padding(.horizontal, 16)
                         .transition(.blurReplace())
                 }
+
+                // Feels like section
+                FeelsLikeCard(
+                    temperature: weather.temperature,
+                    apparentTemperature: weather.apparentTemperature
+                )
+                .padding(.horizontal, 16)
 
                 // Wind section
                 WindCard(

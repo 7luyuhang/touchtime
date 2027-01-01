@@ -231,22 +231,38 @@ extension WeatherCondition {
         rainIntensity > 0
     }
 
+    // Approximate snow intensity in [0, 1] for the falling snow, and for how
+    // deep it lies. Returns 0 for non-snowy conditions, and for those where
+    // the snow comes with rain, which show the rain.
+    var snowIntensity: Double {
+        switch self {
+        case .flurries, .sunFlurries:
+            return 0.35
+        case .snow, .blowingSnow:
+            return 0.7
+        case .heavySnow, .blizzard:
+            return 1.0
+        default:
+            return 0
+        }
+    }
+
     // Approximate share of the sky under cloud in [0, 1] for the cloud shader.
-    // Returns 0 for conditions that aren't named for their cloud or rain.
+    // Returns 0 for conditions that aren't named for their cloud, rain or snow.
     var cloudCover: Float {
         switch self {
         case .partlyCloudy:
             return 0.3
-        case .sunShowers:
+        case .sunShowers, .sunFlurries:
             // Showers out of a sky that still lets the sun through
             return 0.45
         case .mostlyCloudy, .isolatedThunderstorms, .scatteredThunderstorms:
             return 0.6
-        case .drizzle, .freezingDrizzle:
+        case .drizzle, .freezingDrizzle, .flurries:
             return 0.8
-        case .cloudy, .rain, .freezingRain, .sleet, .wintryMix:
+        case .cloudy, .rain, .freezingRain, .sleet, .wintryMix, .snow, .blowingSnow:
             return 0.88
-        case .heavyRain, .thunderstorms, .strongStorms, .hurricane, .tropicalStorm:
+        case .heavyRain, .thunderstorms, .strongStorms, .hurricane, .tropicalStorm, .heavySnow, .blizzard:
             return 0.95
         default:
             return 0

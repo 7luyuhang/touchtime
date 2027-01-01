@@ -11,9 +11,15 @@
 //  Screen modes the cover is desaturated with the rest of the widget
 //  unless the edit-widget toggle keeps it in full colour.
 //
+//  Show as Full Screen lays the countdown out as its details on Apple Watch,
+//  with the count and title along the bottom. A photo cover fills the
+//  widget, blurring and fading into its own colour down there; an emoji
+//  cover's colour fills it, with the emoji top-left.
+//
 
 import WidgetKit
 import SwiftUI
+import CoreText
 
 // MARK: - Timeline
 
@@ -26,6 +32,7 @@ struct CountdownWidgetEntry: TimelineEntry {
         /// Set while the countdown is paused: the count holds as of this
         /// date instead of following the entry's date.
         let pausedAt: Date?
+        let isRepeating: Bool
         let emoji: String?
         let photoData: Data?
         /// How the photo is framed in the badge; nil shows it centred.
@@ -40,6 +47,9 @@ struct CountdownWidgetEntry: TimelineEntry {
     /// Edit-widget toggle: keep the cover in colour in the Clear and Tinted
     /// Home Screen modes instead of desaturating it with the rest of the widget.
     let showCoverInFullColor: Bool
+    /// Edit-widget toggle: fill the widget with the cover, laid out like the
+    /// countdown's details on Apple Watch.
+    let showCoverFullScreen: Bool
 }
 
 struct CountdownWidgetProvider: AppIntentTimelineProvider {
@@ -58,13 +68,14 @@ struct CountdownWidgetProvider: AppIntentTimelineProvider {
     private func makeEntry(
         for item: CountdownItem?,
         date: Date,
-        showCoverInFullColor: Bool
+        configuration: CountdownWidgetIntent
     ) -> CountdownWidgetEntry {
         let countdown = item.map {
             CountdownWidgetEntry.Countdown(
                 title: $0.title,
                 targetDate: $0.effectiveTargetDate(at: date),
                 pausedAt: $0.pausedAt,
+                isRepeating: $0.repeatFrequency != .never,
                 emoji: $0.emoji,
                 photoData: $0.photoData,
                 photoCrop: $0.photoCrop
@@ -74,7 +85,8 @@ struct CountdownWidgetProvider: AppIntentTimelineProvider {
             date: date,
             countdown: countdown,
             unit: SharedWidgetStore.countdownUnit(),
-            showCoverInFullColor: showCoverInFullColor
+            showCoverInFullColor: configuration.showCoverInFullColor,
+            showCoverFullScreen: configuration.showCoverFullScreen
         )
     }
 
@@ -89,12 +101,14 @@ struct CountdownWidgetProvider: AppIntentTimelineProvider {
                 title: String(localized: "New Year"),
                 targetDate: newYear,
                 pausedAt: nil,
+                isRepeating: true,
                 emoji: "🎆",
                 photoData: nil,
                 photoCrop: nil
             ),
             unit: SharedWidgetStore.countdownUnit(),
-            showCoverInFullColor: false
+            showCoverInFullColor: false,
+            showCoverFullScreen: false
         )
     }
 
@@ -110,7 +124,7 @@ struct CountdownWidgetProvider: AppIntentTimelineProvider {
         if item == nil, context.isPreview {
             return sampleEntry(date: now)
         }
-        return makeEntry(for: item, date: now, showCoverInFullColor: configuration.showCoverInFullColor)
+        return makeEntry(for: item, date: now, configuration: configuration)
     }
 
     func timeline(for configuration: CountdownWidgetIntent, in context: Context) async -> Timeline<CountdownWidgetEntry> {
@@ -130,7 +144,7 @@ struct CountdownWidgetProvider: AppIntentTimelineProvider {
         }
 
         let entries = dates.map {
-            makeEntry(for: item, date: $0, showCoverInFullColor: configuration.showCoverInFullColor)
+            makeEntry(for: item, date: $0, configuration: configuration)
         }
         return Timeline(entries: entries, policy: .atEnd)
     }
@@ -142,8 +156,6 @@ struct CountdownWidgetView: View {
     var entry: CountdownWidgetEntry
 
     @Environment(\.redactionReasons) private var redactionReasons
-    @Environment(\.widgetRenderingMode) private var renderingMode
-    @Environment(\.displayScale) private var displayScale
 
     // Same size as the City Time complication
     private static let badgeSize: CGFloat = 80
@@ -199,6 +211,35 @@ struct CountdownWidgetView: View {
     }
 
     var body: some View {
+        if entry.showCoverFullScreen, !redactionReasons.contains(.placeholder),
+           let countdown, let cover = fullScreenCover {
+            CountdownFullScreenView(
+                countdown: countdown,
+                cover: cover,
+                date: entry.date,
+                unit: entry.unit,
+                coverRenderingMode: coverRenderingMode
+            )
+        } else {
+            centredLayout
+        }
+    }
+
+    /// What fills the widget with Show as Full Screen on; nil for a
+    /// countdown without a cover, which keeps the centred layout.
+    private var fullScreenCover: CountdownFullScreenView.Cover? {
+        if let photoImage {
+            return .photo(photoImage)
+        }
+        if let emoji = countdown?.emoji, let emojiColor {
+            return .emoji(emoji, color: emojiColor.color)
+        }
+        return nil
+    }
+
+    /// The title on top, the cover in the centre circle, the count at the
+    /// bottom.
+    private var centredLayout: some View {
         ZStack {
             Group {
                 if redactionReasons.contains(.placeholder) {
@@ -259,19 +300,7 @@ struct CountdownWidgetView: View {
                     .fill(.clear)
 
                 if let emoji = countdown?.emoji {
-                    if renderingMode == .accented,
-                       let glyph = Self.rasterise(emoji: emoji, scale: displayScale) {
-                        // In the Clear and Tinted Home Screen modes text is
-                        // flattened to a solid silhouette (a disco ball becomes
-                        // a white disc), so hand the emoji over as an image and
-                        // let the system treat it like the cover photo:
-                        // desaturated, or in full colour with the toggle on.
-                        Image(uiImage: glyph)
-                            .widgetAccentedRenderingMode(coverRenderingMode)
-                    } else {
-                        Text(emoji)
-                            .font(.system(size: Self.emojiPointSize))
-                    }
+                    CoverEmoji(emoji: emoji, size: Self.emojiPointSize, coverRenderingMode: coverRenderingMode)
                 } else {
                     // Empty state (and a countdown saved without a cover by
                     // an app version that still allowed that)
@@ -280,21 +309,6 @@ struct CountdownWidgetView: View {
                         .foregroundStyle(.white.opacity(0.50))
                 }
             }
-        }
-    }
-
-    /// The emoji drawn with the same system font `Text` uses, at the
-    /// screen's scale so it stays crisp.
-    private static func rasterise(emoji: String, scale: CGFloat) -> UIImage? {
-        let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: emojiPointSize)]
-        let string = emoji as NSString
-        let size = string.size(withAttributes: attributes)
-        guard size.width > 0, size.height > 0 else { return nil }
-
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = scale
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            string.draw(at: .zero, withAttributes: attributes)
         }
     }
 
@@ -323,6 +337,388 @@ struct CountdownWidgetView: View {
     }
 }
 
+/// A cover emoji. In the Clear and Tinted Home Screen modes text is
+/// flattened to a solid silhouette (a disco ball becomes a white disc), so
+/// there the emoji is handed over as an image, which the system treats like
+/// the cover photo: desaturated, or in full colour with the toggle on.
+private struct CoverEmoji: View {
+    let emoji: String
+    let size: CGFloat
+    let coverRenderingMode: WidgetAccentedRenderingMode
+
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        if renderingMode == .accented, let glyph = rasterised {
+            Image(uiImage: glyph)
+                .widgetAccentedRenderingMode(coverRenderingMode)
+        } else {
+            Text(emoji)
+                .font(.system(size: size))
+        }
+    }
+
+    /// The emoji drawn with the same system font `Text` uses, at the
+    /// screen's scale so it stays crisp.
+    private var rasterised: UIImage? {
+        let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: size)]
+        let string = emoji as NSString
+        let imageSize = string.size(withAttributes: attributes)
+        guard imageSize.width > 0, imageSize.height > 0 else { return nil }
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = displayScale
+        return UIGraphicsImageRenderer(size: imageSize, format: format).image { _ in
+            string.draw(at: .zero, withAttributes: attributes)
+        }
+    }
+}
+
+// MARK: - Full Screen
+
+/// Show as Full Screen, laid out as the countdown's details are on Apple
+/// Watch: the cover fills the widget, and the count runs along the bottom
+/// above the title, with the arrow back or ahead, or the repeat or pause
+/// symbol, at its end. Down there a photo blurs and fades into its own
+/// colour, which the text reads on.
+private struct CountdownFullScreenView: View {
+    /// What fills the widget.
+    enum Cover {
+        case photo(UIImage)
+        /// The emoji's colour, as behind the app's countdown card, with the
+        /// emoji in the top-left corner.
+        case emoji(String, color: Color)
+    }
+
+    let countdown: CountdownWidgetEntry.Countdown
+    let cover: Cover
+    let date: Date
+    let unit: CountdownUnit
+    let coverRenderingMode: WidgetAccentedRenderingMode
+
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.fontResolutionContext) private var fontResolutionContext
+
+    private static let digitsFont = Font.system(size: 32, design: .rounded)
+    private static let unitSize: CGFloat = 18
+    private static let unitFont = Font.system(size: unitSize, weight: .medium, design: .rounded)
+    private static let unitSpacing: CGFloat = 2
+    private static let cornerEmojiSize: CGFloat = 36
+
+    /// The photo blurs in by steps, each radius over its stretch down the
+    /// widget, so it's smooth by the time it fades out.
+    private static let blurSteps: [(radius: CGFloat, start: CGFloat, end: CGFloat)] = [
+        (2, 0.36, 0.52),
+        (5, 0.42, 0.6),
+        (12, 0.5, 0.7),
+        (28, 0.6, 0.82),
+    ]
+    /// Where down the widget the photo fades into its colour: some of it is
+    /// left under the count, and next to none under the title.
+    private static let fadeStart: CGFloat = 0.4
+    private static let fadeEnd: CGFloat = 0.92
+    /// The most light the colour the photo fades into gives off, as relative
+    /// luminance: white text keeps a contrast of at least 5.25:1 on it.
+    private static let maxFadeLuminance = 0.15
+
+    /// Held at the pause date while paused.
+    private var count: CountdownCount {
+        unit.count(from: countdown.pausedAt ?? date, to: countdown.targetDate)
+    }
+
+    var body: some View {
+        switch cover {
+        case .photo(let photo):
+            let fade = Self.fade(of: photo)
+            details(cornerEmoji: nil)
+                .background {
+                    photoLayers(of: photo, fadingInto: fade.color, darkening: fade.darkening)
+                }
+                // Left out in the Clear and Tinted modes, where the photo
+                // fades into the system's background instead
+                .containerBackground(for: .widget) {
+                    fade.color
+                }
+        case .emoji(let emoji, let color):
+            details(cornerEmoji: emoji)
+                .containerBackground(for: .widget) {
+                    color
+                }
+        }
+    }
+
+    /// The count above the title along the bottom, with `cornerEmoji` in
+    /// the top-left corner if there is one.
+    private func details(cornerEmoji: String?) -> some View {
+        let count = self.count
+        return VStack(alignment: .leading, spacing: 0) {
+            if let cornerEmoji {
+                CoverEmoji(emoji: cornerEmoji, size: Self.cornerEmojiSize, coverRenderingMode: coverRenderingMode)
+            }
+
+            Spacer(minLength: 0)
+
+            countText(count)
+
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                // Keeps any emoji in the title shaded in the Clear and
+                // Tinted modes instead of a flattened white blob.
+                ColorEmojiText(countdown.title)
+                    .font(.system(size: 15, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                Spacer(minLength: 0)
+
+                statusSymbol(for: count)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The years, months or days to go, or gone, with the unit after them;
+    /// Today on the day itself.
+    @ViewBuilder
+    private func countText(_ count: CountdownCount) -> some View {
+        if count.value == 0 {
+            Text("Today")
+                .font(Self.digitsFont)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+        } else {
+            let digits = "\(abs(count.value))"
+            let unit = Self.unitSymbol(for: count.unit)
+            let inkInset = leadingInkInset(of: digits, before: unit)
+            HStack(alignment: .lastTextBaseline, spacing: Self.unitSpacing) {
+                Text(verbatim: digits)
+                    .font(Self.digitsFont)
+                Text(unit)
+                    .font(Self.unitFont)
+                    // Ideographs sink about a tenth of their size below the
+                    // Latin baseline, so a CJK unit is lifted onto the
+                    // digits' as a Latin one sits
+                    .baselineOffset(unit.unicodeScalars.contains { $0.properties.isIdeographic } ? Self.unitSize * 0.09 : 0)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            // The first digit's ink, rather than its box, starts at the
+            // leading edge, in line with the title; a share of the width, as
+            // the count can shrink to fit
+            .visualEffect { content, geometry in
+                content.offset(x: -inkInset * geometry.size.width)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Self.spokenCount(count))
+        }
+    }
+
+    /// The repeat symbol for a repeating countdown, pause while paused,
+    /// otherwise the arrow back once the event has happened, or ahead to it.
+    private func statusSymbol(for count: CountdownCount) -> some View {
+        let status: (symbolName: String, label: LocalizedStringKey) =
+            if countdown.isRepeating {
+                ("repeat", "Repeat")
+            } else if countdown.pausedAt != nil {
+                ("pause", "Paused")
+            } else if count.value < 0 {
+                ("arrow.left", "Happened")
+            } else {
+                ("arrow.right", "Happening")
+            }
+        return Image(systemName: status.symbolName)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .blendMode(.plusLighter)
+            .accessibilityLabel(Text(status.label))
+    }
+
+    /// The photo sharp at the top, blurring in and then fading out towards
+    /// the bottom into `fadeColor`, darkening by `darkening` as it goes.
+    private func photoLayers(of photo: UIImage, fadingInto fadeColor: Color, darkening: Double) -> some View {
+        ZStack {
+            // The system lightens the container background a touch, which
+            // would set the colour apart from the photo. The Clear and
+            // Tinted modes keep only a colour's opacity, so there it would
+            // cover the system's background in white
+            if renderingMode == .fullColor {
+                fadeColor
+            }
+
+            ZStack {
+                filled(photoView(photo))
+
+                ForEach(Self.blurSteps.indices, id: \.self) { index in
+                    let step = Self.blurSteps[index]
+                    filled(photoView(photo).blur(radius: step.radius, opaque: true))
+                        .mask {
+                            Self.easedGradient(from: 0, to: 1, between: step.start, and: step.end)
+                        }
+                }
+
+                // Darkens it as it fades to the colour's brightness, for the
+                // text over it; in full colour only for the same reason
+                if renderingMode == .fullColor {
+                    Self.easedGradient(from: 0, to: darkening, between: Self.fadeStart, and: 0.82)
+                }
+            }
+            // The widget masks each layer on its own otherwise, and the
+            // stacked copies of the photo add up to more of it than the mask
+            // leaves
+            .compositingGroup()
+            .mask {
+                Self.easedGradient(from: 1, to: 0, between: Self.fadeStart, and: Self.fadeEnd)
+            }
+        }
+    }
+
+    /// Black going from `startOpacity` at `start` down the widget to
+    /// `endOpacity` at `end`, eased in and out: a straight gradient shows an
+    /// edge where it starts and ends.
+    private static func easedGradient(
+        from startOpacity: Double,
+        to endOpacity: Double,
+        between start: CGFloat,
+        and end: CGFloat
+    ) -> LinearGradient {
+        let segments = 10
+        let stops = (0...segments).map { segment in
+            let progress = Double(segment) / Double(segments)
+            return Gradient.Stop(
+                color: .black.opacity(startOpacity + (endOpacity - startOpacity) * eased(progress)),
+                location: start + (end - start) * progress
+            )
+        }
+        return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
+    }
+
+    /// `progress` from 0 to 1, eased in and out.
+    private static func eased(_ progress: Double) -> Double {
+        progress * progress * (3 - 2 * progress)
+    }
+
+    private func photoView(_ photo: UIImage) -> some View {
+        Image(uiImage: photo)
+            .resizable()
+            .widgetAccentedRenderingMode(coverRenderingMode)
+            .scaledToFill()
+    }
+
+    /// `content` filling the widget, cut to it whatever the photo's shape.
+    private func filled(_ content: some View) -> some View {
+        Color.clear
+            .overlay { content }
+            .clipped()
+    }
+
+    /// What the photo fades into: the average colour of the part of it in
+    /// the widget's lower half, a quarter darker, as the app's cards darken
+    /// their photo for white text, and a light one darker still. With it,
+    /// the share of that average's light it takes away.
+    private static func fade(of photo: UIImage) -> (color: Color, darkening: Double) {
+        let lowerHalf = CGRect(x: 0, y: 0.5, width: 1, height: 0.5)
+        guard let blocks = colors(of: photo, in: lowerHalf, columns: 8, rows: 4) else { return (.black, 1) }
+        let red = blocks.reduce(0) { $0 + $1.red } / Double(blocks.count)
+        let green = blocks.reduce(0) { $0 + $1.green } / Double(blocks.count)
+        let blue = blocks.reduce(0) { $0 + $1.blue } / Double(blocks.count)
+
+        var scale = 0.75
+        let fadeLuminance = luminance(red * scale, green * scale, blue * scale)
+        if fadeLuminance > maxFadeLuminance {
+            scale *= pow(maxFadeLuminance / fadeLuminance, 1 / 2.2)
+        }
+        return (Color(.sRGB, red: red * scale, green: green * scale, blue: blue * scale), 1 - scale)
+    }
+
+    /// The photo's colours over `area` of its middle square, which the
+    /// square widget shows, squeezed down to `columns` by `rows` blocks:
+    /// sRGB components from 0 to 1, a row at a time from the top.
+    private static func colors(
+        of photo: UIImage,
+        in area: CGRect,
+        columns: Int,
+        rows: Int
+    ) -> [(red: Double, green: Double, blue: Double)]? {
+        guard let image = photo.cgImage else { return nil }
+        let side = CGFloat(min(image.width, image.height))
+        let region = CGRect(
+            x: (CGFloat(image.width) - side) / 2 + area.minX * side,
+            y: (CGFloat(image.height) - side) / 2 + area.minY * side,
+            width: area.width * side,
+            height: area.height * side
+        )
+        guard let cropped = image.cropping(to: region.integral),
+              let context = CGContext(
+                  data: nil,
+                  width: columns,
+                  height: rows,
+                  bitsPerComponent: 8,
+                  bytesPerRow: columns * 4,
+                  space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              ),
+              let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(cropped, in: CGRect(x: 0, y: 0, width: columns, height: rows))
+        return (0..<(columns * rows)).map { block in
+            (
+                red: Double(pixels[block * 4]) / 255,
+                green: Double(pixels[block * 4 + 1]) / 255,
+                blue: Double(pixels[block * 4 + 2]) / 255
+            )
+        }
+    }
+
+    /// The relative luminance of an sRGB colour.
+    private static func luminance(_ red: Double, _ green: Double, _ blue: Double) -> Double {
+        func linear(_ component: Double) -> Double {
+            component <= 0.04045 ? component / 12.92 : pow((component + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    }
+
+    /// How far in from the leading edge the ink of `digits` starts, as a share
+    /// of the count's width, with `unit` after them.
+    private func leadingInkInset(of digits: String, before unit: String) -> CGFloat {
+        let digitsMetrics = Self.digitsFont.resolve(in: fontResolutionContext).metrics(of: digits)
+        let unitWidth = Self.unitFont.resolve(in: fontResolutionContext).metrics(of: unit).width
+        return digitsMetrics.leadingInkInset / (digitsMetrics.width + Self.unitSpacing + unitWidth)
+    }
+
+    /// Localized compact unit after the count: "y", "mo" or "d" in English,
+    /// "年", "个月" or "天" in Chinese.
+    private static func unitSymbol(for unit: CountdownUnit) -> String {
+        switch unit {
+        case .years: String(localized: "y")
+        case .months: String(localized: "mo")
+        case .days: String(localized: "d")
+        }
+    }
+
+    /// The count in words, e.g. "6 months".
+    private static func spokenCount(_ count: CountdownCount) -> String {
+        var components = DateComponents()
+        switch count.unit {
+        case .years: components.year = abs(count.value)
+        case .months: components.month = abs(count.value)
+        case .days: components.day = abs(count.value)
+        }
+        return DateComponentsFormatter.localizedString(from: components, unitsStyle: .full) ?? ""
+    }
+}
+
+private extension Font.Resolved {
+    /// How wide `text` is in this font, and how far in from its leading edge
+    /// its ink starts.
+    func metrics(of text: String) -> (width: CGFloat, leadingInkInset: CGFloat) {
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: ctFont]))
+        return (CTLineGetBoundsWithOptions(line, []).width, CTLineGetBoundsWithOptions(line, .useGlyphPathBounds).minX)
+    }
+}
+
 // MARK: - Widget
 
 struct CountdownWidget: Widget {
@@ -335,6 +731,7 @@ struct CountdownWidget: Widget {
             provider: CountdownWidgetProvider()
         ) { entry in
             CountdownWidgetView(entry: entry)
+                .widgetURL(.widgetTap)
         }
         .configurationDisplayName("Countdown")
         .description("Shows the time to an event with its cover in the center.")

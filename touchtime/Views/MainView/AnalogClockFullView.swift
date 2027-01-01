@@ -1278,9 +1278,11 @@ struct AnalogClockFullView: View {
         }
     }
 
-    /// The analog face for the selected page.
+    /// The analog face for the selected page. Only the timer's is redrawn by
+    /// the second as a whole. The clock goes by `currentDate`, as the digital
+    /// time does, so the two move on together, once a minute.
     private func clockFace(size: CGFloat, isFolded: Bool) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        ZStack {
             if selectedDisplayPage == .stopwatch {
                 StopwatchClockFaceView(
                     size: size,
@@ -1288,24 +1290,26 @@ struct AnalogClockFullView: View {
                     lapHandColor: stopwatchLapHandColor.color
                 )
             } else if selectedDisplayPage == .timer {
-                TimerClockFaceView(
-                    size: size,
-                    remainingSeconds: homeTimerRemainingSeconds(at: context.date),
-                    configuredSeconds: homeTimerConfiguredSeconds,
-                    resetAnimationTrigger: homeTimerResetAnimationTrigger,
-                    resetAnimationFromSeconds: homeTimerResetAnimationFromSeconds,
-                    isAdjustable: isTimerInStartState(at: context.date),
-                    hapticEnabled: hapticEnabled,
-                    onAdjustSeconds: { delta in
-                        adjustHomeTimerConfiguredSeconds(by: delta)
-                    },
-                    onAdjustingChanged: { adjusting in
-                        isTimerCircleAdjusting = adjusting
-                    }
-                )
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    TimerClockFaceView(
+                        size: size,
+                        remainingSeconds: homeTimerRemainingSeconds(at: context.date),
+                        configuredSeconds: homeTimerConfiguredSeconds,
+                        resetAnimationTrigger: homeTimerResetAnimationTrigger,
+                        resetAnimationFromSeconds: homeTimerResetAnimationFromSeconds,
+                        isAdjustable: isTimerInStartState(at: context.date),
+                        hapticEnabled: hapticEnabled,
+                        onAdjustSeconds: { delta in
+                            adjustHomeTimerConfiguredSeconds(by: delta)
+                        },
+                        onAdjustingChanged: { adjusting in
+                            isTimerCircleAdjusting = adjusting
+                        }
+                    )
+                }
             } else {
                 AnalogClockFaceView(
-                    now: context.date,
+                    now: currentDate,
                     timeOffset: $timeOffset,
                     showScrollTimeButtons: $showScrollTimeButtons,
                     selectedTimeZone: selectedTimeZone,
@@ -2154,7 +2158,8 @@ struct DoubleTapClockFaceTip: Tip {
 
 // MARK: - Analog Clock Face View
 struct AnalogClockFaceView: View {
-    /// The time right now, which the face shows `timeOffset` away from.
+    /// The time right now, to the minute, which the face shows `timeOffset`
+    /// away from.
     let now: Date
     @Binding var timeOffset: TimeInterval
     @Binding var showScrollTimeButtons: Bool
@@ -2467,16 +2472,13 @@ struct AnalogClockFaceView: View {
         return (components.hour ?? 0, components.minute ?? 0)
     }
 
-    // Get the currently displayed time for the selected timezone.
-    private var selectedClockTime: (hour: Int, minute: Int, second: Int) {
+    // Get the minute and second the minute hand points at, in the selected
+    // timezone: those the face shows when it's `now`, to the second.
+    private func minuteHandTime(at now: Date) -> (minute: Int, second: Int) {
         var calendar = Calendar.current
         calendar.timeZone = selectedTimeZone
-        let components = calendar.dateComponents([.hour, .minute, .second], from: date)
-        return (
-            components.hour ?? 0,
-            components.minute ?? 0,
-            components.second ?? 0
-        )
+        let components = calendar.dateComponents([.minute, .second], from: now.addingTimeInterval(timeOffset))
+        return (components.minute ?? 0, components.second ?? 0)
     }
 
     // Get time for a specific timezone
@@ -2587,6 +2589,33 @@ struct AnalogClockFaceView: View {
         return condition.rainIntensity
     }
 
+    /// The sky the snow on the clock face falls out of: the one behind the
+    /// clock, at the displayed time. Nil, with no snow, wherever the rain
+    /// would be off too, and when it isn't snowing.
+    private var snowSky: SkyColorGradient? {
+        guard showSkyDot, showWeather, let condition = weather?.condition, condition.snowIntensity > 0 else { return nil }
+        return SkyColorGradient(date: date, timeZoneIdentifier: selectedCityIdentifier, weatherCondition: condition)
+    }
+
+    /// Snow falling through the clock face, where the rain would be, into the
+    /// snow that lies at the bottom. Both keep inside the glass's bright edge.
+    private var snow: some View {
+        let sky = snowSky
+        return ZStack {
+            if let sky {
+                Group {
+                    SnowFallView(sky: sky, isInFrame: true)
+                    SnowCoverView(sky: sky, ground: .circle)
+                }
+                .transition(.opacity)
+            }
+        }
+        .frame(width: max(size - 24, 0), height: max(size - 24, 0))
+        .clipShape(Circle().inset(by: 1))
+        .animation(.easeInOut(duration: 1), value: sky == nil)
+        .allowsHitTesting(false)
+    }
+
     var body: some View {
         ZStack {
             // Clock face background
@@ -2645,6 +2674,8 @@ struct AnalogClockFaceView: View {
                     .blendMode(.plusLighter)
                     .allowsHitTesting(false)
             }
+
+            snow
 
             // Time offset arc (显示滚动时间的起点到终点)
             if showArcIndicator && timeOffset != 0 {
@@ -2805,11 +2836,13 @@ struct AnalogClockFaceView: View {
             }
             
             if hasLifetimeAccess, showMinuteHand {
-                MinuteHandView(
-                    minute: selectedClockTime.minute,
-                    second: selectedClockTime.second,
-                    size: size
-                )
+                // A timeline of its own: it moves on every second, while the
+                // rest of the face goes by the minute. Counted from `now`, so
+                // it's at twelve just as the next minute shows.
+                TimelineView(.periodic(from: now, by: 1)) { context in
+                    let time = minuteHandTime(at: context.date)
+                    MinuteHandView(minute: time.minute, second: time.second, size: size)
+                }
                 .allowsHitTesting(false)
             }
             

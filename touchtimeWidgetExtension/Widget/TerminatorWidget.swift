@@ -181,6 +181,7 @@ struct TerminatorWidget: Widget {
             provider: TerminatorWidgetProvider()
         ) { entry in
             TerminatorWidgetView(entry: entry)
+                .widgetURL(.widgetTap)
         }
         .configurationDisplayName("Day & Night")
         .description("Shows a city's time on the world map with the day/night line.")

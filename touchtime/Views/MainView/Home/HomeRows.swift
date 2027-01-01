@@ -19,6 +19,7 @@ private struct HomeSkyListRowBackground: View {
             timeZoneIdentifier: timeZoneIdentifier,
             weatherCondition: weatherCondition,
             showWeatherEffects: true,
+            showSnow: true,
             appliesCardChrome: false,
             starsMotion: StarsView.Motion(timeOffset: timeOffset, timeZoneIdentifier: timeZoneIdentifier)
         )

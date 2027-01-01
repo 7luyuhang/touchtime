@@ -28,6 +28,8 @@ struct Bulk {
     float left;
     // How far it is from being closed enough for any: over 0 in a lane
     float gap;
+    // How torn a gust has left them there: over 0 around where they broke
+    float torn;
 };
 
 // How high they go there, and how closed that is: see `aloftLie`. Then how close it is to
@@ -41,9 +43,18 @@ static float3 topAt(constant Scene &scene, texture2d<float> lie, float2 at) {
     return float3(mix(top, max(top, float2(0.50, scene.gate.w + 0.6 * top.y)), near), near);
 }
 
-static Bulk bulkAt(constant Scene &scene, texture2d<float> lie, texture3d<float> shape, texture3d<float> fine, float3 place, float away, bool isFine) {
-    float height = place.y + dot(place.xz - scene.lens.xz, place.xz - scene.lens.xz) / globe;
+static Bulk bulkAt(constant Scene &scene, texture2d<float> lie, texture3d<float> shape, texture3d<float> fine, texture2d<float> blown, float3 place, float away, bool isFine) {
+    float height = place.y + dot(place.xz - scene.lens.xz, place.xz - scene.lens.xz) / globe, torn = 0.0;
+    if (scene.blown.y > 0.0) {
+        // A gust has driven them here from somewhere else
+        float4 from = blown.sample(bounded, blownTo(scene, place.xz), level(0.0));
+        place += from.xyz;
+        height += from.y;
+        torn = from.w;
+    }
     float3 top = topAt(scene, lie, place.xz);
+    // What it has broken off is round, and there's nothing between that and the rest
+    top.xy -= float2(0.3 * torn, torn * torn);
     // What's smaller than a pixel from there is left out
     float small = away * scene.turn.w;
     // They lie in rolls, across the way it's looked at and a little aslant
@@ -59,7 +70,9 @@ static Bulk bulkAt(constant Scene &scene, texture2d<float> lie, texture3d<float>
     // Toward a lane they're torn: thinner and thinner, from above and from below
     float close = top.y + 0.50 * (ball.r - 0.5) + 0.36 * (ball.g - 0.66) + 0.24 * (ball.b - 0.66) + 0.17 * (ball.a - 0.66);
     float full = smoothstep(scene.bank.w - 0.13, scene.bank.w + 0.15, close);
-    bulk.gap = scene.bank.w - 0.13 - close;
+    // Right behind where they're torn there can be more of them
+    bulk.gap = scene.bank.w - 0.13 - close - torn;
+    bulk.torn = torn;
     // They get thin before they come to an end, but for where that's over the horizon
     float past = scene.bank.z > 0.5 ? 0.0 : length(place.xz - scene.lens.xz) / scene.bank.x;
     bulk.left = full * (1.0 - smoothstep(0.45, 0.85, past + 1.5 * (ball.r - 0.5) + 0.7 * (ball.g - 0.66) + 0.3 * (ball.b - 0.66)));
@@ -104,13 +117,13 @@ static float3 soakedAt(constant Scene &scene, float deep) {
 }
 
 // What a place in the clouds sends to the lens
-static float3 litAt(constant Scene &scene, texture2d<float> lie, texture3d<float> shape, texture3d<float> fine, float3 place, float away, float cosine, Bulk bulk) {
+static float3 litAt(constant Scene &scene, texture2d<float> lie, texture3d<float> shape, texture3d<float> fine, texture2d<float> blown, float3 place, float away, float cosine, Bulk bulk) {
     // What's in the sun's way, in longer and longer stretches
     const float far[6] = {0.012, 0.038, 0.088, 0.19, 0.43, 0.98};
     const float wide[6] = {0.024, 0.030, 0.070, 0.15, 0.32, 0.75};
     float passed = 0.0;
     for (int i = 0; i < 6; i++) {
-        Bulk next = bulkAt(scene, lie, shape, fine, place + scene.toSun.xyz * far[i], away, i < 2);
+        Bulk next = bulkAt(scene, lie, shape, fine, blown, place + scene.toSun.xyz * far[i], away, i < 2);
         passed += wide[i] * fullOver(next, away, wide[i]);
         if (passed * thickness > 40.0) break;
     }
@@ -125,8 +138,8 @@ static float3 litAt(constant Scene &scene, texture2d<float> lie, texture3d<float
         forward *= 0.5;
     }
     // What comes from the sky gets into the open, and less into hollows
-    float over = fullAt(bulkAt(scene, lie, shape, fine, place + float3(0.0, 0.07, 0.0), away, false), away) * 0.10
-               + fullAt(bulkAt(scene, lie, shape, fine, place + float3(0.0, 0.26, 0.0), away, false), away) * 0.28;
+    float over = fullAt(bulkAt(scene, lie, shape, fine, blown, place + float3(0.0, 0.07, 0.0), away, false), away) * 0.10
+               + fullAt(bulkAt(scene, lie, shape, fine, blown, place + float3(0.0, 0.26, 0.0), away, false), away) * 0.28;
     float sky = (0.25 + 0.75 * bulk.open) * mix(0.38, 1.0, exp(-0.16 * thickness * over));
     // What's in the shade is as blue as the sky over it, whatever the horizon is like
     float3 low = mix(float3(dot(scene.horizon.rgb, float3(0.25, 0.60, 0.15))), scene.horizon.rgb, 0.12);
@@ -136,18 +149,25 @@ static float3 litAt(constant Scene &scene, texture2d<float> lie, texture3d<float
     return mix(lit, soakedAt(scene, bulk.deep) + 0.5 * scene.sun.rgb * sun, smoothstep(0.10, 0.34, bulk.deep));
 }
 
+// How far to the side of its shadow on the sea a cloud is, in kilometers for each it's up. As low
+// as the sun is, a shadow would lie so far off that nobody could tell whose it is
+static float2 asideOf(constant Scene &scene) {
+    return 0.4 * normalize(scene.toSun.xz);
+}
+
 // How much of the sun gets past the clouds to that place on the sea
-static float sunAt(constant Scene &scene, texture2d<float> lie, texture3d<float> shape, texture3d<float> fine, float3 place, float away, float turn) {
+static float sunAt(constant Scene &scene, texture2d<float> lie, texture3d<float> shape, texture3d<float> fine, texture2d<float> blown, float3 place, float away, float turn) {
     const int many = 8;
     // It's no point, and there's haze around it: from that far up a shadow has no sharp edge. It
     // comes from somewhere else in it each time
-    float3 way = scene.toSun.xyz + 0.028 * float3(cos(40.0 * turn), 0.0, sin(40.0 * turn)) * sqrt(fract(17.0 * turn));
+    float2 aside = asideOf(scene);
+    float3 way = normalize(float3(aside.x, 1.0, aside.y)) + 0.048 * float3(cos(40.0 * turn), 0.0, sin(40.0 * turn)) * sqrt(fract(17.0 * turn));
     // The earth is round: a way that leads off from the lens gets up to the clouds sooner
     float rise = way.y + 2.0 * dot(place.xz - scene.lens.xz, way.xz) / globe;
     float step = (highest - lowest) / rise / float(many), passed = 0.0;
     for (int i = 0; i < many; i++) {
         float3 next = place + way * ((lowest - sea) / rise + (float(i) + turn) * step);
-        passed += fullOver(bulkAt(scene, lie, shape, fine, next, away, false), away, step);
+        passed += fullOver(bulkAt(scene, lie, shape, fine, blown, next, away, false), away, step);
     }
     // Most of what they send on goes nearly the same way as before, and still gets there through thin ones
     return exp(-0.34 * thickness * step * passed);
@@ -162,7 +182,8 @@ struct Seen {
 };
 
 fragment Seen aloftClouds(AloftScreen in [[stage_in]], constant Scene &scene [[buffer(0)]],
-                          texture3d<float> shape [[texture(0)]], texture3d<float> fine [[texture(1)]], texture2d<float> lie [[texture(2)]]) {
+                          texture3d<float> shape [[texture(0)]], texture3d<float> fine [[texture(1)]], texture2d<float> lie [[texture(2)]],
+                          texture2d<float> blown [[texture(3)]]) {
     // Somewhere else in the pixel each time
     float3 way = wayAt(scene.frame.xy, in.at);
     way.xy += scene.turn.xy;
@@ -208,13 +229,13 @@ fragment Seen aloftClouds(AloftScreen in [[stage_in]], constant Scene &scene [[b
         for (bool isThrough = false; i < 150 && !isThrough; i++) {
             // Far off they'd be smaller than a step. It'd be up to chance which of them it finds and
             // how deep in, and another each time: they'd never come to rest. It takes shorter ones there
-            float step = max(0.0085 * t + 0.00022 * t * t, 0.008) / (1.0 + 2.0 * smoothstep(12.0, 24.0, t)), next = t + turn * step;
+            float step = max(0.0085 * t + 0.00022 * t * t, 0.008) / (1.0 + 2.0 * smoothstep(12.0, 24.0, t)), next = t + turn * step, most = 2.0 * step;
             if (next > to || left < 0.015) {
                 i = 150;
                 break;
             }
             float3 place = scene.lens.xyz + way * next;
-            Bulk bulk = bulkAt(scene, lie, shape, fine, place, next, true);
+            Bulk bulk = bulkAt(scene, lie, shape, fine, blown, place, next, true);
             bool isOut = bulk.in <= 0.0 || bulk.left <= 0.0;
             // Where there are none it's on to where there can be some
             if (bulk.in <= 0.0) step = max(-clamp(0.055 * t, 0.6, 1.4) * bulk.in, step);
@@ -228,6 +249,8 @@ fragment Seen aloftClouds(AloftScreen in [[stage_in]], constant Scene &scene [[b
             } else {
                 step = max(step, min(0.125 * t, 1.5) * bulk.gap);
             }
+            // Behind where a gust has torn them there's another piece before long. It'd go right past that
+            if (bulk.torn > 0.0) step = min(step, most);
             t += step;
             if (isOut) {
                 isThrough = share > 0.0;
@@ -249,7 +272,7 @@ fragment Seen aloftClouds(AloftScreen in [[stage_in]], constant Scene &scene [[b
         bulk.open = open / share;
         bulk.deep = deep / share;
         float3 place = scene.lens.xyz + way * at;
-        float3 lit = litAt(scene, lie, shape, fine, place, at, cosine, bulk);
+        float3 lit = litAt(scene, lie, shape, fine, blown, place, at, cosine, bulk);
         // It gets lost in the haze far off, before they come to an end there. What's all around the
         // lens is as bright as the mist
         lit = mix(mix(air, lit, clearAt(scene, place.y, at) * (1.0 - smoothstep(60.0, 150.0, at))), mist, within * exp(-7.0 * at));
@@ -266,7 +289,18 @@ fragment Seen aloftClouds(AloftScreen in [[stage_in]], constant Scene &scene [[b
     // in it, their edges would be looked for where they weren't
     float there = scene.bank.z > 0.5 ? downTo(0.42, scene.lens.xyz, way) : -1.0;
     seen.away = float4(left < 0.999 ? sum / (1.0 - left) : there > 0.0 ? there : 120.0, 1.0, 1.0, 0.0);
-    if (down > 0.0 && left > 0.0) seen.away.zw = float2(sunAt(scene, lie, shape, fine, scene.lens.xyz + way * down, down, turn), 1.0);
+    if (down > 0.0 && left > 0.0) {
+        float3 place = scene.lens.xyz + way * down;
+        float open = 0.0;
+        if (scene.blown.y > 0.0 && there > 0.0) {
+            // Where a gust opens them it sweeps the shadows on the sea away too: those of others
+            // would show there, and look as if they had been left behind
+            float4 from = blown.sample(bounded, blownTo(scene, scene.lens.xz + way.xz * there), level(0.0));
+            place.xz += from.xz * (down / there);
+            open = smoothstep(0.1, 0.7, from.w);
+        }
+        seen.away.zw = float2(mix(sunAt(scene, lie, shape, fine, blown, place, down, turn), 1.0, open), 1.0);
+    }
     return seen;
 }
 
@@ -280,7 +314,7 @@ static float2 beforeAt(constant Scene &scene, float3 place) {
 // and each of them goes by the rays that came close to it
 fragment Seen aloftGathered(AloftScreen in [[stage_in]], constant Scene &scene [[buffer(0)]],
                             texture2d<float> fresh [[texture(0)]], texture2d<float> freshAway [[texture(1)]],
-                            texture2d<float> before [[texture(2)]], texture2d<float> beforeAway [[texture(3)]]) {
+                            texture2d<float> before [[texture(2)]], texture2d<float> beforeAway [[texture(3)]], texture2d<float> driven [[texture(4)]]) {
     // The picture before can have been another size, about the same middle
     float2 few = float2(fresh.get_width(), fresh.get_height()), many = in.position.xy / in.at, others = float2(before.get_width(), before.get_height());
     // The rays went through here, in pixels of the coarser picture
@@ -288,7 +322,7 @@ fragment Seen aloftGathered(AloftScreen in [[stage_in]], constant Scene &scene [
     float2 shift = float2(scene.turn.x / scene.frame.x, -scene.turn.y / scene.frame.y) * 0.5 * few;
     int2 middle = int2(floor(at - shift));
     float4 sum = float4(0.0), close = float4(0.0), mean = float4(0.0), square = float4(0.0);
-    float2 sun = float2(0.0);
+    float2 sun = float2(0.0), around = float2(0.0);
     float weights = 0.0, worth = 0.0, away = 0.0;
     for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
@@ -299,7 +333,7 @@ fragment Seen aloftGathered(AloftScreen in [[stage_in]], constant Scene &scene [
             float4 far = freshAway.read(uint2(cell));
             sum += weight * one;
             away += weight * far.x;
-            sun += 0.03 * weight * float2(far.z, 1.0) * far.w;
+            around += weight * float2(far.z, 1.0) * far.w;
             weights += weight;
             off *= many / few;
             weight = exp(-1.3 * dot(off, off));
@@ -313,34 +347,56 @@ fragment Seen aloftGathered(AloftScreen in [[stage_in]], constant Scene &scene [
     sum /= weights;
     away /= weights;
     mean /= 9.0;
-    // Where none came close, all of those around have a little say
-    const float least = 0.03;
-    Seen seen;
-    seen.light = (close + least * sum) / (worth + least);
-    seen.away = float4(away, worth + least, sun);
 
-    // Where that was in the picture before
+    // Where that was in the picture before, and how far it has come by the lens
     float3 way = normalize(wayAt(scene.frame.xy, in.at));
     float2 old = beforeAt(scene, way * away);
+    float pace = length((old - 0.5) * others - (in.at - 0.5) * many), lost = 0.0;
+    if (scene.blown.y > 0.0) {
+        // And by a gust. Where that tears them, or while they fly, what's been found is no longer true
+        float4 since = driven.sample(bounded, blownTo(scene, scene.lens.xz + way.xz * away), level(0.0));
+        float2 gone = beforeAt(scene, way * away - since.xyz);
+        float blown = length((gone - old) * others);
+        lost = max(saturate(30.0 * since.w), smoothstep(0.5, 3.0, blown));
+        pace += blown;
+        old = gone;
+    }
+    // Where none came close, all of those around have a little say. They have it all where there's
+    // nothing else to go by
+    float least = mix(0.03, 3.0, lost);
+    Seen seen;
+    seen.light = (close + least * sum) / (worth + least);
+    seen.away = float4(away, worth + 0.03, 0.0, 0.0);
     if (scene.moved.w > 0.0 && all(old > 0.0) && all(old < 1.0)) {
         // It lasts as long as it stays in place: that's longest far off, where they're so small that
         // it takes the most rays for them to come to rest
-        float pace = length((old - 0.5) * others - (in.at - 0.5) * many), still = 1.0 - saturate(pace / 0.2);
+        float still = 1.0 - saturate(pace / 0.2);
         float4 kept = enlarged(before, old);
         // By night there's so little light that it's a matter of how much there is
         float4 room = mix(2.2 + 3.8 * still, 1.2, saturate(0.4 * pace)) * sqrt(max(square / 9.0 - mean * mean, 0.0)) + 0.0002 + 0.012 * mean;
         kept = clamp(kept, mean - room, mean + room);
         float2 last = beforeAway.sample(smooth, old).xy;
-        float count = min(min(last.y, scene.moved.w), mix(7.0 + 21.0 * still, 0.7, saturate(0.16 * pace)));
+        float count = min(min(last.y, scene.moved.w), mix(7.0 + 21.0 * still, 0.7, saturate(0.16 * pace))) * (1.0 - lost);
         seen.light = mix(kept, seen.light, seen.away.y / (count + seen.away.y));
         seen.away.xy = float2(mix(last.x, away, 0.2), count + seen.away.y);
     }
     // The shadows on the sea are further away than the clouds, and went by more slowly
-    float down = scene.bank.z > 0.5 ? downTo(sea, scene.lens.xyz, way) : -1.0;
-    old = beforeAt(scene, way * down);
+    float down = scene.bank.z > 0.5 ? downTo(sea, scene.lens.xyz, way) : -1.0, gone = 0.0;
+    float3 place = way * down;
+    if (scene.blown.y > 0.0 && down > 0.0) {
+        // A gust takes them along, as it does the clouds they're seen between and those they belong to
+        float there = downTo(0.42, scene.lens.xyz, way);
+        float4 here = driven.sample(bounded, blownTo(scene, scene.lens.xz + way.xz * there), level(0.0));
+        float4 over = driven.sample(bounded, blownTo(scene, scene.lens.xz + place.xz + asideOf(scene) * (0.2 - sea)), level(0.0));
+        float2 still = beforeAt(scene, place);
+        place.xz -= here.xz * (down / there) + over.xz;
+        gone = max(saturate(30.0 * max(here.w, over.w)), smoothstep(0.5, 3.0, length((beforeAt(scene, place) - still) * others)));
+    }
+    seen.away.zw = sun + mix(0.03, 1.0, gone) * around;
+    old = beforeAt(scene, place);
     if (scene.moved.w > 0.0 && down > 0.0 && all(old > 0.0) && all(old < 1.0)) {
         float2 last = enlarged(beforeAway, old).zw;
-        seen.away.zw += last * min(8.0 / max(last.y, 1e-3), 1.0);
+        seen.away.zw += last * min(8.0 * (1.0 - gone) / max(last.y, 1e-3), 1.0);
     }
     return seen;
 }

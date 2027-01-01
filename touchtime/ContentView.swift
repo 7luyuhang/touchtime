@@ -160,16 +160,6 @@ struct ContentView: View {
             .onAppear {
                 loadWorldClocks()
             }
-            .task(priority: .utility) {
-                // Let the first Home frame settle before preparing the optional
-                // watch preview off the main thread, ahead of either menu entry.
-                do {
-                    try await Task.sleep(for: .seconds(1))
-                } catch {
-                    return
-                }
-                await AppleWatchMockupView.preload()
-            }
             // The Apple Watch app shows the same cities and collections, in the
             // same date style, with temperatures, wind speeds and pressures in
             // the same units, starts its moon calendar's weeks on the same day,

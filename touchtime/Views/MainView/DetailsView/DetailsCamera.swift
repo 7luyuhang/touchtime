@@ -47,8 +47,6 @@ final class DetailsCamera {
 
     /// A view in the sheet's page, which a capture finds the page by
     @ObservationIgnored fileprivate weak var pageAnchor: UIView?
-    /// What keeps the sheet at its large detent while the camera is on
-    @ObservationIgnored fileprivate weak var detentHold: LargeDetentHold.HoldView?
     /// An open that's waiting to hear whether the camera may be used
     @ObservationIgnored private var accessTask: Task<Void, Never>?
     @ObservationIgnored private var captureTask: Task<Void, Never>?
@@ -68,16 +66,12 @@ final class DetailsCamera {
         accessTask = Task {
             let isAllowed = await session.requestAccess()
             accessTask = nil
-            // Closed meanwhile, as by the sheet leaving its large detent
+            // Closed meanwhile, as by the sheet being dismissed
             guard !Task.isCancelled else { return }
             guard isAllowed else {
                 report(.cameraAccess)
                 return
             }
-            // From the medium detent the sheet grows first, outside the
-            // animation. Grown within it, the page would follow the sheet in
-            // the camera's spring: late, and short of the sheet's bottom.
-            detentHold?.begin()
             // Without waiting for the camera, which shows once it runs: the
             // card sets off at the tap
             withAnimation(Self.animation) {
@@ -96,7 +90,6 @@ final class DetailsCamera {
         withAnimation(Self.animation) {
             isOn = false
         }
-        detentHold?.end()
         session?.stopRunning()
         // The camera opens at 1x each time
         session?.zoomFactor = 1
@@ -416,8 +409,8 @@ struct DetailsCameraMenu: View {
 extension View {
     /// Gives a details sheet its camera's controls, along its bottom, and
     /// the alerts for what keeps the camera from opening or saving, and
-    /// holds the sheet at its large detent while the camera is on. Calls
-    /// `onOpen` as the camera turns on.
+    /// keeps the sheet up while the camera is on. Calls `onOpen` as the
+    /// camera turns on.
     func detailsCameraSheet(_ camera: DetailsCamera, onOpen: @escaping () -> Void) -> some View {
         modifier(DetailsCameraSheet(camera: camera, onOpen: onOpen))
     }
@@ -432,12 +425,9 @@ private struct DetailsCameraSheet: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // Leaving the large detent closes the camera, and a swipe down
-            // that did would go on to dismiss the sheet
+            // The camera closes back into the details. A swipe down would
+            // take the whole sheet away instead
             .interactiveDismissDisabled(camera.isOn)
-            .background {
-                LargeDetentHold(camera: camera)
-            }
             // Over the sheet rather than in its page, so a capture, which
             // draws the page, leaves the controls out
             .overlay(alignment: .bottom) {
@@ -476,50 +466,6 @@ private struct DetailsCameraSheet: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 camera.appDidBecomeActive()
             }
-    }
-}
-
-/// Takes the sheet to its large detent and its other detents away, and gives
-/// them back after. `presentationDetents` can't: SwiftUI hands the sheet its
-/// detents as it presents it, and not again while it's up.
-private struct LargeDetentHold: UIViewRepresentable {
-    let camera: DetailsCamera
-
-    func makeUIView(context: Context) -> HoldView {
-        let view = HoldView()
-        view.isUserInteractionEnabled = false
-        camera.detentHold = view
-        return view
-    }
-
-    func updateUIView(_ view: HoldView, context: Context) {}
-
-    final class HoldView: UIView {
-        /// The sheet's detents from before the hold, to give back
-        private var heldDetents: [UISheetPresentationController.Detent]?
-
-        private var sheet: UISheetPresentationController? {
-            var controller = enclosingViewController
-            while let parent = controller?.parent {
-                controller = parent
-            }
-            return controller?.sheetPresentationController
-        }
-
-        func begin() {
-            guard heldDetents == nil, let sheet else { return }
-            heldDetents = sheet.detents
-            sheet.animateChanges {
-                sheet.detents = [.large()]
-                sheet.selectedDetentIdentifier = .large
-            }
-        }
-
-        func end() {
-            guard let heldDetents else { return }
-            sheet?.detents = heldDetents
-            self.heldDetents = nil
-        }
     }
 }
 

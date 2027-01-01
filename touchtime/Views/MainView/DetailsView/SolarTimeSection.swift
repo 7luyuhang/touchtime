@@ -14,7 +14,6 @@ struct SolarTimeSection: View {
     let goldenHourStart: Date?
     let goldenHourEnd: Date?
     let isWeatherClear: Bool
-    let headerTopPadding: CGFloat
     let currentDate: Date
     let timeOffset: TimeInterval
     let dateFormat: DetailsDateFormat
@@ -25,12 +24,12 @@ struct SolarTimeSection: View {
         VStack(alignment: .leading){
 
             Text("Solar Time")
-                .font(.headline)
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .blendMode(.plusLighter)
                 .padding(.horizontal, 32)
                 .padding(.bottom, 4)
-                .padding(.top, headerTopPadding)
+                .padding(.top, 24)
 
             HStack(spacing: 8) {
                 RiseSetTimeCard(symbolName: "sunrise.fill", time: sunrise, dateFormat: dateFormat)

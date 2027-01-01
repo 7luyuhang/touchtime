@@ -5,7 +5,7 @@
 //  The way up through the clouds, and back down to the water. One swipe down the screen has
 //  the lens rise into the sky until it's over them, and another has it come down again. It
 //  goes along with the finger until it's clear that it's a swipe, and the rest of the way by
-//  itself.
+//  itself. Up there, a tap drives the clouds apart.
 //
 
 import Metal
@@ -36,11 +36,13 @@ final class Climb {
     @ObservationIgnored private var time: Double
     @ObservationIgnored private var gone: Double
     @ObservationIgnored private var last: Date?
+    /// What drives the clouds apart, from the first on.
+    @ObservationIgnored private var gusts: [AloftGust] = []
     /// Gets the painter ready.
     @ObservationIgnored private var making: Task<AloftPainter?, Never>?
     /// Whether nothing is to move: the clouds don't go by, and one end gives way to the other.
     @ObservationIgnored var isStill = false {
-        didSet { if isStill != oldValue { unsettled = Self.settling } }
+        didSet { if isStill != oldValue { (unsettled, gusts) = (Self.settling, []) } }
     }
     /// How many pictures of them there are yet to come then: it takes a few to make a good one.
     @ObservationIgnored private var unsettled = Climb.settling
@@ -135,6 +137,17 @@ final class Climb {
         go(up: grip.way + Self.flick * fast >= Self.swipe ? !isUp : isUp)
     }
 
+    /// It has tapped on the screen. Where there are clouds below, a gust drives them apart there.
+    func blow(at point: CGPoint, on screen: CGSize) {
+        guard isUp, rise > 0.9, !isStill,
+              let gust = AloftGust(at: point, on: AloftPane(size: screen, screen: screen), from: AloftMoment(time: time, gone: gone, rise: rise))
+        else { return }
+        if gusts.count == AloftGust.most { gusts.removeFirst() }
+        gusts.append(gust)
+        brush(0.7)
+        changed()
+    }
+
     // MARK: Either end
 
     /// Has the lens rise over the clouds, or come down to the water.
@@ -171,7 +184,7 @@ final class Climb {
     /// It has come to one of the ends.
     private func arrive() {
         (rise, speed, isUnderway) = (isUp ? 1 : 0, 0, false)
-        if !isUp { showsClouds = false }
+        if !isUp { (showsClouds, gusts) = (false, []) }
     }
 
     /// Has one end give way to the other, where it isn't to be seen on its way. The water is
@@ -206,7 +219,7 @@ final class Climb {
             unsettled = max(unsettled - 1, 0)
             // Where it's not to move they fade away from up there
             let moment = moment(at: isUp || isStill ? 1 : 0, after: passed)
-            return Step(moment: moment, isBusy: !isStill || unsettled > 0, isLively: false)
+            return Step(moment: moment, isBusy: !isStill || unsettled > 0, isLively: gusts.contains(where: \.isQuick))
         }
 
         let before = rise, end = isUp ? 1.0 : 0, most = Self.pace * passed
@@ -229,7 +242,10 @@ final class Climb {
             time += passed
             gone += passed * AloftMoment(time: time, gone: gone, rise: rise).pace
         }
-        return AloftMoment(time: time, gone: gone, rise: rise)
+        // With more than a few of them, the first ones are over the sooner
+        for index in gusts.indices { gusts[index].age += passed * pow(1.7, Double(max(gusts.count - 6 - index, 0))) }
+        gusts.removeAll(where: \.isOver)
+        return AloftMoment(time: time, gone: gone, rise: rise, gusts: gusts)
     }
 
     /// Has the water looked at from there.

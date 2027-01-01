@@ -34,6 +34,8 @@ nonisolated struct AloftMoment {
     var gone: Double
     /// How far up it is, from 0 at the water to 1 over the clouds.
     var rise: Double
+    /// The gusts that drive them apart, from the first on.
+    var gusts: [AloftGust] = []
 
     /// The lens among the clouds. It goes ahead as it rises.
     var lens: SIMD3<Float> { SIMD3(Float(spot.x), height, Float(spot.y + 1.4 * rise)) }
@@ -45,6 +47,9 @@ nonisolated struct AloftMoment {
         let far = gone * SIMD2(0.03, 1)
         return SIMD2(far.x.truncatingRemainder(dividingBy: Self.all), far.y.truncatingRemainder(dividingBy: Self.all))
     }
+    /// How far that is from where it set out, without starting over, and with how far it goes
+    /// ahead as it rises.
+    var way: SIMD2<Double> { gone * SIMD2(0.03, 1) + SIMD2(0, 1.4 * rise) }
     /// After so many kilometers, either way, all of it is the same again. There's no room for
     /// more of them on the GPU.
     static let all = 2080.0
@@ -108,6 +113,7 @@ nonisolated final class AloftPainter: @unchecked Sendable {
         var stars: SIMD4<Float>
         var waves: SIMD4<Float>
         var near: SIMD4<Float>
+        var blown: SIMD4<Float>
     }
 
     /// Two pictures of the clouds: their light, and how far away they are, with how much of the
@@ -144,13 +150,16 @@ nonisolated final class AloftPainter: @unchecked Sendable {
         var reach: SIMD2<Float>
         var isOver: Bool
         var light: AloftLight
+        var gusts: [AloftGust]
     }
 
     let device: MTLDevice
     let queue: MTLCommandQueue
     private let clouds: MTLRenderPipelineState, gathers: MTLRenderPipelineState, shown: MTLRenderPipelineState
-    private let near: MTLRenderPipelineState, across: MTLRenderPipelineState, along: MTLRenderPipelineState
+    private let near: MTLRenderPipelineState, across: MTLRenderPipelineState, along: MTLRenderPipelineState, blows: MTLRenderPipelineState
     private let shape: MTLTexture, fine: MTLTexture, lie: MTLTexture, waves: MTLTexture, wind: MTLTexture
+    /// Where the gusts have driven them, and how far since the picture before.
+    private let blown: Picture
     private var room: Room?
     private var last: Last?
     private var count = 0
@@ -192,10 +201,12 @@ nonisolated final class AloftPainter: @unchecked Sendable {
         }
         guard let clouds = step("aloftClouds", [.rgba16Float, .rgba16Float]), let gathers = step("aloftGathered", [.rgba16Float, .rgba16Float]),
               let near = step("aloftNear", [.rgba16Float]), let across = step("aloftAcross", [.rgba16Float]), let along = step("aloftAlong", [.rgba16Float]),
-              let shown = step("aloftShown", [Self.format])
+              let shown = step("aloftShown", [Self.format]), let blows = step("aloftBlown", [.rgba16Float, .rgba16Float]),
+              let blown = Picture(on: device, width: 192, height: 384)
         else { return nil }
         (self.clouds, self.gathers, self.shown) = (clouds, gathers, shown)
         (self.near, self.across, self.along) = (near, across, along)
+        (self.blows, self.blown) = (blows, blown)
 
         // What they're made of
         func made(by name: String, side: Int) -> MTLTexture? {
@@ -297,6 +308,10 @@ nonisolated final class AloftPainter: @unchecked Sendable {
             return sum
         }
         let pixel = 2 * reach / SIMD2(Float(few.x), Float(few.y))
+        // It's only from over the clouds that there are gusts to see
+        let gusts = (moment.isOver ? moment.gusts : []).map { gust in
+            gust.shown(at: moment, last: last?.gusts.first { $0.place == gust.place }?.age ?? 0)
+        }
         var scene = Scene(
             frame: SIMD4(lowHalf: reach, highHalf: last?.reach ?? reach),
             lens: four(lens, whole(0.0011 * moment.time)),
@@ -308,9 +323,10 @@ nonisolated final class AloftPainter: @unchecked Sendable {
             sky: (root(light.sky[0]), root(light.sky[1]), root(light.sky[2]), root(light.sky[3]), root(light.sky[4])),
             stars: SIMD4(Float((moment.time / 86164 * 2 * .pi).truncatingRemainder(dividingBy: 2 * .pi)), light.stars, moment.rows.lowerBound, moment.rows.upperBound),
             waves: SIMD4(whole(-0.0013 * moment.time), whole(0.0026 * moment.time), whole(-0.0031 * moment.time), whole(0.0056 * moment.time)),
-            near: SIMD4(Self.spread * Float(pane.focal) * moment.near, Self.lost * moment.near, high, Self.begins)
+            near: SIMD4(Self.spread * Float(pane.focal) * moment.near, Self.lost * moment.near, high, Self.begins),
+            blown: AloftGust.Shown.sight(of: gusts, from: lens, to: 1.1 * reach.x + 0.12)
         )
-        last = Last(lens: lens, reach: reach, isOver: moment.isOver, light: light)
+        last = Last(lens: lens, reach: reach, isOver: moment.isOver, light: light, gusts: moment.gusts)
 
         func pass(_ pipeline: MTLRenderPipelineState, into targets: [MTLTexture], from sources: [MTLTexture], rows: ClosedRange<Float> = 0...1) {
             let pass = MTLRenderPassDescriptor()
@@ -325,12 +341,20 @@ nonisolated final class AloftPainter: @unchecked Sendable {
             let height = Float(targets[0].height), first = Int(rows.lowerBound * height)
             encoder.setScissorRect(MTLScissorRect(x: 0, y: first, width: targets[0].width, height: Int((rows.upperBound * height).rounded(.up)) - first))
             encoder.setFragmentBytes(&scene, length: MemoryLayout<Scene>.stride, index: 0)
+            if !gusts.isEmpty {
+                encoder.setFragmentBytes(gusts, length: MemoryLayout<AloftGust.Shown>.stride * gusts.count, index: 1)
+                encoder.setFragmentBytes([Int32(gusts.count)], length: MemoryLayout<Int32>.stride, index: 2)
+            }
             encoder.setFragmentTextures(sources, range: 0..<sources.count)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
         }
-        pass(clouds, into: [room.fresh.light, room.fresh.away], from: [shape, self.fine, lie], rows: moment.rows)
-        pass(gathers, into: [room.gathered.light, room.gathered.away], from: [room.fresh.light, room.fresh.away, before.light, before.away], rows: moment.rows)
+        if !gusts.isEmpty { pass(blows, into: [blown.light, blown.away], from: [shape]) }
+        pass(clouds, into: [room.fresh.light, room.fresh.away], from: [shape, self.fine, lie, blown.light], rows: moment.rows)
+        pass(
+            gathers, into: [room.gathered.light, room.gathered.away],
+            from: [room.fresh.light, room.fresh.away, before.light, before.away, blown.away], rows: moment.rows
+        )
         let all = [room.gathered.light, room.gathered.away, waves, wind]
         if moment.near > 0 {
             let rows = 0.5 + 0.5 * Self.begins / high...1

@@ -29,3 +29,11 @@ struct TouchTimeWidgetBundle: WidgetBundle {
         CameraControl()
     }
 }
+
+extension URL {
+    /// What a tap on a widget opens the app with. Without a URL the tap
+    /// continues a user activity, and for that iOS shows the launch screen
+    /// before the app; with one it zooms into the app's last screen, as from
+    /// the app's icon. The app ignores the URL.
+    static let widgetTap = URL(string: "touchtime://widget")!
+}

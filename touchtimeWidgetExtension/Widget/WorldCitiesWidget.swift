@@ -288,6 +288,7 @@ struct WorldCitiesWidget: Widget {
             provider: WorldCitiesProvider()
         ) { entry in
             WorldCitiesWidgetView(entry: entry)
+                .widgetURL(.widgetTap)
         }
         .configurationDisplayName("World Cities")
         .description("Shows four cities at a glance. Tap one to switch the sky background.")

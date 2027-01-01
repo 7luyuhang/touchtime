@@ -142,7 +142,7 @@ extension AloftLight {
         let moon = MoonAstronomy.position(latitude: place.latitude, longitude: place.longitude, date: date)
         let bySun = way(azimuth: sun.azimuth, altitude: sun.altitude)
         let byMoon = way(azimuth: moon.azimuth, altitude: moon.altitude)
-        // Not far to the side, and high enough for the shadows of the clouds to lie next to them
+        // Not far to the side, and high enough for more of the clouds to be lit than their edges
         return simd_normalize(simd_normalize(bySun + (byMoon - bySun) * night) * SIMD3(0.5, 1.35, 1))
     }
 }

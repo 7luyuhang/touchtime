@@ -174,6 +174,7 @@ struct DaylightWidget: Widget {
             provider: DaylightWidgetProvider()
         ) { entry in
             DaylightWidgetView(entry: entry)
+                .widgetURL(.widgetTap)
         }
         .configurationDisplayName("Daylight")
         .description("Shows a city's time at the center of its 24-hour sky ring.")

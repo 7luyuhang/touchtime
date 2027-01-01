@@ -6,7 +6,8 @@
 //  on the upper half, the time in the middle of it in Liquid Glass, and on the
 //  lower half water that mirrors both. With the iPhone Duo stood half folded,
 //  they meet at the fold. A swipe down goes up through the clouds, to the sky
-//  over them, and another comes back down to the water: see Climb.swift.
+//  over them, and another comes back down to the water: see Climb.swift. A tap
+//  on the clouds drives them apart there: see AloftGust.swift.
 //
 
 import CoreText
@@ -86,7 +87,7 @@ struct FocusTimeView: View {
     }
 
     /// The city's weather now, which grays its sky, brings clouds over it, and
-    /// has it rain onto the water.
+    /// has it rain onto the water, or snow.
     private var weatherCondition: WeatherCondition? {
         guard showWeather else { return nil }
         return weatherManager.weatherData[city.cityIdentifier]?.condition
@@ -193,6 +194,16 @@ struct FocusTimeView: View {
                     // it drops the water
                     VStack(spacing: 0) {
                         sky(at: context.date, filling: pane)
+                            // Falls behind the glass of the time
+                            .overlay {
+                                SnowFallView(
+                                    sky: SkyColorGradient(
+                                        date: context.date,
+                                        timeZoneIdentifier: city.cityIdentifier,
+                                        weatherCondition: weatherCondition
+                                    )
+                                )
+                            }
                         // It's given the sky again, at the same size, to
                         // mirror
                         FocusTimeWater(
@@ -229,6 +240,12 @@ struct FocusTimeView: View {
                 .contentShape(Rectangle())
                 // Under the player, which has its own use for a finger
                 .gesture(ClimbGesture(climb: climb))
+                .simultaneousGesture(
+                    SpatialTapGesture(coordinateSpace: .global).onEnded { tap in
+                        climb.blow(at: tap.location, on: screen)
+                    },
+                    isEnabled: climb.isUp
+                )
                 // In landscape there's so little water that the player would
                 // cover what floats on it, and makes room for that in a corner
                 .overlay(alignment: isInCorner ? .bottomLeading : .bottom) {

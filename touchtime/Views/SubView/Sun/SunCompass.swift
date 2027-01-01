@@ -92,7 +92,7 @@ extension SolarCalculator {
 }
 
 /// The sun on the dial's track, as on the daylight ring: a disc while it's
-/// light out, and an outline from civil dusk to dawn.
+/// light out, glass while live, and an outline from civil dusk to dawn.
 struct SunOrbit: View, Animatable {
     /// Degrees clockwise from the top of the dial.
     var azimuth: Double
@@ -117,21 +117,25 @@ struct SunOrbit: View, Animatable {
                 .opacity(isLive ? 0 : 1)
                 .blendMode(.plusLighter)
 
-            // Unblended, as lightening the sky washes the color out, and over
-            // the white rather than in its place, as switching blend modes
-            // blinks
+            // Over the white rather than in its place, as switching blend
+            // modes blinks: glass while it's light out, and from dusk to dawn
+            // unblended, as lightening the sky washes the color out
+            Color.clear
+                .glassEffect(isLive && isFilled ? .clear.tint(liveColor) : .identity, in: Circle())
+
             disc
                 .fill(liveColor, style: FillStyle(eoFill: true))
-                .opacity(isLive ? 1 : 0)
+                .opacity(isLive ? 1 - fill : 0)
         }
         .background {
-            // A layer of its own: plusDarker on the white disc would make it vanish.
+            // A layer of its own: plusDarker on the white disc would make it
+            // vanish. None under the glass, which would bend it into the sun.
             Circle()
                 .fill(.black.opacity(0.05))
                 .blur(radius: layout.sunDiameter * 0.18)
                 .offset(y: layout.sunDiameter * 0.09)
                 .blendMode(.plusDarker)
-                .opacity(fill)
+                .opacity(isLive ? 0 : fill)
         }
         .animation(.smooth, value: fill)
         .frame(width: layout.sunDiameter, height: layout.sunDiameter)

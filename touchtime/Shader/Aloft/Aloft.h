@@ -24,6 +24,18 @@ struct AloftScreen {
 
 namespace aloft {
 
+// A gust that drives the clouds apart: AloftGust.swift has its twin
+struct Gust {
+    // Where it came down, to the side and away, and how large the pieces are that they break into.
+    // Then which ones those are: they're others for each gust
+    float4 place;
+    // How far it has got, as 1 over the square of that, and how much of it is cleared. Then the same
+    // for the picture before this one
+    float4 reach;
+    // How high the pieces are thrown, and how torn they are, and the same for the picture before
+    float4 force;
+};
+
 // What's the same for the whole picture: AloftPainter.swift has its twin
 struct Scene {
     // How far there's something to see to the side and up, as a share of how far away it
@@ -62,10 +74,16 @@ struct Scene {
     // How far what's nearest is out of focus, in points, and how much of its light is lost. Then
     // how high the picture is next to the screen, and how far down from the horizon that begins
     float4 near;
+    // What the picture of what the gusts do shows: from how far to the side on, and how much of that,
+    // both as shares of how far away it is. Then from how far away on, and up to how many times that,
+    // both as powers of 2. It's all 0 while there are none
+    float4 blown;
 };
 
 constexpr sampler smooth(filter::linear, address::clamp_to_edge);
 constexpr sampler tiles(filter::linear, mip_filter::linear, address::repeat);
+// There's nothing past the edges
+constexpr sampler bounded(filter::linear, address::clamp_to_zero);
 
 // How far around the earth is, twice over: what's far away is lower by its distance
 // squared over that
@@ -155,6 +173,18 @@ inline float3 clearAt(constant Scene &scene, float height, float away) {
     float part = max(scene.lens.y - height, 0.02);
     float thick = low * exp((sea - height) / low) * (1.0 - exp(-part / low)) / part;
     return exp(-float3(1.0 / 12.0, 1.0 / 11.0, 1.0 / 9.6) * thick * away);
+}
+
+// Where a place is in the picture of what the gusts do, and the other way around. That shows the
+// clouds from above, and the coarser the further away they are
+inline float2 blownTo(constant Scene &scene, float2 place) {
+    float2 off = place - scene.lens.xz;
+    return off.y > 0.0 ? (float2(off.x / off.y, log2(off.y)) - scene.blown.xz) / scene.blown.yw : float2(-1.0);
+}
+
+inline float2 blownAt(constant Scene &scene, float2 at) {
+    at = scene.blown.xz + at * scene.blown.yw;
+    return scene.lens.xz + exp2(at.y) * float2(at.x, 1.0);
 }
 
 // Which way it's seen at `at`, which goes from the top left at 0 to the bottom right at 1

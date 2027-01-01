@@ -8,7 +8,13 @@
 import SwiftUI
 import WeatherKit
 
-/// The city's time, pinned above the content at the large detent.
+extension EnvironmentValues {
+    /// Whether the sticky time card is pressed. Its glass swells up then, and
+    /// what lies on that has to do as well.
+    @Entry var isTimeCardPressed = false
+}
+
+/// The city's time, pinned above the details.
 struct StickyTimeCard: View {
     let cityName: String
     let timeZoneIdentifier: String
@@ -28,6 +34,33 @@ struct StickyTimeCard: View {
     @AppStorage("useCelsius") private var useCelsius = true
     @AppStorage("showSkyDot") private var showSkyDot = true
     @AppStorage("dateStyle") private var dateStyle = "Relative"
+    @Environment(\.isTimeCardPressed) private var isPressed
+
+    private static let cornerRadius: CGFloat = 26
+
+    /// Whether the card has the sky behind it, and the weather with that.
+    private var showsSky: Bool {
+        showSkyDot && !isOverCamera
+    }
+
+    /// The snow on the card while it snows.
+    @ViewBuilder
+    private var snowCap: some View {
+        if showsSky {
+            SnowCoverView(
+                sky: SkyColorGradient(
+                    date: currentDate.addingTimeInterval(timeOffset),
+                    timeZoneIdentifier: cityIdentifier,
+                    weatherCondition: skyWeatherCondition
+                ),
+                ground: .card(cornerRadius: Self.cornerRadius)
+            )
+            // As far and as springily as the glass swells up, so that it keeps
+            // to the card's corners
+            .scaleEffect(isPressed ? 1.03 : 1)
+            .animation(.spring(duration: 0.29, bounce: 0.35), value: isPressed)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .center, spacing: 10) {
@@ -87,7 +120,7 @@ struct StickyTimeCard: View {
                 .padding(.bottom, -4)
             }
             .background(
-                showSkyDot && !isOverCamera ?
+                showsSky ?
                 StickyTimeSky(
                     date: currentDate.addingTimeInterval(timeOffset),
                     timeZoneIdentifier: cityIdentifier,
@@ -95,11 +128,14 @@ struct StickyTimeCard: View {
                 ) : nil
             )
             .clipShape(
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
             )
             .glassEffect(.clear.interactive(), in:
-                            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
             )
+            // Over the glass, which would draw its bright rim across the snow,
+            // and cut off what's above the card under a press
+            .overlay { snowCap }
             .animation(.spring(), value: showSkyDot)
         }
     }

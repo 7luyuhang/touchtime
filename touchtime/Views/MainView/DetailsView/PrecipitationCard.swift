@@ -8,15 +8,22 @@
 import SwiftUI
 import WeatherKit
 
-/// Today's precipitation chance (right) + next 12 hours of precipitation amount bars (mm)
+/// The current hour's precipitation chance (right) + each hour's precipitation amount bar (mm),
+/// with a dot under the current hour's bar
 struct PrecipitationCard: View {
-    let hourlyWeather: [HourWeather]
-    let chancePercent: Int
+    let hours: [HourWeather]
+    let dailyChancePercent: Int
+    let currentDate: Date
 
     var body: some View {
-        let hours = Array(hourlyWeather.prefix(12))
         let amounts = hours.map { max($0.precipitationAmount.converted(to: .millimeters).value, 0) }
         let referenceAmount = max(amounts.max() ?? 0, 1) // Full bar at max amount, at least 1 mm
+        // The forecast starts at the hour it was fetched in, which an hour's
+        // cache can leave behind
+        let currentHourStart = WeatherManager.hourStart(of: currentDate)
+        let currentHourIndex = hours.firstIndex { $0.date == currentHourStart }
+        let chancePercent = currentHourIndex.map { Int((hours[$0].precipitationChance * 100).rounded()) }
+            ?? dailyChancePercent
 
         HStack {
             HStack(spacing: 12) {
@@ -38,7 +45,7 @@ struct PrecipitationCard: View {
             HStack(spacing: 12) {
                 // One bar per hour, height maps to precipitation amount (mm)
                 HStack(alignment: .bottom, spacing: 5) {
-                    ForEach(Array(amounts.enumerated()), id: \.offset) { _, amount in
+                    ForEach(Array(amounts.enumerated()), id: \.offset) { index, amount in
                         ZStack(alignment: .bottom) {
                             Capsule()
                                 .fill(.white.opacity(0.10))
@@ -51,6 +58,16 @@ struct PrecipitationCard: View {
                             }
                         }
                         .frame(width: 4, height: 16)
+                        // In an overlay so the dot can't lift the bars off the
+                        // title's center
+                        .overlay(alignment: .bottom) {
+                            if index == currentHourIndex {
+                                Circle()
+                                    .fill(.white)
+                                    .frame(width: 4, height: 4)
+                                    .offset(y: 8) // Below the bar, with a 4pt gap
+                            }
+                        }
                     }
                 }
 
