@@ -3,8 +3,8 @@
 //  touchtimeWidgetExtension
 //
 //  Widget configuration: pick one of the app's saved countdowns to display,
-//  whether its cover keeps its colours in the Clear and Tinted Home Screen
-//  modes, and whether its cover fills the widget.
+//  whether its cover and background keep their colours in the Clear and
+//  Tinted Home Screen modes, and whether its cover fills the widget.
 //
 
 import AppIntents
@@ -79,7 +79,8 @@ struct CountdownWidgetIntent: WidgetConfigurationIntent {
     var countdown: CountdownEntity?
 
     /// In the Clear and Tinted Home Screen modes the cover photo or emoji
-    /// is desaturated with the rest of the widget; this keeps it in colour.
+    /// is desaturated with the rest of the widget, over the system's
+    /// background; this keeps it in colour, over its own background.
     @Parameter(title: "Show in Full Color", default: false)
     var showCoverInFullColor: Bool
 

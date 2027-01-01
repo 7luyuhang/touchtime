@@ -8,8 +8,9 @@
 //  countdown cards. Every countdown has a cover, and the background
 //  follows it the way the app's countdown card does — the emoji's
 //  dominant colour, or the photo blurred. In the Clear and Tinted Home
-//  Screen modes the cover is desaturated with the rest of the widget
-//  unless the edit-widget toggle keeps it in full colour.
+//  Screen modes the cover is desaturated with the rest of the widget, over
+//  the system's background, unless the edit-widget toggle keeps it and
+//  its background in full colour.
 //
 //  Show as Full Screen lays the countdown out as its details on Apple Watch,
 //  with the count and title along the bottom. A photo cover fills the
@@ -155,6 +156,7 @@ struct CountdownWidgetProvider: AppIntentTimelineProvider {
 struct CountdownWidgetView: View {
     var entry: CountdownWidgetEntry
 
+    @Environment(\.widgetRenderingMode) private var renderingMode
     @Environment(\.redactionReasons) private var redactionReasons
 
     // Same size as the City Time complication
@@ -277,6 +279,14 @@ struct CountdownWidgetView: View {
         }
         .foregroundStyle(.white)
         .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            // The Clear and Tinted modes put the system's background in place
+            // of the container's, so with the toggle on it's drawn over that
+            if renderingMode == .accented, entry.showCoverInFullColor {
+                background
+            }
+        }
         .containerBackground(for: .widget) {
             background
         }
@@ -312,27 +322,56 @@ struct CountdownWidgetView: View {
         }
     }
 
-    /// Background driven by the cover, as on the app's countdown card.
+    /// Background driven by the cover, as on the app's countdown card, in
+    /// full colour in every mode.
     @ViewBuilder
     private var background: some View {
         if redactionReasons.contains(.placeholder) {
-            Self.neutralBackground
+            ColorFill(Self.neutralBackground)
         } else if let photoImage {
             // Blurred copy of the cover photo, darkened a touch for text contrast
             GeometryReader { geometry in
                 Image(uiImage: photoImage)
                     .resizable()
+                    .widgetAccentedRenderingMode(.fullColor)
                     .scaledToFill()
                     .blur(radius: 24, opaque: true)
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .clipped()
-                    .overlay(Color.black.opacity(0.25))
+                    .overlay(ColorFill(.black.opacity(0.25)))
             }
         } else if let emojiColor {
-            emojiColor.color
+            ColorFill(emojiColor.color)
         } else {
             // Empty state
-            Self.neutralBackground
+            ColorFill(Self.neutralBackground)
+        }
+    }
+}
+
+/// A solid colour. In the Clear and Tinted Home Screen modes a colour keeps
+/// only its opacity, drawn in the system's light colour, but an image keeps
+/// its own, so the colour is handed over as one.
+private struct ColorFill: View {
+    let color: Color
+
+    init(_ color: Color) {
+        self.color = color
+    }
+
+    var body: some View {
+        Image(uiImage: pixel)
+            .resizable()
+            .widgetAccentedRenderingMode(.fullColor)
+    }
+
+    /// One pixel of the colour, stretched to fill.
+    private var pixel: UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1), format: format).image { context in
+            UIColor(color).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
         }
     }
 }
@@ -427,6 +466,12 @@ private struct CountdownFullScreenView: View {
         unit.count(from: countdown.pausedAt ?? date, to: countdown.targetDate)
     }
 
+    /// Whether the photo's colour and shading show with it: in the Clear and
+    /// Tinted modes only when the toggle keeps its colours.
+    private var keepsColors: Bool {
+        renderingMode == .fullColor || coverRenderingMode == .fullColor
+    }
+
     var body: some View {
         switch cover {
         case .photo(let photo):
@@ -435,13 +480,22 @@ private struct CountdownFullScreenView: View {
                 .background {
                     photoLayers(of: photo, fadingInto: fade.color, darkening: fade.darkening)
                 }
-                // Left out in the Clear and Tinted modes, where the photo
-                // fades into the system's background instead
+                // Swapped for the system's own in the Clear and Tinted
+                // modes, where the photo fades into that or, with the
+                // toggle on, into the colour drawn over it
                 .containerBackground(for: .widget) {
                     fade.color
                 }
         case .emoji(let emoji, let color):
             details(cornerEmoji: emoji)
+                .background {
+                    // The Clear and Tinted modes put the system's background
+                    // in place of the container's, so with the toggle on the
+                    // colour is drawn over that
+                    if renderingMode == .accented, coverRenderingMode == .fullColor {
+                        ColorFill(color)
+                    }
+                }
                 .containerBackground(for: .widget) {
                     color
                 }
@@ -541,11 +595,11 @@ private struct CountdownFullScreenView: View {
     private func photoLayers(of photo: UIImage, fadingInto fadeColor: Color, darkening: Double) -> some View {
         ZStack {
             // The system lightens the container background a touch, which
-            // would set the colour apart from the photo. The Clear and
-            // Tinted modes keep only a colour's opacity, so there it would
-            // cover the system's background in white
-            if renderingMode == .fullColor {
-                fadeColor
+            // would set the colour apart from the photo. The Clear and Tinted
+            // modes swap it for their own, which shows instead unless the
+            // toggle keeps the photo's colours
+            if keepsColors {
+                ColorFill(fadeColor)
             }
 
             ZStack {
@@ -560,9 +614,12 @@ private struct CountdownFullScreenView: View {
                 }
 
                 // Darkens it as it fades to the colour's brightness, for the
-                // text over it; in full colour only for the same reason
-                if renderingMode == .fullColor {
-                    Self.easedGradient(from: 0, to: darkening, between: Self.fadeStart, and: 0.82)
+                // text over it
+                if keepsColors {
+                    ColorFill(.black)
+                        .mask {
+                            Self.easedGradient(from: 0, to: darkening, between: Self.fadeStart, and: 0.82)
+                        }
                 }
             }
             // The widget masks each layer on its own otherwise, and the
